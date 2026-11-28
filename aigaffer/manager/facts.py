@@ -8,8 +8,8 @@ one live report, each from a different place:
   search and into the report, when this season's dated pages named another;
 * **a run of results without its competition**: a true all-competitions
   streak that the league table, which is the league alone, seemed to deny;
-* **an opponent's absentee filed under our club**: a match preview lists both
-  sides' injuries.
+* **an opponent's absentee filed under the wrong club**: a match preview
+  lists both sides' injuries.
 
 The rules ride in each searching prompt between its base and the chip
 playbook, so they cost a cache write once and nothing per run. Byte-stable:

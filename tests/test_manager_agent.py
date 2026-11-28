@@ -1091,7 +1091,7 @@ def test_the_system_prompt_says_nothing_that_changes_between_runs():
 def test_the_prompt_carries_the_club_facts_rules_before_the_chips():
     # GW12 live: a manager named from an earlier season, a league table
     # read against an all-competitions run, and an opponent's keeper filed
-    # under our club. The rules sit between the base prompt and the chips.
+    # under the wrong club. The rules sit between the base prompt and the chips.
     from aigaffer.manager.facts import CLUB_FACTS
     from aigaffer.manager.playbook import CHIP_PLAYBOOK
 
