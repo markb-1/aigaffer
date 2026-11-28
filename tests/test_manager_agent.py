@@ -1088,6 +1088,33 @@ def test_the_system_prompt_says_nothing_that_changes_between_runs():
     assert "finalize_decision" in SYSTEM_PROMPT
 
 
+def test_the_prompt_carries_the_club_facts_rules_before_the_chips():
+    # GW12 live: a manager named from an earlier season, a league table
+    # read against an all-competitions run, and an opponent's keeper filed
+    # under the wrong club. The rules sit between the base prompt and the chips.
+    from aigaffer.manager.facts import CLUB_FACTS
+    from aigaffer.manager.playbook import CHIP_PLAYBOOK
+
+    assert CLUB_FACTS in SYSTEM_PROMPT
+    assert SYSTEM_PROMPT.endswith("\n\n" + CLUB_FACTS + "\n\n" + CHIP_PLAYBOOK)
+
+
+def test_the_club_facts_rules_say_each_of_the_three_things():
+    from aigaffer.manager.briefing import TABLE_HEADING
+    from aigaffer.manager.facts import CLUB_FACTS
+
+    text = CLUB_FACTS.replace("\n", " ")
+    assert not re.search(r"\b(19|20)\d\d\b", CLUB_FACTS)
+    assert "only as a dated source from this season" in text
+    assert "leave the name out of your searches" in text
+    # The rule names the briefing's section by its heading, so a renamed
+    # heading breaks this rather than orphaning the rule.
+    assert f"Where the briefing has a {TABLE_HEADING} section" in text
+    assert "names its competition" in text
+    assert "drop it" in text
+    assert "An opponent's absentee is the opponent's" in text
+
+
 def test_the_prompt_orders_the_research_plan_first():
     # GW2 live: the gaffer spent all eight searches on round-ups and a player
     # it decided not to buy, and finalized with its own transfer target
@@ -2302,7 +2329,7 @@ def test_a_spent_allowance_is_said_in_the_result_he_reads_next(capsys):
     assert decision.source == "manager"
     assert decision.searches == 8, "the count the report prints is untouched"
     assert capsys.readouterr().out.splitlines() == [
-        "search note: code_execution exit 1",
+        "search note: code_execution exit 1 (search cap reached in this request)",
         "search note: allowance spent (8 in one request, code_execution)",
     ]
 

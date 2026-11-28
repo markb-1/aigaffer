@@ -60,6 +60,7 @@ from aigaffer.manager.briefing import (
     _safe,
     _squad,
 )
+from aigaffer.manager.facts import CLUB_FACTS
 from aigaffer.manager.playbook import CHIP_PLAYBOOK
 from aigaffer.model.xp import projected_events
 from aigaffer.manager.tools import MARKUP, ToolError
@@ -191,7 +192,7 @@ week). Not the lineup or the numbers: he already has both, in the message \
 before yours. He reads it on his phone. Anything you write outside that call \
 is discarded."""
 
-SYSTEM_PROMPT = _BASE + "\n\n" + CHIP_PLAYBOOK
+SYSTEM_PROMPT = _BASE + "\n\n" + CLUB_FACTS + "\n\n" + CHIP_PLAYBOOK
 
 TOOLS: list[dict] = [
     {"type": "web_search_20260209", "name": "web_search", "max_uses": MAX_SEARCHES},

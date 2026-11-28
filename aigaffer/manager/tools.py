@@ -42,6 +42,7 @@ from dataclasses import dataclass
 from datetime import date
 from math import isfinite
 
+from aigaffer.manager.facts import CLUB_FACTS
 from aigaffer.manager.playbook import CHIP_PLAYBOOK
 from aigaffer.news_ledger import CATEGORIES, TIERS
 from aigaffer.solver.optimizer import Plan
@@ -186,7 +187,7 @@ is what makes that readable; a wall of prose is not. Say all three things \
 even where one of them is short — "nothing I found changed a minute" is an \
 answer, and an empty section is not."""
 
-SYSTEM_PROMPT = _BASE + "\n\n" + CHIP_PLAYBOOK
+SYSTEM_PROMPT = _BASE + "\n\n" + CLUB_FACTS + "\n\n" + CHIP_PLAYBOOK
 
 # What the server tool is allowed to cost us in one request. ``max_uses`` is
 # per request — one assistant turn — and not a budget for the conversation: a
