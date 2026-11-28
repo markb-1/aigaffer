@@ -864,3 +864,24 @@ def test_the_handler_hands_the_run_before_to_the_gaffer(tmp_path):
 
 def test_the_prompt_says_where_to_explain_a_change_from():
     assert "why the advice changed" in SYSTEM_PROMPT
+
+
+def test_the_prompt_carries_the_club_facts_rules_after_the_table_sentence():
+    # The weekly gaffer once named an earlier season's manager, read the
+    # league table against an all-competitions run and gave an absentee the
+    # wrong club. The Ask cannot search, so it defers to the report and the
+    # lookups. The seams are pinned so a missing space between the pieces
+    # fails here rather than on the phone.
+    import re
+
+    from aigaffer.manager.facts import ASK_FACTS
+
+    assert SYSTEM_PROMPT.count(ASK_FACTS) == 1
+    assert not re.search(r"\b(19|20)\d\d\b", ASK_FACTS)
+    assert "the table when it is there. Club facts. Name a club's manager" in SYSTEM_PROMPT
+    assert "never one you remember. When he asks which" in SYSTEM_PROMPT
+    assert "only as the report names him" in ASK_FACTS
+    assert "may be an earlier season's" in ASK_FACTS
+    assert "naming the competition" in ASK_FACTS
+    assert "leave it out" in ASK_FACTS
+    assert "never one you remember" in ASK_FACTS
