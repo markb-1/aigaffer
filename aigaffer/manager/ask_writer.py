@@ -60,6 +60,7 @@ from aigaffer.data.table import table_lines
 from aigaffer.detailed.render import moves, name
 from aigaffer.inbox import normalise
 from aigaffer.manager.agent import EFFORT, FALLBACK, MAX_RESUMPTIONS, MAX_TOKENS, _cached, _result, _rolling, _text
+from aigaffer.manager.facts import ASK_FACTS
 from aigaffer.manager.tools import MARKUP, ToolError
 from aigaffer.recording import MODE_NAMES
 from aigaffer.report.render import price
@@ -97,7 +98,9 @@ SYSTEM_PROMPT = (
     " briefing carries a Table and form block, it is the league table, each"
     " club's last five and the model's ratings beside the season's goals: use"
     " it for where a team stands or how it is playing, and never say you lack"
-    " the table when it is there. When he asks which of his own players to"
+    " the table when it is there. "
+    + ASK_FACTS
+    + " When he asks which of his own players to"
     " start or bench, judge on the coming gameweek only: the window totals"
     " are for transfers. When he asks why the advice changed, explain it from"
     " the Earlier call block: what the run before told him, why, and what this"
