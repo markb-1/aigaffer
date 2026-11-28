@@ -19,14 +19,18 @@ against the round just played:
 | When | Report | What it is for |
 | --- | --- | --- |
 | from 18:00 UTC the day after the round's last kickoff | `early` | a first look at the plans while the results are fresh |
-| 18–60h before the deadline | `scout` | transfer plans while there is still time to think |
+| 18–60h before the deadline, once the round in play is over | `scout` | transfer plans while there is still time to think |
 | 3–18h before, aimed at T-18h | `deadline` | the full verdict, after Friday's press conferences and the flags that follow |
 | the last 3h | `reminder` | a short alert: the moves, and whether the plan survived the team news |
 
 Each report is sent once, by the first scheduled tick inside its window. A
 window stays open until the next report's begins, so a tick the scheduler
 dropped is made up late rather than lost. When a round ends close to the next
-deadline, as a midweek one does, there is one scout and no early look.
+deadline, as a midweek one does, there is one scout and no early look. When
+the scout's window opens with the round still being played, the scout waits
+until 2.5 hours after that round's last kickoff. If the round runs into the
+deadline report's window, there is no scout that week, and the deadline
+report covers it.
 
 **On Telegram** you get a digest, not the document. It opens with one line on
 where the season stands (points, overall rank, team value, bank, free

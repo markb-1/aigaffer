@@ -22,8 +22,26 @@ REMINDER_ANCHOR_HOURS = 3.0
 # before the deadline. Beyond it the fixtures are too far off to say anything
 # a person should act on. The workflow's curl-and-jq gate holds a superset of
 # this with slack, so a retune here never needs a matching edit there — but
-# more than two hours of widening does.
+# more than two hours of widening does. The window can open later than this
+# (the hold below) but never earlier, so the gate's superset holds either way.
 SCOUT_HORIZON_HOURS = 60.0
+
+# How long after the current round's last kickoff the scout waits, when its
+# window opens with that round still being played. A Tuesday deadline opens
+# the window on Sunday morning, before the Sunday games, and a scout then
+# advises off minutes several matches short, a call the deadline report is
+# then anchored to. So inside the window the scout holds until the round's
+# last kickoff plus this. A match is about 1h55 from kickoff to whistle with
+# half time and added time, and the half hour on top lets FPL's minutes and
+# its full-time flag land before the scout reads them. Read it as a floor:
+# the hourly tick adds up to an hour, so a scout lands 2h35 to 3h35 after a
+# kickoff on the hour or half hour. Don't tune it down against the tick.
+# Only kickoff times are read, never a played flag, so the hold is bounded
+# by construction and nothing can stick it. A round that runs into the
+# deadline window has no scout at all: the deadline report covers it, as
+# the scout covers a week with no early look. Only the schedule's ticks
+# are held; a scout asked for by name runs when asked.
+SCOUT_SETTLE_HOURS = 2.5
 
 # The one report that hangs off the round just played rather than the
 # deadline ahead: an early scout, sent the evening of the day after that

@@ -182,9 +182,11 @@ def test_auto_waits_for_the_evening_after(tmp_path):
 
 
 def test_the_fixtures_are_only_fetched_when_the_answer_could_be_early(tmp_path):
-    # Inside sixty hours the clock already has its answer; a tick there must
-    # not spend a request on the fixtures. A client with no fixtures at all
-    # proves it by not blowing up.
+    # Inside sixty hours the early look is not the question. The scout's hold
+    # asks for the fixtures there (tests/test_scout_hold.py), but only when
+    # there is a current round to wait for; this tick has none, the season's
+    # first week, so it must not spend a request. A client with no fixtures
+    # at all proves it by not blowing up.
     from types import SimpleNamespace
 
     event = SimpleNamespace(id=2, deadline_time=datetime.now(UTC) + timedelta(hours=30))
