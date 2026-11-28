@@ -13,6 +13,15 @@ for the journal: an error code the API defines, or a count. ``spent``,
 :func:`call_pending` reads the conversation instead, for the one thing the loop
 must know before it adds a word to it: whether a call is still waiting.
 
+A run that ended with an exit code is told apart by the response it was in. The
+docs say a search called from code past ``max_uses`` ends the run with an
+error, so a failed run in a response that reached its cap is most likely that,
+and one in a response that did not is most likely the gaffer's own filter
+code. The line says which kind of response it was, which is a fact, and leaves
+the guess to the reader. What the run printed before it stopped is, we expect,
+still what the gaffer read, which is why the prompt has him print as each
+search returns; the docs do not say so.
+
 Nothing anybody else wrote is ever in a line. Queries, titles, addresses, page
 text, a run's output and its error text all stay where they are, and a code
 that does not look like one is printed as ``unknown``.
@@ -30,6 +39,10 @@ MAX_USES = "max_uses_exceeded"
 # Server-side and worth one more try. The rest are the query's own fault, or
 # the cap, which is not a fault at all.
 TRANSIENT = {"too_many_requests", "unavailable", "execution_time_exceeded"}
+
+# What an exit line ends with: whether the response reached its search cap.
+CAP_REACHED = " (search cap reached in this request)"
+CAP_NOT_REACHED = " (search cap not reached)"
 
 # The tools a search's code can run in, and what their results contain. The
 # encrypted one is what a search filtered by code comes back as.
@@ -72,6 +85,7 @@ def examine(response: Any, cap: int) -> SearchHealth:
     health = SearchHealth()
     callers: list[str] = []
     refused = False
+    exits: list[int] = []  # the indexes of the exit lines, suffixed below
     for block in _get(response, "content") or []:
         kind = _get(block, "type")
         content = _get(block, "content")
@@ -86,9 +100,12 @@ def examine(response: Any, cap: int) -> SearchHealth:
         else:
             for run in RUNS:
                 if kind == f"{run}_tool_result":
-                    _examine_run(health, run, content)
+                    _examine_run(health, run, content, exits)
 
-    if refused or len(callers) >= cap:
+    reached = refused or len(callers) >= cap
+    for index in exits:
+        health.lines[index] += CAP_REACHED if reached else CAP_NOT_REACHED
+    if reached:
         named = _named(callers)
         health.spent = True
         health.fresh_next = named == FROM_CODE
@@ -98,9 +115,11 @@ def examine(response: Any, cap: int) -> SearchHealth:
     return health
 
 
-def _examine_run(health: SearchHealth, run: str, content: Any) -> None:
+def _examine_run(health: SearchHealth, run: str, content: Any, exits: list[int]) -> None:
     """One code run. An error code is the server's; an exit code or a stderr
-    is usually the gaffer's own filter code, so it is noted and no more."""
+    is the cap or the gaffer's own filter code, so it is noted and no more.
+    An exit line's index goes on ``exits``, for :func:`examine` to say whether
+    the response reached its cap once it has counted them all."""
     kind = _get(content, "type")
     if kind == f"{run}_tool_result_error":
         code = _code(content)
@@ -109,6 +128,7 @@ def _examine_run(health: SearchHealth, run: str, content: Any) -> None:
     elif isinstance(kind, str) and kind in RUN_RESULTS:
         status = _get(content, "return_code")
         if isinstance(status, int) and not isinstance(status, bool) and status:
+            exits.append(len(health.lines))
             health.lines.append(f"search note: {run} exit {status}")
         elif _get(content, "stderr"):
             health.lines.append(f"search note: {run} stderr")

@@ -197,9 +197,60 @@ def test_a_run_that_failed_is_a_note_and_not_a_search_error(content_type, block_
     failed = examine(response(ran(content_type, block_type, return_code=1, stderr="x")), cap=8)
     warned = examine(response(ran(content_type, block_type, stderr="x")), cap=8)
 
-    assert failed.lines == [f"search note: {prefix} exit 1"]
+    assert failed.lines == [f"search note: {prefix} exit 1 (search cap not reached)"]
     assert warned.lines == [f"search note: {prefix} stderr"]
     assert not failed.transient and not failed.spent
+
+
+def test_a_run_that_failed_at_the_cap_says_the_cap_was_reached():
+    # GW12 live: two runs ended with an error in the response that used all
+    # eight searches. From code, a search past max_uses ends the run with an
+    # error, so the line says the cap was reached, which is a fact about the
+    # response, and leaves the run's own code out of it.
+    full = [hit() for _ in range(8)]
+    health = examine(response(*full, ran(return_code=1), ran(return_code=1)), cap=8)
+
+    assert health.lines == [
+        "search note: code_execution exit 1 (search cap reached in this request)",
+        "search note: code_execution exit 1 (search cap reached in this request)",
+        "search note: allowance spent (8 in one request, code_execution)",
+    ]
+
+
+def test_a_refused_search_counts_as_the_cap_reached_under_the_count():
+    health = examine(response(hit(), miss("max_uses_exceeded"), ran(return_code=1)), cap=8)
+
+    assert health.lines == [
+        "search error: max_uses_exceeded",
+        "search note: code_execution exit 1 (search cap reached in this request)",
+        "search note: allowance spent (2 in one request, code_execution)",
+    ]
+
+
+def test_the_suffix_keeps_the_lines_in_block_order():
+    # A search error after the failed run still prints after it.
+    health = examine(response(hit(), ran(return_code=2), miss("unavailable")), cap=8)
+
+    assert health.lines == [
+        "search note: code_execution exit 2 (search cap not reached)",
+        "search error: unavailable",
+    ]
+
+
+def test_only_an_exit_line_gets_the_suffix():
+    errored = {
+        "type": "code_execution_tool_result",
+        "tool_use_id": "srv_0",
+        "content": {"type": "code_execution_tool_result_error", "error_code": "unavailable"},
+    }
+    full = [hit() for _ in range(2)]
+    health = examine(response(*full, ran(stderr="x"), errored), cap=2)
+
+    assert health.lines == [
+        "search note: code_execution stderr",
+        "search error: code_execution unavailable",
+        "search note: allowance spent (2 in one request, code_execution)",
+    ]
 
 
 # --- what must never get out, and what must never break ----------------------
@@ -311,7 +362,7 @@ def test_the_sdks_own_message_reads_the_same():
 
     assert health.lines == [
         "search error: unavailable",
-        "search note: code_execution exit 1",
+        "search note: code_execution exit 1 (search cap reached in this request)",
         "search note: allowance spent (2 in one request, code_execution)",
     ]
     assert health.spent and health.fresh_next and health.transient

@@ -716,6 +716,14 @@ def test_the_opinion_prompt_searches_only_the_re_checks():
     ) in SYSTEM_PROMPT.replace("\\\n", "").replace("\n", " ")
 
 
+def test_the_opinion_prompt_carries_the_club_facts_rules_before_the_chips():
+    from aigaffer.manager.chip_opinion import SYSTEM_PROMPT
+    from aigaffer.manager.facts import CLUB_FACTS
+    from aigaffer.manager.playbook import CHIP_PLAYBOOK
+
+    assert SYSTEM_PROMPT.endswith("\n\n" + CLUB_FACTS + "\n\n" + CHIP_PLAYBOOK)
+
+
 def test_the_what_if_briefing_has_its_own_intro_and_never_names_a_tool_he_lacks():
     # The weekly intro tells the gaffer to carry entries into adjust_players;
     # the opinion gaffer has no such tool, and an unknown tool costs him a turn.
