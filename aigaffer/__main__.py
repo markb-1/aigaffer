@@ -77,10 +77,12 @@ from aigaffer.orchestrator import (
     DEADLINE_MODE,
     EARLY_MODE,
     REMINDER_MODE,
+    SCOUT_MODE,
     PipelineError,
     decide_mode,
     last_kickoff,
     run_pipeline,
+    scout_release,
 )
 from aigaffer.peer import peer_has_run
 from aigaffer.recording import transfers_made
@@ -592,14 +594,19 @@ def _mode(
     mode = args.command
     if mode == AUTO:
         now = datetime.now(UTC)
-        # The round's end is only worth asking after while the early scout it
-        # anchors has not gone: four days of hourly ticks sit beyond the
-        # horizon after it has, and none of them needs the fixtures to know.
-        ended = (
-            None
-            if store.has_run(event.id, EARLY_MODE)
-            else _round_end(client, bootstrap, event, now)
-        )
+        # The round's end is a second request, and it is asked for by two
+        # readers on two separate gates. Beyond the horizon it anchors the
+        # early scout, and is only worth asking while that has not gone: four
+        # days of hourly ticks sit there after it has, and none of them needs
+        # the fixtures to know. Inside the scout window it is the end of the
+        # scout's hold, asked while the scout has not run, and it fails open.
+        # Everywhere else the clock has its answer from the deadline alone.
+        clock = decide_mode(now, event.deadline_time)
+        ended = None
+        if clock is None and not store.has_run(event.id, EARLY_MODE):
+            ended = _round_end(client, bootstrap, event, now)
+        elif clock == SCOUT_MODE and not store.has_run(event.id, SCOUT_MODE):
+            ended = _scout_hold_end(client, bootstrap, event, now)
         chosen = decide_mode(now, event.deadline_time, last_kickoff=ended)
         if chosen is None:
             return None, event.id
@@ -629,10 +636,11 @@ def _round_end(
     """When the round just played had its last kickoff — the early scout's
     anchor — or None when the clock could not want it anyway.
 
-    The fixtures are a second request, and most ticks have no use for them:
-    inside the scout horizon the clock has its answer from the deadline
-    alone, so the request is only made beyond it. No current round (the
-    season's first week) is no round end.
+    The fixtures are a second request, and most ticks have no use for them.
+    This reader, the early scout's, only makes it beyond the horizon; inside
+    the scout window :func:`_scout_hold_end` makes it for the scout's hold,
+    on its own gate. No current round (the season's first week) is no round
+    end. A failed request raises here, as it always has, and ``main`` alerts.
     """
     if (event.deadline_time - now).total_seconds() / 3600 <= SCOUT_HORIZON_HOURS:
         return None
@@ -640,6 +648,59 @@ def _round_end(
     if current is None:
         return None
     return last_kickoff(client.fixtures(), current=current.id, before=event.deadline_time)
+
+
+def _scout_hold_end(
+    client: FplClient, bootstrap: Bootstrap, event: Event, now: datetime
+) -> datetime | None:
+    """The current round's last kickoff, for the scout's hold, or None for
+    no hold.
+
+    Asked inside the scout window while the scout has not run. It fails
+    open: a request that fails, a kickoff that will not parse, anything at
+    all, is one line on the log and no hold, so the scout runs as it always
+    did. A week without a scout is the failure this must never cause. No
+    current round (the season's first week) is no hold and no request.
+
+    On the tick that releases the hold it also says when a match that has
+    kicked off still reads not played, a delayed kickoff or an abandonment,
+    because the scout's minutes will be missing it. That line never changes
+    the answer.
+    """
+    current = bootstrap.current_event()
+    if current is None:
+        return None
+    try:
+        fixtures = client.fixtures()
+        ended = last_kickoff(fixtures, current=current.id, before=event.deadline_time)
+        if ended is not None and now >= scout_release(ended):
+            unplayed = sum(
+                1
+                for fixture in fixtures
+                if fixture.event == current.id
+                and fixture.kickoff_time
+                and not fixture.played
+                and datetime.fromisoformat(fixture.kickoff_time.replace("Z", "+00:00")) <= now
+            )
+            if unplayed:
+                print(SCOUT_UNPLAYED.format(n=unplayed, gw=current.id, **_plural(unplayed)))
+        return ended
+    except Exception as error:  # fail open: anything here means no hold
+        print(SCOUT_NOT_HELD.format(reason=type(error).__name__))
+        return None
+
+
+SCOUT_NOT_HELD = "aigaffer: could not read the round's end ({reason}): the scout is not held"
+SCOUT_UNPLAYED = (
+    "aigaffer: {n} {match} of GW{gw} that {has} kicked off {is_} not played yet:"
+    " the scout runs without {its} minutes"
+)
+
+
+def _plural(n: int) -> dict[str, str]:
+    if n == 1:
+        return {"match": "match", "has": "has", "is_": "is", "its": "its"}
+    return {"match": "matches", "has": "have", "is_": "are", "its": "their"}
 
 
 def _explain(command: str, reason: str) -> None:

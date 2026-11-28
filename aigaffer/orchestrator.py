@@ -96,6 +96,7 @@ from aigaffer.config import (
     MANAGER_RETRY_LIMIT,
     REMINDER_ANCHOR_HOURS,
     SCOUT_HORIZON_HOURS,
+    SCOUT_SETTLE_HOURS,
     Config,
 )
 from aigaffer.data.fpl_api import FplClient
@@ -457,9 +458,21 @@ def decide_mode(
     ended, and ``last_kickoff`` says when: from the evening of the day after
     it (:func:`early_anchor`) until the scout's window opens is the early
     scout. When that evening is already inside the scout's window there is
-    no early scout; the scout is the report for it. This function answers
-    for the clock alone — whether the report it names already ran is the
-    store's question, asked in ``__main__``.
+    no early scout; the scout is the report for it.
+
+    ``last_kickoff`` has a second reading inside the scout window: the round
+    it ends may still be in play when the window opens, and a scout then
+    advises off minutes several matches short. So the scout is held, and
+    this answers None, until :func:`scout_release` (that kickoff plus
+    ``SCOUT_SETTLE_HOURS``). The hold reads nothing but the two times, so
+    it is bounded, and a round that runs into the deadline window gets no
+    scout at all, because the deadline window is asked first: the deadline
+    report covers that week. Only ``auto`` asks this function, so a scout
+    named on the command line or by the workflow's button is never held.
+    No ``last_kickoff`` (none could be worked out) means no hold.
+
+    This function answers for the clock alone — whether the report it names
+    already ran is the store's question, asked in ``__main__``.
 
     The windows do not overlap as configured, but the constants are
     constants: should widening one ever make a moment ambiguous, the report
@@ -474,6 +487,8 @@ def decide_mode(
         (SCOUT_WINDOW, SCOUT_MODE),
     ):
         if _within(hours, window):
+            if mode == SCOUT_MODE and last_kickoff is not None and now < scout_release(last_kickoff):
+                return None
             return mode
     if last_kickoff is not None and hours > SCOUT_HORIZON_HOURS:
         if now >= early_anchor(last_kickoff):
@@ -489,9 +504,19 @@ def early_anchor(last_kickoff: datetime) -> datetime:
     return day_after.replace(hour=EARLY_SCOUT_HOUR_UTC, minute=0, second=0, microsecond=0)
 
 
+def scout_release(last_kickoff: datetime) -> datetime:
+    """When a scout held for the round in play may run: ``last_kickoff``
+    plus the settle time, in UTC (a naive kickoff is read as UTC)."""
+    if last_kickoff.tzinfo is None:
+        last_kickoff = last_kickoff.replace(tzinfo=UTC)
+    return last_kickoff.astimezone(UTC) + timedelta(hours=SCOUT_SETTLE_HOURS)
+
+
 def last_kickoff(fixtures: list[Fixture], current: int, before: datetime) -> datetime | None:
     """When the current round's last match kicked off, or None for a round
-    with no scheduled matches.
+    with no scheduled matches. It is read twice: beyond the horizon as the
+    early scout's anchor (:func:`early_anchor`), and inside the scout window
+    as the end of the scout's hold (:func:`scout_release`).
 
     Only kickoffs before ``before`` — the next deadline — count: a postponed
     match keeps its round number and moves months away, and the round it

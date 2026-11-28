@@ -58,7 +58,9 @@ jobs:
       # So the first step asks the same question crudely, with the curl and
       # jq the runner already has: is the next deadline anywhere near? The
       # Python windows are contiguous from sixty hours out to the deadline,
-      # so the gate is one range with slack on both ends — a generous
+      # so the gate is one range with slack on both ends. (The scout can be
+      # held later inside its window, for a round still being played, but
+      # never earlier, so the range stays a superset.) A generous
       # superset on purpose; the gate exists to make a far-from-deadline
       # tick cost five seconds, never to decide that a report does not run.
       # Every real decision still belongs to decide_mode and the store —
