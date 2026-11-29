@@ -19,23 +19,23 @@
     "tier": 1
   },
   "13": {
-    "category": "nailed",
-    "checked_at": "2026-11-27T00:35:03.196251+00:00",
-    "expected_minutes": 87.0,
+    "category": "doubt",
+    "checked_at": "2026-11-29T19:35:03.295773+00:00",
+    "expected_minutes": 35.0,
     "fpl": {
-      "chance_of_playing_next_round": 100,
-      "news": "",
-      "news_added": "2026-10-28T00:00:08.477333Z",
-      "status": "a"
+      "chance_of_playing_next_round": 75,
+      "news": "Unspecified injury - 75% chance of playing",
+      "news_added": "2026-11-29T16:30:05.064448Z",
+      "status": "d"
     },
-    "gw": 12,
-    "note": "In Evening Standard predicted Arsenal XI v Man City (Thu 26 Nov), no fitness issue reported.",
+    "gw": 13,
+    "note": "Missed Arsenal v Man City on 29 Nov with a dead leg (quad); the Arsenal manager told Sky he expects him back 'in a matter of days'. Brentford away is three days later, so he is a real doubt to start.",
     "player_id": 13,
-    "quote_date": "2026-11-26",
+    "quote_date": "2026-11-29",
     "return_gw": null,
-    "run": "deadline",
-    "source": "Evening Standard predicted XI via Yahoo Sports",
-    "tier": 3
+    "run": "scout",
+    "source": "Arsenal manager via Sky Sports, reported by Evening Standard / now.arsenal, 29 Nov 2026",
+    "tier": 1
   },
   "165": {
     "category": "injured",
