@@ -587,6 +587,29 @@ def test_the_real_solver_result_renders_logs_and_briefs_for_both_chips(tmp_path:
         assert players[pid].web_name in text
 
 
+def test_the_chip_panels_wildcard_row_is_this_what_ifs_net(tmp_path: Path):
+    """The report's wildcard row and the inbox's wildcard what-if answer the
+    same question on the same board — wildcard now against the best plan
+    without it, over the window — so with both solves proven they are the
+    same number."""
+    from aigaffer.orchestrator import solve
+
+    cfg = config(chips=True, state_dir=tmp_path)
+    store = Store(tmp_path / DB_NAME)
+    week = prepare_week(cfg, make_client(pipeline_routes()), store)
+
+    result = simulate(week, cfg, WILDCARD)
+    row = solve(week.effective, week.projections, cfg, week.prices, week.calendar).wildcard
+
+    assert result is not None and row is not None
+    assert not result.unsure, "the what-if's solves must prove on this board"
+    assert row.status == "priced", row
+    assert row.value == pytest.approx(result.net, abs=1e-6)
+    assert row.value == solve(
+        week.effective, week.projections, cfg, week.prices, week.calendar
+    ).chips.wildcard
+
+
 def test_next_break_finds_the_first_long_gap():
     start = datetime(2026, 10, 3, 10, tzinfo=UTC)
     gaps = {5: 0, 6: 7, 7: 14, 8: 21, 9: 35, 10: 42}  # GW8 -> GW9 is 14 days

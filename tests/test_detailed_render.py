@@ -169,8 +169,19 @@ def test_the_chips_section_uses_chip_labels_and_signs():
     assert "Chip played: Bench Boost." in text
     assert "- Bench Boost: +14.60" in text
     assert "- Triple Captain: -1.00" in text
-    # The wildcard is priced over the window, and says so as the GW report does.
-    assert "- Wildcard (over the window): +12.00" in text
+    # A snapshot from before the window basis says its number is the old one.
+    assert "- Wildcard: +12.00 (older measure" in text
+
+    window = snap(
+        chip_evs={"bench_boost": 14.6, "wildcard": None, "free_hit": None},
+        wildcard_ev={"basis": "window", "status": "locked", "events": [8, 9]},
+    )
+    text = _section(render_detailed([window], "d"), "Chips")
+    assert (
+        "- Wildcard: unavailable (this week's moves are already entered — ask the what-if)"
+        in text
+    )
+    assert "- Free Hit: unavailable" in text
 
 
 def test_the_captain_line_shows_the_plain_total_labelled():

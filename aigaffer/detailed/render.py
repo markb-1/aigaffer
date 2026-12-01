@@ -37,6 +37,7 @@ from aigaffer.report.render import (
     searches_line,
     settled,
     source_line,
+    wildcard_ev,
 )
 from aigaffer.report.transfer_card import pair_moves
 
@@ -467,14 +468,22 @@ def _chips(cur: dict) -> list[str]:
         ]
     out += ["", "Points each chip would add this week:"]
     for kind, value in cur["chip_evs"].items():
-        # The wildcard is priced over the whole horizon, and says so, as the
-        # gameweek report's chip panel does.
-        label = chip_label(kind) + (" (over the window)" if kind == "wildcard" else "")
-        out.append(f"- {label}: {value:+.2f}")
+        # The wildcard is the window's own comparison, and says so, as the
+        # gameweek report's chip panel does (render.wildcard_ev).
+        out.append(f"- {chip_label(kind)}: {chip_row(kind, value, cur.get('wildcard_ev'))}")
     if cur.get("calendar"):
         out += ["", "Calendar:"]
         out += [f"- {line}" for line in cur["calendar"]]
     return out
+
+
+def chip_row(kind: str, value: object, wildcard: dict | None) -> str:
+    """One chip's number for a record reader: the wildcard in its own units
+    (:func:`~aigaffer.report.render.wildcard_ev`), the others to two places,
+    and "unavailable" for a value the record holds none of."""
+    if kind == "wildcard":
+        return wildcard_ev(value, wildcard, places=2)
+    return f"{value:+.2f}" if isinstance(value, (int, float)) else "unavailable"
 
 
 # --- Cells and names --------------------------------------------------------

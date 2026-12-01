@@ -79,6 +79,7 @@ from aigaffer.solver.lineup import ChipEvs, Lineup
 from aigaffer.solver.multiweek import PlannedMove, PlannedPath
 from aigaffer.solver import optimizer
 from aigaffer.solver.optimizer import BENCH_BUY_CHARGE, WINDOW, Plan
+from aigaffer.solver.plans import PRICED, WildcardNow
 from tests.fixtures import BOOTSTRAP_JSON
 
 GKP, DEF, MID, FWD = 1, 2, 3, 4
@@ -186,6 +187,10 @@ LINEUP = Lineup(
 )
 
 CHIPS = ChipEvs(bench_boost=3.2, triple_captain=8.4, free_hit=-1.5, wildcard=12.0)
+WILDCARD_ROW = WildcardNow(
+    value=12.0, raw=12.0, status=PRICED, events=(2, 3, 4, 5, 6, 7),
+    on_objective=112.0, off_objective=100.0, on_proven=True, off_proven=True,
+)
 
 ONE = Plan(
     squad=[pid for pid in SQUAD if pid != 7] + [18],
@@ -301,6 +306,7 @@ def solved(
         lineup=LINEUP,
         chips=NO_CHIPS if draft else CHIPS,
         draft_mode=draft,
+        wildcard=None if draft else WILDCARD_ROW,
     )
 
 
@@ -597,7 +603,7 @@ def test_the_chip_panel_signs_every_number():
         "- Bench boost: +3.2",
         "- Triple captain: +8.4",
         "- Free hit: -1.5",
-        "- Wildcard: +12.0 xP over 6 GWs (horizon)",
+        "- Wildcard: +12.0 over GW2–7 vs the best plan without it",
     ]
 
 
@@ -660,7 +666,7 @@ def test_a_chip_already_played_is_priced_and_marked_gone():
         "- Bench boost: +3.2",
         "- Triple captain: +8.4 (not held this gameweek)",
         "- Free hit: -1.5",
-        "- Wildcard: +12.0 xP over 6 GWs (horizon)",
+        "- Wildcard: +12.0 over GW2–7 vs the best plan without it",
     ]
     assert "not held this gameweek" in section(played, "Chip EV")[-1], "and a guardrail"
 
@@ -687,7 +693,7 @@ def test_a_next_set_chip_is_marked_not_held_though_nothing_spent_it():
         "- Bench boost: +3.2 (not held this gameweek)",
         "- Triple captain: +8.4",
         "- Free hit: -1.5",
-        "- Wildcard: +12.0 xP over 6 GWs (horizon)",
+        "- Wildcard: +12.0 over GW2–7 vs the best plan without it",
     ]
     assert "not held this gameweek" in section(briefing(inputs=inputs), "Chip EV")[-1]
 

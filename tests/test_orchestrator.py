@@ -307,13 +307,13 @@ def test_the_window_the_projections_cover_is_the_window_the_planner_plans(
     # planned on zeros, and the arithmetic that says how long it is lives in
     # one place.
     asked: list[dict] = []
-    real = orchestrator.generate_plans
+    real = orchestrator.sweep_plans
 
     def spy(*args, **kwargs):
         asked.append(kwargs)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(orchestrator, "generate_plans", spy)
+    monkeypatch.setattr(orchestrator, "sweep_plans", spy)
     cfg = replace(seam.cfg, chips=True)
     _, projections = build_projections(seam.inputs, cfg)
 
@@ -940,6 +940,32 @@ def test_the_chips_are_priced_off_the_squad_we_hold(scout_run):
     assert decision["chip_baseline"] == "roll"
 
 
+def test_the_record_and_snapshot_carry_the_wildcard_rows_basis(tmp_path):
+    # The wildcard row is the window's own comparison, and the record says so
+    # with ``wildcard_ev`` — the marker every later reader keys the row's
+    # meaning on. With chips on and the wildcard held, it is priced.
+    cfg = config(state_dir=tmp_path / "state", chips=True)
+    store = Store(tmp_path / "aigaffer.db")
+
+    run_pipeline(cfg, make_client(pipeline_routes()), store, "scout", send=False)
+
+    decision = store.decision(2, "scout")
+    row = decision["wildcard_ev"]
+    assert row["basis"] == "window"
+    assert row["status"] in ("priced", "unproven")
+    assert row["raw"] == pytest.approx(row["on"] - row["off"])
+    assert decision["chip_evs"]["wildcard"] == row["value"]
+    snapshot = next(s for s in load_snapshots(cfg.state_dir, 2) if s["mode"] == "scout")
+    assert snapshot["wildcard_ev"] == row
+
+
+def test_with_chips_off_the_wildcard_row_is_unavailable_not_a_number(scout_run):
+    decision = scout_run.store.last_runs(1)[0]["decision"]
+
+    assert decision["chip_evs"]["wildcard"] is None
+    assert decision["wildcard_ev"]["status"] == "not_held"
+
+
 def test_a_squad_the_api_will_not_show_is_drafted_instead(tmp_path):
     routes = pipeline_routes()
     del routes[PICKS_PATH]
@@ -1054,13 +1080,13 @@ def test_the_first_run_seeds_the_ledger_and_hands_the_solver_true_prices(
     payload = copy.deepcopy(PIPELINE_BOOTSTRAP_JSON)
     next(e for e in payload["elements"] if e["id"] == FERRER)["cost_change_start"] = 6
     asked: list[dict] = []
-    real = orchestrator.generate_plans
+    real = orchestrator.sweep_plans
 
     def spy(*args, **kwargs):
         asked.append(kwargs)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(orchestrator, "generate_plans", spy)
+    monkeypatch.setattr(orchestrator, "sweep_plans", spy)
     store = Store(tmp_path / "aigaffer.db")
     cfg = config(state_dir=tmp_path / "state")
 

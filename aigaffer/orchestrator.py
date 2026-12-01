@@ -196,7 +196,7 @@ from aigaffer.solver.optimizer import (
     candidate_pool,
     optimize,
 )
-from aigaffer.solver.plans import generate_plans, recommend
+from aigaffer.solver.plans import WildcardNow, recommend, sweep_plans
 from aigaffer.store import Store
 
 if TYPE_CHECKING:  # imported inside _consult and nowhere else at module scope
@@ -350,7 +350,7 @@ DRAFT_BANK = 1000
 DRAFT_TRANSFERS = SQUAD_SIZE
 DRAFT_LABEL = "initial squad draft"
 
-NO_CHIPS = ChipEvs(bench_boost=0.0, triple_captain=0.0, free_hit=0.0, wildcard=0.0)
+NO_CHIPS = ChipEvs(bench_boost=0.0, triple_captain=0.0, free_hit=0.0, wildcard=None)
 
 # Which solver answered, for the record and for the report. It is read off the
 # recommendation rather than off the configuration, because asking for the
@@ -441,6 +441,9 @@ class SolveResult:
     chips: ChipEvs
     draft_mode: bool
     calendar: ChipCalendar | None = None
+    # The wildcard row in full — its figure is ``chips.wildcard`` — or None for
+    # a draft and for results built by hand.
+    wildcard: WildcardNow | None = None
 
 
 def decide_mode(
@@ -742,6 +745,7 @@ def run_pipeline(
         executed=executed,
         cards=cards,
         continuity=said,
+        wildcard=solved.wildcard.record() if solved.wildcard is not None else None,
     )
     # Asked for, and not there at all. Not the same as the kill switch, no key
     # or a draft — those are choices, and the invariant is that they render
@@ -851,6 +855,11 @@ def run_pipeline(
     # Which run this one's call was compared with, for a later reader.
     if earlier is not None:
         decision["earlier"] = [earlier.earlier.mode, earlier.earlier.ts.isoformat()]
+    # The wildcard row in full. Its presence is what tells a later reader that
+    # chip_evs' wildcard (and free hit) are on the window basis of this
+    # version, not the horizon-squad basis records before it carried.
+    if solved.wildcard is not None:
+        decision["wildcard_ev"] = solved.wildcard.record()
 
     # The expensive part is over; before the phone, the other scheduler's
     # word. The store in hand said nothing had run when this tick began, and
@@ -2002,7 +2011,7 @@ def solve(
     """
     held = _held(cfg, inputs)
     bars = calendar.bars if calendar is not None else None
-    plans, choice = _plans(
+    plans, choice, wildcard = _plans(
         inputs.players,
         projections,
         inputs.squad,
@@ -2038,6 +2047,7 @@ def solve(
             inputs.squad.bank,
             inputs.event.id,
             selling_prices=selling_prices,
+            wildcard=wildcard.value if wildcard is not None else None,
         )
 
     return SolveResult(
@@ -2047,6 +2057,7 @@ def solve(
         chips=chips,
         draft_mode=inputs.squad is None,
         calendar=calendar,
+        wildcard=wildcard,
     )
 
 
@@ -2273,6 +2284,11 @@ def _continuity(
             datetime.fromisoformat(ts) for _, ts in executed.verdicts
         ]
         panel = asdict(solved.chips) if solved.chips is not None else {}
+        # The wildcard's guard reads the raw window figure, which survives an
+        # unproven solve, so the guard does not open merely because the panel
+        # could not show a number (Earlier.chip_evs holds the raw one too).
+        if solved.wildcard is not None:
+            panel[WILDCARD] = solved.wildcard.raw
         before, after = earlier.chip_evs.get(earlier.chip), panel.get(earlier.chip)
         return Continuity(
             earlier=earlier,
@@ -2811,8 +2827,9 @@ def _plans(
     bars: dict[str, dict[int, float]] | None = None,
     selling_prices: dict[int, int] | None = None,
     lock: Week1Lock | None = None,
-) -> tuple[list[Plan], Plan]:
-    """The shortlist, and the plan to recommend from it.
+) -> tuple[list[Plan], Plan, WildcardNow | None]:
+    """The shortlist, the plan to recommend from it, and the wildcard row
+    priced off the same sweep (None for a draft).
 
     ``free_transfers`` is None exactly when ``squad`` is, and then there is no
     shortlist to draw up: one draft is the whole answer, and it is its own
@@ -2835,9 +2852,9 @@ def _plans(
         )
         if draft is None:
             raise PipelineError("no legal fifteen fits the opening budget")
-        return [draft], draft
+        return [draft], draft, None
 
-    plans = generate_plans(
+    sweep = sweep_plans(
         players,
         xp,
         squad.player_ids,
@@ -2850,10 +2867,12 @@ def _plans(
         bars=bars,
         selling_prices=selling_prices,
         lock=lock,
+        price_wildcard=True,
     )
+    plans = sweep.plans
     if not plans:
         raise PipelineError("no legal squad is reachable from the current one")
-    return plans, recommend(plans)
+    return plans, recommend(plans), sweep.wildcard
 
 
 def _engine(choice: Plan) -> str:
@@ -2990,6 +3009,7 @@ def _run_snapshot(
         chosen_id=_chosen_id(plans, choice),
         decision=decision,
         chip_evs=asdict(solved.chips),
+        wildcard_ev=solved.wildcard.record() if solved.wildcard is not None else None,
         calendar_lines=_calendar_lines(calendar, choice, chip, event.id),
         freehit=freehit,
         bank=effective.squad.bank,

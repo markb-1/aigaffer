@@ -92,11 +92,12 @@ CURRENT_PLAN = Plan(
 )
 
 
-def canned(xp_total: float) -> Plan:
-    """A rebuilt squad; only its ``xp_total`` is ever read."""
+def canned(xp_total: float, xi: list[int] | None = None) -> Plan:
+    """A rebuilt squad: its eleven is what the free hit is scored on, and its
+    ``xp_total`` (which carries a bench share) must not be."""
     return Plan(
         squad=SQUAD,
-        xi=[],
+        xi=xi if xi is not None else [],
         transfers_in=[],
         transfers_out=[],
         hits=0,
@@ -108,11 +109,9 @@ def canned(xp_total: float) -> Plan:
 def stub_optimize(
     monkeypatch, free_hit: Plan | None, wildcard: Plan | None
 ) -> list[dict]:
-    """Answer the two chip boards; record the calls.
-
-    The wildcard is solved on the horizon projections it was handed, so the
-    call carrying ``XP`` itself is the wildcard and the other is the free hit.
-    """
+    """Answer the free-hit board; record the calls. ``wildcard`` is what a
+    call on the horizon projections would get — none should be made now that
+    the wildcard is priced off the window."""
     calls: list[dict] = []
 
     def fake_optimize(
@@ -136,11 +135,14 @@ def stub_optimize(
     return calls
 
 
-def evs(monkeypatch, free_hit: Plan | None, wildcard: Plan | None) -> ChipEvs:
+def evs(
+    monkeypatch, free_hit: Plan | None, wildcard: Plan | None, window: float | None = None
+) -> ChipEvs:
     """``chip_evs`` over the table above, with the optimizer stubbed."""
     stub_optimize(monkeypatch, free_hit, wildcard)
     return chip_evs(
-        CURRENT_PLAN, LINEUP, GW_XP, PLAYERS, XP, bank=25, next_event=NEXT_EVENT
+        CURRENT_PLAN, LINEUP, GW_XP, PLAYERS, XP, bank=25, next_event=NEXT_EVENT,
+        wildcard=window,
     )
 
 
@@ -305,21 +307,32 @@ def test_triple_captain_is_one_more_helping_of_the_captain(monkeypatch):
     assert chips.triple_captain == pytest.approx(8.0)
 
 
-def test_free_hit_is_the_best_one_week_squad_less_the_eleven_we_would_field(
+FREE_HIT_XI = [1, 3, 4, 5, 8, 9, 10, 11, 13, 14, 16]
+
+
+def test_free_hit_is_the_best_one_week_squads_eleven_less_the_eleven_we_would_field(
     monkeypatch,
 ):
-    # 90.0 for a squad picked on next gameweek alone, against the 70.9 our own
+    # The free-hit eleven (with 16, the 9.0 signing) against the 70.9 our own
     # eleven is worth — not the 85.0 the plan scores over the horizon, nor the
-    # eleven the plan named.
-    chips = evs(monkeypatch, canned(90.0), canned(100.0))
+    # eleven the plan named, and not the squad's xp_total, which carries a
+    # share of its bench the side we field is never credited with.
+    eleven = sum(BOARD_GW_XP[pid] for pid in FREE_HIT_XI)
+    chips = chip_evs_on_board(monkeypatch, canned(eleven + 0.4, FREE_HIT_XI))
 
-    assert chips.free_hit == pytest.approx(90.0 - XI_XP)
+    assert chips.free_hit == pytest.approx(eleven - XI_XP)
 
 
-def test_wildcard_is_the_best_horizon_squad_less_the_plan_we_have(monkeypatch):
-    chips = evs(monkeypatch, canned(90.0), canned(100.0))
+def chip_evs_on_board(monkeypatch, free_hit: Plan) -> ChipEvs:
+    stub_optimize(monkeypatch, free_hit, None)
+    return chip_evs(
+        CURRENT_PLAN, LINEUP, BOARD_GW_XP, PLAYERS, XP, bank=25, next_event=NEXT_EVENT
+    )
 
-    assert chips.wildcard == pytest.approx(100.0 - 85.0)
+
+def test_the_wildcard_is_the_window_figure_handed_in(monkeypatch):
+    assert evs(monkeypatch, canned(90.0), None, window=-4.5).wildcard == -4.5
+    assert evs(monkeypatch, canned(90.0), None).wildcard is None
 
 
 def test_the_free_hit_board_is_scored_on_next_gameweek_alone(monkeypatch):
@@ -336,12 +349,13 @@ def test_the_free_hit_board_is_scored_on_next_gameweek_alone(monkeypatch):
     }
 
 
-def test_both_chips_rebuild_the_squad_with_fifteen_free_transfers(monkeypatch):
+def test_the_free_hit_rebuilds_the_squad_with_fifteen_free_transfers(monkeypatch):
     calls = stub_optimize(monkeypatch, canned(90.0), canned(100.0))
 
     chip_evs(CURRENT_PLAN, LINEUP, GW_XP, PLAYERS, XP, bank=25, next_event=NEXT_EVENT)
 
-    assert len(calls) == 2
+    # One board only: the wildcard is no longer rebuilt here.
+    assert len(calls) == 1
     assert all(call["players"] is PLAYERS for call in calls)
     assert all(call["current_squad"] == SQUAD for call in calls)
     assert all(call["bank"] == 25 for call in calls)
@@ -349,11 +363,11 @@ def test_both_chips_rebuild_the_squad_with_fifteen_free_transfers(monkeypatch):
     assert all(call["forced_transfers"] is None for call in calls)
 
 
-def test_both_rebuild_boards_sell_at_the_ledgers_prices(monkeypatch):
-    # A wildcard and a free hit spend the bank plus what the fifteen actually
-    # sell for, so the ledger's dict reaches both boards untouched — priced on
-    # listed values instead, either chip would flatter itself by exactly the
-    # profit the game keeps on a riser.
+def test_the_rebuild_board_sells_at_the_ledgers_prices(monkeypatch):
+    # A free hit spends the bank plus what the fifteen actually sell for, so
+    # the ledger's dict reaches the board untouched — priced on listed values
+    # instead, the chip would flatter itself by exactly the profit the game
+    # keeps on a riser.
     sales = {pid: 45 for pid in SQUAD}
     calls = stub_optimize(monkeypatch, canned(90.0), canned(100.0))
 
@@ -362,7 +376,7 @@ def test_both_rebuild_boards_sell_at_the_ledgers_prices(monkeypatch):
         selling_prices=sales,
     )
 
-    assert len(calls) == 2
+    assert len(calls) == 1
     assert all(call["selling_prices"] is sales for call in calls)
 
 
@@ -372,5 +386,4 @@ def test_a_chip_the_solver_cannot_answer_is_worth_nothing(monkeypatch):
     chips = evs(monkeypatch, None, None)
 
     assert chips.free_hit == 0.0
-    assert chips.wildcard == 0.0
     assert chips.bench_boost == pytest.approx(3.2)

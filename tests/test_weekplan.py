@@ -742,9 +742,30 @@ def test_the_chips_are_the_calendar_and_this_weeks_values():
 
     assert "No chip this week." in fourth
     assert "Bench Boost (GW1–19): saved for GW9, worth +6.1 there" in fourth
-    assert "Worth this week: Bench Boost +6.1 · Wildcard -3.0 (over the window)" in fourth
+    # A snapshot from before the wildcard was priced off the window says so.
+    assert (
+        "Worth this week: Bench Boost +6.1 · Wildcard -3.0"
+        " (older measure: one fifteen held all horizon — not like for like)"
+    ) in fourth
     played = snap(decision={**snap()["decision"], "chip": "triple_captain"})
     assert "Chip this week: Triple Captain" in texts(played)[3]
+
+
+def test_the_wildcard_value_is_the_window_row_and_unavailable_reads_so():
+    row = {"basis": "window", "status": "priced", "events": [8, 9, 10], "later_week": 9}
+    priced = snap(chip_evs={"bench_boost": 6.1, "wildcard": -3.0}, wildcard_ev=row)
+    assert (
+        "Worth this week: Bench Boost +6.1 · Wildcard -3.0 over GW8–10"
+        " vs the best plan, which plays it in GW9"
+    ) in texts(priced)[3]
+
+    unproven = snap(
+        chip_evs={"bench_boost": 6.1, "wildcard": None},
+        wildcard_ev={**row, "status": "unproven", "later_week": None},
+    )
+    assert (
+        "Wildcard unavailable (the solver did not prove it in time)" in texts(unproven)[3]
+    )
 
 
 # --- Text 5: upcoming gameweeks ---------------------------------------------
