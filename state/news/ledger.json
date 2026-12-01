@@ -20,22 +20,22 @@
   },
   "13": {
     "category": "doubt",
-    "checked_at": "2026-11-29T19:35:03.295773+00:00",
-    "expected_minutes": 35.0,
+    "checked_at": "2026-12-01T00:35:03.108339+00:00",
+    "expected_minutes": 25.0,
     "fpl": {
       "chance_of_playing_next_round": 75,
-      "news": "Unspecified injury - 75% chance of playing",
+      "news": "Leg injury - 75% chance of playing",
       "news_added": "2026-11-29T16:30:05.064448Z",
       "status": "d"
     },
     "gw": 13,
-    "note": "Missed Arsenal v Man City on 29 Nov with a dead leg (quad); the Arsenal manager told Sky he expects him back 'in a matter of days'. Brentford away is three days later, so he is a real doubt to start.",
+    "note": "Dead leg. A predicted line-up dated 1 Dec has him only just over it and on the bench at Brentford ('Lewis-Skelly in, Rice on the bench'). Likely a substitute appearance at most.",
     "player_id": 13,
-    "quote_date": "2026-11-29",
+    "quote_date": "2026-12-01",
     "return_gw": null,
-    "run": "scout",
-    "source": "Arsenal manager via Sky Sports, reported by Evening Standard / now.arsenal, 29 Nov 2026",
-    "tier": 1
+    "run": "deadline",
+    "source": "Arsenal predicted lineup vs Brentford (1 Dec 2026); Arteta via Sky Sports 29 Nov",
+    "tier": 3
   },
   "165": {
     "category": "injured",
@@ -95,27 +95,27 @@
     "tier": 1
   },
   "31": {
-    "category": "rotation",
-    "checked_at": "2026-11-27T00:35:03.196251+00:00",
-    "expected_minutes": 78.0,
+    "category": "nailed",
+    "checked_at": "2026-12-01T00:35:03.108339+00:00",
+    "expected_minutes": 85.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
       "news": "",
       "news_added": "2026-11-05T20:30:09.025008Z",
       "status": "a"
     },
-    "gw": 12,
-    "note": "Named in Evening Standard predicted Arsenal XI v Man City (26 Nov) alongside Gabriel; earlier rotation concern keeps a margin below 90.",
+    "gw": 13,
+    "note": "Starts at centre-back next to Gabriel in the 1 Dec predicted Arsenal XI at Brentford.",
     "player_id": 31,
-    "quote_date": "2026-11-26",
+    "quote_date": "2026-12-01",
     "return_gw": null,
     "run": "deadline",
-    "source": "Evening Standard predicted XI via Yahoo Sports",
+    "source": "Arsenal predicted lineup vs Brentford (1 Dec 2026)",
     "tier": 3
   },
   "346": {
     "category": "nailed",
-    "checked_at": "2026-11-27T00:35:03.196251+00:00",
+    "checked_at": "2026-12-01T00:35:03.108339+00:00",
     "expected_minutes": 88.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -123,33 +123,33 @@
       "news_added": "2026-11-05T18:30:07.960444Z",
       "status": "a"
     },
-    "gw": 12,
-    "note": "Farke 26 Nov presser: everyone available, no injuries to report; Calvert-Lewin leads the line v Coventry.",
+    "gw": 13,
+    "note": "Started and scored in Saturday's 3-0 win over Coventry. Farke reports no new concerns for the Man City trip; only Bogle (suspended) is out.",
     "player_id": 346,
-    "quote_date": "2026-11-26",
+    "quote_date": "2026-11-30",
     "return_gw": null,
     "run": "deadline",
-    "source": "leedsunited.com / Yorkshire Evening Post",
+    "source": "Yahoo Sports (Farke press conference); Man City v Leeds preview",
     "tier": 1
   },
   "388": {
-    "category": "nailed",
-    "checked_at": "2026-11-27T00:35:03.196251+00:00",
-    "expected_minutes": 80.0,
+    "category": "rotation",
+    "checked_at": "2026-12-01T00:35:03.108339+00:00",
+    "expected_minutes": 65.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
       "news": "",
       "news_added": "2026-11-07T21:30:08.741792Z",
       "status": "a"
     },
-    "gw": 12,
-    "note": "Carried fresh entry: nailed for Man City per earlier run; projection's 54 is too low.",
+    "gw": 13,
+    "note": "Starts in most predicted City XIs, but Sports Mole says Dias could come back in for him or Khusanov.",
     "player_id": 388,
-    "quote_date": "2026-11-21",
+    "quote_date": "2026-12-01",
     "return_gw": null,
     "run": "deadline",
-    "source": "earlier run",
-    "tier": 2
+    "source": "Sports Mole preview; predicted XIs",
+    "tier": 3
   },
   "4": {
     "category": "nailed",
@@ -189,6 +189,25 @@
     "source": "ESPN match report and line-ups, Man City 1-1 Fulham, 21 Nov 2026",
     "tier": 2
   },
+  "480": {
+    "category": "nailed",
+    "checked_at": "2026-12-01T00:35:03.108339+00:00",
+    "expected_minutes": 88.0,
+    "fpl": {
+      "chance_of_playing_next_round": 100,
+      "news": "",
+      "news_added": "2026-10-16T17:30:09.546992Z",
+      "status": "a"
+    },
+    "gw": 13,
+    "note": "Glasner discussed him at the pre-Hull press conference as Forest's talismanic number 10 and raised no fitness issue. Forest report no new injuries, and he plays in the front three with Delap and Jesus.",
+    "player_id": 480,
+    "quote_date": "2026-11-30",
+    "return_gw": null,
+    "run": "deadline",
+    "source": "Yahoo Sports / Forest press conference; The Stats Zone",
+    "tier": 1
+  },
   "572": {
     "category": "nailed",
     "checked_at": "2026-11-27T00:35:03.196251+00:00",
@@ -208,9 +227,28 @@
     "source": "Rotowire / Squawka predicted line-up",
     "tier": 3
   },
+  "60": {
+    "category": "nailed",
+    "checked_at": "2026-12-01T00:35:03.108339+00:00",
+    "expected_minutes": 88.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 13,
+    "note": "In the predicted Bournemouth back four v Brighton and not on the absence list. Juanlu and Araujo are out, so the defence is thin.",
+    "player_id": 60,
+    "quote_date": "2026-11-30",
+    "return_gw": null,
+    "run": "deadline",
+    "source": "The Stats Zone predicted XI; Sports Mole preview",
+    "tier": 3
+  },
   "68": {
     "category": "nailed",
-    "checked_at": "2026-11-27T00:35:03.196251+00:00",
+    "checked_at": "2026-12-01T00:35:03.108339+00:00",
     "expected_minutes": 86.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -218,13 +256,13 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 12,
-    "note": "No Bournemouth absentee reported beyond Lecomte (Forebet injury list 24 Nov); Tavernier tipped as a scorer in previews. No presser quote found.",
+    "gw": 13,
+    "note": "In the predicted Bournemouth XI v Brighton. Kluivert is suspended, which takes a rival out of the attacking midfield. Not on any absence list.",
     "player_id": 68,
-    "quote_date": "2026-11-26",
+    "quote_date": "2026-11-30",
     "return_gw": null,
     "run": "deadline",
-    "source": "Forebet / previews",
+    "source": "The Stats Zone predicted XI; Sports Mole preview",
     "tier": 3
   },
   "8": {
