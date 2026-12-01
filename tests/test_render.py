@@ -881,7 +881,7 @@ def test_an_unproven_wildcard_row_is_shown_and_marked_rough(on, off, which):
     row = _row(status="unproven", on_proven=on, off_proven=off, later_week=16)
     assert wildcard_ev(-3.14, row) == (
         "-3.1 over GW2–7 vs the best plan, which plays it in GW16"
-        f" (rough — {which} stopped on its time limit)"
+        f" (rough — {which} stopped on the time limit)"
     )
 
 

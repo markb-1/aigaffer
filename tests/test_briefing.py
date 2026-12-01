@@ -627,7 +627,7 @@ def test_an_unproven_wildcard_row_is_rough_and_not_grounds_to_overturn_the_chip_
 
     assert (
         "- Wildcard: +12.0 over GW2–7 vs the best plan, which plays it in GW4"
-        " (rough — the solve with it stopped on its time limit)"
+        " (rough — the solve with it stopped on the time limit)"
     ) in panel
     assert WILDCARD_ROUGH_GUARD in panel
 

@@ -1957,7 +1957,7 @@ WILDCARD_UNAVAILABLE = {
 }
 # A figure from a solve that stopped on its time limit, worded as the
 # what-if's "Solver unsure" line is: shown, and marked rough.
-WILDCARD_ROUGH = " (rough — {which} stopped on its time limit)"
+WILDCARD_ROUGH = " (rough — {which} stopped on the time limit)"
 WILDCARD_ROUGH_SIDES = {
     (False, True): "the solve with it",
     (True, False): "the solve without it",
@@ -1979,7 +1979,7 @@ def wildcard_ev(value: float | None, detail: dict | None, places: int = 1) -> st
     ``value`` is ``chip_evs.wildcard`` and ``detail`` the row's record
     (``WildcardNow.record()``, the decision record's ``wildcard_ev``):
     ``−4.2 over GW14–19 vs the best plan, which plays it in GW15``; the same
-    with ``(rough — both solves stopped on its time limit)`` after it when a
+    with ``(rough — both solves stopped on the time limit)`` after it when a
     side was not proven; or ``unavailable (not held this gameweek)`` when there
     is no comparison. A record without ``detail`` predates the window basis
     and says so.
