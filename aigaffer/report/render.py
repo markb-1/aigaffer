@@ -1955,6 +1955,14 @@ WILDCARD_UNAVAILABLE = {
     "unproven": "the solver did not prove it in time",
     "error": "it could not be priced this run",
 }
+# A figure from a solve that stopped on its time limit, worded as the
+# what-if's "Solver unsure" line is: shown, and marked rough.
+WILDCARD_ROUGH = " (rough — {which} stopped on its time limit)"
+WILDCARD_ROUGH_SIDES = {
+    (False, True): "the solve with it",
+    (True, False): "the solve without it",
+    (False, False): "both solves",
+}
 WILDCARD_UNAVAILABLE_DEFAULT = "it could not be priced this run"
 UNAVAILABLE = "unavailable"
 WILDCARD_SPAN = " over GW{first}–{last}"
@@ -1970,9 +1978,11 @@ def wildcard_ev(value: float | None, detail: dict | None, places: int = 1) -> st
 
     ``value`` is ``chip_evs.wildcard`` and ``detail`` the row's record
     (``WildcardNow.record()``, the decision record's ``wildcard_ev``):
-    ``−4.2 over GW14–19 vs the best plan, which plays it in GW15``, or
-    ``unavailable (the solver did not prove it in time)``. A record without
-    ``detail`` predates the window basis and says so.
+    ``−4.2 over GW14–19 vs the best plan, which plays it in GW15``; the same
+    with ``(rough — both solves stopped on its time limit)`` after it when a
+    side was not proven; or ``unavailable (not held this gameweek)`` when there
+    is no comparison. A record without ``detail`` predates the window basis
+    and says so.
 
     Public because the manager's briefing, the week plan and the detailed
     report print the same row to other readers, and a number that means one
@@ -1992,7 +2002,13 @@ def wildcard_ev(value: float | None, detail: dict | None, places: int = 1) -> st
     against = (
         WILDCARD_AGAINST_LATER.format(week=later) if later is not None else WILDCARD_AGAINST_HOLD
     )
-    return f"{value:+.{places}f}{span}{against}"
+    rough = ""
+    if detail.get("status") == "unproven":
+        sides = (bool(detail.get("on_proven")), bool(detail.get("off_proven")))
+        rough = WILDCARD_ROUGH.format(
+            which=WILDCARD_ROUGH_SIDES.get(sides, WILDCARD_ROUGH_SIDES[(False, False)])
+        )
+    return f"{value:+.{places}f}{span}{against}{rough}"
 
 
 def horizon_of(projections: dict[int, PlayerProjection]) -> int:

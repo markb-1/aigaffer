@@ -96,6 +96,7 @@ from aigaffer.solver.lineup import ChipEvs, Lineup
 from aigaffer.solver.multiweek import PlannedMove, PlannedPath
 from aigaffer.solver.optimizer import Plan
 from aigaffer.solver.plans import PRICED, WildcardNow
+from aigaffer.report.render import wildcard_ev
 from tests.fixtures import BOOTSTRAP_JSON
 
 GKP, DEF, MID, FWD = 1, 2, 3, 4
@@ -858,6 +859,49 @@ def test_the_wildcard_row_says_it_is_not_a_gameweek_number():
     assert "except the wildcard" in panel[0] and "window number" in panel[0]
     assert "over GW2–7 vs the best plan" in panel[-1]
     assert "over GW" not in " ".join(panel[1:-1])
+
+
+def _row(**changes) -> dict:
+    return {**WILDCARD_ROW, **changes}
+
+
+def test_a_proven_wildcard_row_is_the_window_figure_and_its_comparison():
+    assert wildcard_ev(-3.14, _row(later_week=16)) == (
+        "-3.1 over GW2–7 vs the best plan, which plays it in GW16"
+    )
+    assert wildcard_ev(4.0, _row()) == "+4.0 over GW2–7 vs the best plan without it"
+
+
+@pytest.mark.parametrize(
+    "on, off, which",
+    [(False, True, "the solve with it"), (True, False, "the solve without it"),
+     (False, False, "both solves")],
+)
+def test_an_unproven_wildcard_row_is_shown_and_marked_rough(on, off, which):
+    row = _row(status="unproven", on_proven=on, off_proven=off, later_week=16)
+    assert wildcard_ev(-3.14, row) == (
+        "-3.1 over GW2–7 vs the best plan, which plays it in GW16"
+        f" (rough — {which} stopped on its time limit)"
+    )
+
+
+@pytest.mark.parametrize(
+    "status, reason",
+    [("not_held", "not held this gameweek"),
+     ("locked", "this week's moves are already entered — ask the what-if"),
+     ("no_window", "the window planner did not answer"),
+     ("no_answer", "the window found no wildcard plan to compare"),
+     ("error", "it could not be priced this run")],
+)
+def test_a_wildcard_row_with_no_comparison_is_unavailable_and_says_why(status, reason):
+    assert wildcard_ev(None, _row(status=status, value=None)) == f"unavailable ({reason})"
+
+
+def test_an_old_records_wildcard_row_says_it_is_the_old_measure():
+    assert wildcard_ev(-20.7, None) == (
+        "-20.7 (older measure: one fifteen held all horizon — not like for like)"
+    )
+    assert wildcard_ev(None, None) == "unavailable"
 
 
 # --- a chip the solver itself plans ----------------------------------------

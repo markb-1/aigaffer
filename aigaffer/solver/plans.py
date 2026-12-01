@@ -90,12 +90,15 @@ class WildcardNow:
     (:mod:`aigaffer.whatif`) on the sweep's time limit, and its sign is the
     window's own preference: positive, the window would rather wildcard now.
 
-    ``value`` is ``raw`` when both sides were proven, the figure the panel
-    shows; None otherwise, which the panel reads as "unavailable" for
-    ``status``. ``raw`` survives an unproven solve because the keep-call guard
-    on dropping an earlier wildcard call reads it (the guard should not open
-    merely because the solver ran out of time); it is None only where there is
-    no comparison at all.
+    ``value`` is the figure the panel shows: ``raw`` whenever both sides
+    answered. When either stopped on its time limit (``status`` UNPROVEN) it is
+    still shown, marked rough — the same honesty the what-if's "Solver unsure"
+    line keeps — and the briefing tells the gaffer an unproven estimate is not,
+    on its own, grounds to overturn the plan's chip week. None, which the panel
+    reads as "unavailable" for ``status``, is kept for a comparison that does
+    not exist: not held, locked, no window, no answer, an error. ``raw`` is the
+    same number and is what the keep-call guard on dropping an earlier
+    wildcard call reads.
 
     ``later_week`` is the week the off side plays the wildcard inside the
     window, if it does, so the panel can say "against the best plan, which
@@ -481,7 +484,7 @@ def _wildcard_now(
     proven = on[1].proven and off[1].proven
     later = sorted(move.event for move in off[1].moves if move.chip == WILDCARD)
     return WildcardNow(
-        value=raw if proven else None,
+        value=raw,
         raw=raw,
         status=PRICED if proven else UNPROVEN,
         later_week=later[0] if later else None,

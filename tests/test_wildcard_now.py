@@ -150,13 +150,13 @@ def test_the_record_carries_the_basis_and_both_sides():
     from aigaffer.solver.plans import WildcardNow
 
     record = WildcardNow(
-        value=None, raw=-2.0, status=UNPROVEN, later_week=15, events=(14, 15),
+        value=-2.0, raw=-2.0, status=UNPROVEN, later_week=15, events=(14, 15),
         on_objective=10.0, off_objective=12.0, on_proven=False, off_proven=True,
         extra_side="on", seconds=20.04,
     ).record()
 
     assert record["basis"] == "window"
-    assert record["raw"] == -2.0 and record["value"] is None
+    assert record["raw"] == record["value"] == -2.0 and record["status"] == UNPROVEN
     assert record["later_week"] == 15 and record["events"] == [14, 15]
     assert record["seconds"] == 20.0
 
@@ -164,7 +164,7 @@ def test_the_record_carries_the_basis_and_both_sides():
 # -------------------------------------------------------------- degrade paths
 
 
-def test_an_unproven_extra_solve_shows_nothing_but_keeps_the_raw_figure(monkeypatch):
+def test_an_unproven_extra_solve_is_still_priced_and_marked_unproven(monkeypatch):
     answers = _counts()
     answers["free"] = _plan(2, 104.0)
     answers[("pin", True)] = _plan(9, 110.0, week1=WILDCARD, proven=False)
@@ -172,8 +172,8 @@ def test_an_unproven_extra_solve_shows_nothing_but_keeps_the_raw_figure(monkeypa
 
     row = _sweep().wildcard
 
-    assert row.status == UNPROVEN and row.value is None
-    assert row.raw == pytest.approx(6.0)
+    assert row.status == UNPROVEN
+    assert row.value == row.raw == pytest.approx(6.0)
     assert (row.on_proven, row.off_proven) == (False, True)
 
 
@@ -186,8 +186,9 @@ def test_an_unproven_unpinned_solve_still_prices_the_raw_figure(monkeypatch):
     row = _sweep().wildcard
 
     assert any(call["pin"] is not None for call in calls)
-    assert row.status == UNPROVEN and row.value is None
-    assert row.raw == pytest.approx(-3.0)
+    assert row.status == UNPROVEN
+    assert row.value == row.raw == pytest.approx(-3.0)
+    assert (row.on_proven, row.off_proven) == (True, False)
 
 
 def test_no_answer_from_the_extra_solve_is_unavailable(monkeypatch):

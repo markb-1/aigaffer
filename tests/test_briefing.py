@@ -59,6 +59,7 @@ from aigaffer.chips import held_by_rules
 from aigaffer.data.models import Bootstrap, ChipRule, Event, Fixture, Pick, Player, Squad
 from aigaffer.executed import Executed
 from aigaffer.manager.briefing import (
+    WILDCARD_ROUGH_GUARD,
     EARLY_SEASON_GWS,
     EARLY_SEASON_NOTE,
     CHIP_ALREADY_PLAYED,
@@ -616,6 +617,30 @@ def test_the_wildcard_is_labelled_as_the_horizon_number_it_is():
     assert "horizon" not in " ".join(
         line for line in panel if line.startswith("- ") and "Wildcard" not in line
     )
+
+
+def test_an_unproven_wildcard_row_is_rough_and_not_grounds_to_overturn_the_chip_week():
+    rough = replace(
+        WILDCARD_ROW, status="unproven", on_proven=False, off_proven=True, later_week=4,
+    )
+    panel = section(briefing(solve=replace(solved(), wildcard=rough)), "Chip EV")
+
+    assert (
+        "- Wildcard: +12.0 over GW2–7 vs the best plan, which plays it in GW4"
+        " (rough — the solve with it stopped on its time limit)"
+    ) in panel
+    assert WILDCARD_ROUGH_GUARD in panel
+
+
+def test_a_proven_or_unavailable_wildcard_row_carries_no_rough_guard():
+    assert WILDCARD_ROUGH_GUARD not in section(briefing(), "Chip EV")
+    missing = replace(WILDCARD_ROW, status="not_held", value=None, raw=None)
+    panel = section(
+        briefing(solve=replace(solved(), wildcard=missing, chips=replace(CHIPS, wildcard=None))),
+        "Chip EV",
+    )
+    assert "- Wildcard: unavailable (not held this gameweek)" in panel
+    assert WILDCARD_ROUGH_GUARD not in panel
 
 
 def test_the_panel_says_the_solver_now_plans_the_chips():
