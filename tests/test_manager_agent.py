@@ -2593,6 +2593,164 @@ def test_the_budget_is_the_twelve_minutes_the_workflow_can_spare():
     assert agent.TIME_BUDGET_SECONDS == 720
 
 
+# --- a re-solve past the budget ----------------------------------------------
+
+
+class Hand:
+    """A clock that reads whatever it was last set to."""
+
+    def __init__(self, now: float = 0.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+SPENT = agent.TIME_BUDGET_SECONDS + 1
+
+
+class HungClient(FakeClient):
+    """A client whose first request comes back only after the budget has gone:
+    the hung last turn the budget cannot see coming."""
+
+    def __init__(self, script: list[Any], clock: Hand) -> None:
+        super().__init__(script)
+        self.clock = clock
+
+    def _create(self, **kwargs: Any) -> Any:
+        answer = super()._create(**kwargs)
+        self.clock.now = SPENT
+        return answer
+
+
+@dataclass
+class SlowResolver(FakeResolver):
+    """A re-solve that takes the rest of the budget with it."""
+
+    clock: Hand = field(default_factory=Hand)
+
+    def __call__(self, overrides: dict[int, float]):
+        answer = super().__call__(overrides)
+        self.clock.now = SPENT
+        return answer
+
+
+def converse_on(clock: Hand, client: FakeClient, resolver: FakeResolver):
+    decision = run_manager(
+        client, CFG, INPUTS, SOLVE0, XP, BRIEFING, resolver
+    )
+    assert_roles_alternate(client)
+    return decision
+
+
+def test_a_resolve_asked_for_after_the_budget_is_never_run(monkeypatch):
+    # The turn that asked for it came back after the budget had gone, so the
+    # loop's next check falls back on the solver whatever the re-solve says:
+    # a sweep run now is minutes of a deadline run spent on nothing.
+    clock = Hand()
+    monkeypatch.setattr(agent, "monotonic", clock)
+    resolver = FakeResolver()
+
+    decision = converse_on(
+        clock, HungClient([reply(use("resolve", {}))], clock), resolver
+    )
+
+    assert resolver.calls == []
+    assert decision.source == "solver-fallback: out of time"
+    assert decision.plan is SOLVE0.choice
+
+
+def test_a_refused_resolve_leaves_the_decision_exactly_as_it_was(monkeypatch):
+    # Before the guard, the same turn ran the re-solve and then fell back: the
+    # two weeks must be the same week.
+    clock = Hand()
+    monkeypatch.setattr(agent, "monotonic", clock)
+    ran = SlowResolver(clock=clock)
+    before = converse_on(clock, FakeClient([reply(use("resolve", {}))]), ran)
+    assert ran.calls, "the re-solve ran inside the budget, as it always did"
+
+    clock.now = 0.0
+    refused = FakeResolver()
+    after = converse_on(
+        clock, HungClient([reply(use("resolve", {}))], clock), refused
+    )
+
+    assert refused.calls == []
+    assert after == before
+    assert after == agent._abandoned(SOLVE0, None, agent.OUT_OF_TIME)
+
+
+def test_the_second_of_two_resolves_in_one_turn_is_refused_once_time_is_up(monkeypatch):
+    # The first re-solve starts inside the budget and spends it; the second,
+    # asked for in the same turn, would start a second sweep past the end.
+    clock = Hand()
+    monkeypatch.setattr(agent, "monotonic", clock)
+    resolver = SlowResolver(clock=clock)
+
+    decision = converse_on(
+        clock,
+        FakeClient(
+            [reply(use("resolve", {}, "tu_1"), use("resolve", {}, "tu_2"))]
+        ),
+        resolver,
+    )
+
+    assert len(resolver.calls) == 1
+    assert decision.source == "solver-fallback: out of time"
+
+
+def test_a_plan_already_on_the_board_is_still_finalized_beside_a_refused_resolve(
+    monkeypatch,
+):
+    clock = Hand()
+    monkeypatch.setattr(agent, "monotonic", clock)
+    resolver = FakeResolver()
+
+    decision = converse_on(
+        clock,
+        HungClient(
+            [
+                reply(
+                    use("resolve", {}, "tu_1"),
+                    use("finalize_decision", finalize(plan_id=0), "tu_2"),
+                )
+            ],
+            clock,
+        ),
+        resolver,
+    )
+
+    assert resolver.calls == []
+    assert decision.source == "manager"
+    assert decision.plan is SWAP
+
+
+def test_a_plan_the_refused_resolve_would_have_made_cannot_be_finalized(monkeypatch):
+    # The one week the guard changes: plan 3 would have been the re-solve's,
+    # and a decision on numbers he never saw now falls back instead.
+    clock = Hand()
+    monkeypatch.setattr(agent, "monotonic", clock)
+    resolver = FakeResolver()
+
+    decision = converse_on(
+        clock,
+        HungClient(
+            [
+                reply(
+                    use("resolve", {}, "tu_1"),
+                    use("finalize_decision", finalize(plan_id=3), "tu_2"),
+                )
+            ],
+            clock,
+        ),
+        resolver,
+    )
+
+    assert resolver.calls == []
+    assert decision.source == "solver-fallback: out of time"
+    assert decision.plan is SOLVE0.choice
+
+
 # --- the fallback ----------------------------------------------------------
 
 
