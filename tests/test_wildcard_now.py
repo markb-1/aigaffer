@@ -191,6 +191,39 @@ def test_an_unproven_unpinned_solve_still_prices_the_raw_figure(monkeypatch):
     assert (row.on_proven, row.off_proven) == (True, False)
 
 
+def test_an_unproven_side_takes_the_best_plan_the_sweep_found_on_that_side(monkeypatch):
+    # The live GW14 shape: the unpinned solve stops on its time limit with an
+    # incumbent (262.0) worse than the roll a pinned count already found
+    # (268.3). Both are plans that do not wildcard now, so the off side is the
+    # better of them — measured against the incumbent alone, a wildcard now
+    # (266.5) would look 4.5 better than a plan the sweep recommends.
+    answers = {0: _plan(0, 268.3), 1: _plan(1, 266.8), 2: _plan(2, 267.3), 3: _plan(3, 266.4)}
+    answers["free"] = _plan(5, 262.0, proven=False)
+    answers[("pin", True)] = _plan(9, 266.5, week1=WILDCARD)
+    _stub(monkeypatch, answers)
+
+    row = _sweep().wildcard
+
+    assert row.off_objective == 268.3
+    assert row.value == pytest.approx(266.5 - 268.3)
+    # Still rough: the solve that covers every plan without it was not proven.
+    assert row.status == UNPROVEN and not row.off_proven
+
+
+def test_a_pinned_count_that_wildcards_can_lift_the_on_side(monkeypatch):
+    answers = _counts()
+    answers[3] = _plan(3, 130.0, week1=WILDCARD)
+    answers["free"] = _plan(5, 104.0)
+    answers[("pin", True)] = _plan(9, 120.0, week1=WILDCARD, proven=False)
+    _stub(monkeypatch, answers)
+
+    row = _sweep().wildcard
+
+    assert row.on_objective == 130.0
+    # Count 3 wildcards, so it is not an off-side plan: off is the best of the rest.
+    assert row.off_objective == 104.0
+
+
 def test_no_answer_from_the_extra_solve_is_unavailable(monkeypatch):
     answers = _counts()
     answers["free"] = _plan(2, 104.0)

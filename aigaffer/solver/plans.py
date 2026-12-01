@@ -384,7 +384,8 @@ def sweep_plans(
             if planned:
                 wildcard = (
                     _priced_wildcard(
-                        free_answer, solve_kwargs, held_chips, projections_events, lock
+                        free_answer, solve_kwargs, held_chips, projections_events, lock,
+                        [plan for plan in opened if plan is not None],
                     )
                     if price_wildcard
                     else unavailable(NOT_ASKED, projections_events)
@@ -437,12 +438,13 @@ def _priced_wildcard(
     held_chips: tuple[HeldChip, ...],
     events: list[int],
     lock: Week1Lock | None,
+    swept: list[Plan] = (),
 ) -> WildcardNow:
     """The wildcard row, never raising: anything that goes wrong in the
     pricing is the status ``error`` and one line on stderr, and the sweep's
     plans are returned regardless."""
     try:
-        return _wildcard_now(free_answer, solve_kwargs, held_chips, events, lock)
+        return _wildcard_now(free_answer, solve_kwargs, held_chips, events, lock, swept)
     except Exception as error:  # the row, not the week
         print(f"solver: wildcard row skipped: {type(error).__name__}", file=sys.stderr)
         return unavailable(ERROR, events)
@@ -454,7 +456,16 @@ def _wildcard_now(
     held_chips: tuple[HeldChip, ...],
     events: list[int],
     lock: Week1Lock | None,
+    swept: list[Plan] = (),
 ) -> WildcardNow:
+    """The pair, priced. Each side is the solve that covers it — the sweep's
+    unpinned one, or the extra one pinned to the other side — and is proven
+    exactly when that solve is. Its figure is the best path found on that side
+    by any solve of the sweep: a covering solve that stopped on its time limit
+    can hold an incumbent below a plan a pinned count already reached (the
+    roll, say), and measured against that incumbent the row would flatter
+    whichever side it is not. A proven covering solve already beats every plan
+    on its side, so the best is then its own."""
     # A week the owner has already entered: pricing a wildcard on top of his
     # recorded moves needs the what-if's hit refund, which this is not.
     if lock is not None:
@@ -480,17 +491,26 @@ def _wildcard_now(
             extra_side=extra_side, seconds=seconds,
         )
     on, off = (free_answer, extra) if free_plays else (extra, free_answer)
-    raw = on[1].objective - off[1].objective
+    found = [plan for plan in [*swept, extra[0]] if plan.path is not None]
+    best_on = max(
+        [on[0], *(p for p in found if p.path.week1_chip == WILDCARD)],
+        key=lambda plan: plan.objective,
+    )
+    best_off = max(
+        [off[0], *(p for p in found if p.path.week1_chip != WILDCARD)],
+        key=lambda plan: plan.objective,
+    )
+    raw = best_on.objective - best_off.objective
     proven = on[1].proven and off[1].proven
-    later = sorted(move.event for move in off[1].moves if move.chip == WILDCARD)
+    later = sorted(move.event for move in best_off.path.moves if move.chip == WILDCARD)
     return WildcardNow(
         value=raw,
         raw=raw,
         status=PRICED if proven else UNPROVEN,
         later_week=later[0] if later else None,
         events=tuple(events),
-        on_objective=on[1].objective,
-        off_objective=off[1].objective,
+        on_objective=best_on.objective,
+        off_objective=best_off.objective,
         on_proven=on[1].proven,
         off_proven=off[1].proven,
         extra_side=extra_side,
