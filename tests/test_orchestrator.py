@@ -340,6 +340,8 @@ def test_the_window_the_projections_cover_is_the_window_the_planner_plans(
             "selling_prices": None,
             # Nothing recorded this week, so nothing locked.
             "lock": None,
+            # The run's solve prices the wildcard row off the same sweep.
+            "price_wildcard": True,
         }
     ]
 
@@ -1005,7 +1007,8 @@ def test_a_preseason_run_drafts_a_squad(tmp_path):
         "- Bench boost: +0.0",
         "- Triple captain: +0.0",
         "- Free hit: +0.0",
-        "- Wildcard: +0.0 xP over 6 GWs (horizon)",
+        # A draft holds no squad to play a wildcard against.
+        "- Wildcard: unavailable",
     ]
     assert store.has_run(1, "scout") is True
 
@@ -1369,6 +1372,7 @@ def test_the_stages_compose_to_the_report_the_pipeline_wrote(seam, scout_run):
         cards=CardInputs(
             rows, sorted(projected_events(projections)), squad_ids, seam.inputs.squad.bank
         ),
+        wildcard=solved.wildcard.record(),
     )
 
     assert report == scout_run.report
