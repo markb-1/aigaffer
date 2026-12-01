@@ -11,13 +11,12 @@ because a keeper can only come on for a keeper.
 The chip numbers are marginal points: what playing the chip this week adds
 over the plan we already have. Two of them are exact. Bench boost pays the
 bench, who otherwise score nothing; the triple captain pays one more helping
-of a captain who is already doubled. The other two are rough by design —
-each asks the optimizer for the best squad fifteen free moves can reach and
-takes the difference. The free hit flatters itself a little — the squad it
-picks is credited with a tenth of its bench, where the side we would field
-is counted eleven men only — and neither number knows anything about the
-fixtures past the horizon, which is most of what a wildcard is really about.
-They feed a report panel, not a decision.
+of a captain who is already doubled. The free hit is rough by design: it asks
+the optimizer for the best squad fifteen free moves can reach for next
+gameweek alone and sets that squad's eleven against the eleven we would field
+— eleven men on each side, no bench share and no armband on either. The
+wildcard is not priced here at all: it is a window number, priced off the
+sweep's own board (:class:`~aigaffer.solver.plans.WildcardNow`), and handed in.
 """
 
 from collections import defaultdict
@@ -71,12 +70,14 @@ class Lineup:
 
 @dataclass
 class ChipEvs:
-    """Points each chip would add if it were played next gameweek."""
+    """Points each chip would add if it were played next gameweek — the
+    wildcard's over the window instead (see :class:`~aigaffer.solver.plans.WildcardNow`),
+    and None when it could not be priced fairly this run."""
 
     bench_boost: float
     triple_captain: float
     free_hit: float
-    wildcard: float
+    wildcard: float | None
 
 
 def attacking_evs(
@@ -166,18 +167,25 @@ def chip_evs(
     bank: int,
     next_event: int,
     selling_prices: dict[int, int] | None = None,
+    wildcard: float | None = None,
 ) -> ChipEvs:
     """What each chip would add to ``current_plan``, next gameweek.
 
-    A rebuild the solver cannot answer — no legal squad within the budget —
-    is worth 0.0 rather than the difference against nothing, which would read
-    as a chip that loses us the season.
+    A free-hit rebuild the solver cannot answer — no legal squad within the
+    budget — is worth 0.0 rather than the difference against nothing, which
+    would read as a chip that loses us the season. Its squad is scored on its
+    eleven alone, as the side we would field is: the optimizer's ``xp_total``
+    also credits a share of the bench, which would flatter the chip by that
+    share.
 
     ``selling_prices`` is the purchase ledger's answer for the squad the
-    chips would be played against, and it goes to both rebuild boards: a
-    wildcard and a free hit spend the bank plus what the fifteen actually
-    sell for, not their listed value, and a chip priced on paper money would
-    flatter itself by exactly the profit the game keeps.
+    chips would be played against, and it goes to the rebuild board: a free
+    hit spends the bank plus what the fifteen actually sell for, not their
+    listed value, and a chip priced on paper money would flatter itself by
+    exactly the profit the game keeps.
+
+    ``wildcard`` is the window's own figure
+    (:attr:`~aigaffer.solver.plans.WildcardNow.value`), carried through.
     """
     fielded = sum(gw_xp.get(pid, 0.0) for pid in lineup.xi)
     free_hit = optimize(
@@ -188,16 +196,16 @@ def chip_evs(
         CHIP_TRANSFERS,
         selling_prices=selling_prices,
     )
-    wildcard = optimize(
-        players, xp, current_plan.squad, bank, CHIP_TRANSFERS,
-        selling_prices=selling_prices,
-    )
 
     return ChipEvs(
         bench_boost=sum(gw_xp.get(pid, 0.0) for pid in lineup.bench),
         triple_captain=gw_xp.get(lineup.captain, 0.0),
-        free_hit=free_hit.xp_total - fielded if free_hit else 0.0,
-        wildcard=wildcard.xp_total - current_plan.xp_total if wildcard else 0.0,
+        free_hit=(
+            sum(gw_xp.get(pid, 0.0) for pid in free_hit.xi) - fielded
+            if free_hit
+            else 0.0
+        ),
+        wildcard=wildcard,
     )
 
 

@@ -59,6 +59,7 @@ from aigaffer.chips import held_by_rules
 from aigaffer.data.models import Bootstrap, ChipRule, Event, Fixture, Pick, Player, Squad
 from aigaffer.executed import Executed
 from aigaffer.manager.briefing import (
+    WILDCARD_ROUGH_GUARD,
     EARLY_SEASON_GWS,
     EARLY_SEASON_NOTE,
     CHIP_ALREADY_PLAYED,
@@ -79,6 +80,7 @@ from aigaffer.solver.lineup import ChipEvs, Lineup
 from aigaffer.solver.multiweek import PlannedMove, PlannedPath
 from aigaffer.solver import optimizer
 from aigaffer.solver.optimizer import BENCH_BUY_CHARGE, WINDOW, Plan
+from aigaffer.solver.plans import PRICED, WildcardNow
 from tests.fixtures import BOOTSTRAP_JSON
 
 GKP, DEF, MID, FWD = 1, 2, 3, 4
@@ -186,6 +188,10 @@ LINEUP = Lineup(
 )
 
 CHIPS = ChipEvs(bench_boost=3.2, triple_captain=8.4, free_hit=-1.5, wildcard=12.0)
+WILDCARD_ROW = WildcardNow(
+    value=12.0, raw=12.0, status=PRICED, events=(2, 3, 4, 5, 6, 7),
+    on_objective=112.0, off_objective=100.0, on_proven=True, off_proven=True,
+)
 
 ONE = Plan(
     squad=[pid for pid in SQUAD if pid != 7] + [18],
@@ -301,6 +307,7 @@ def solved(
         lineup=LINEUP,
         chips=NO_CHIPS if draft else CHIPS,
         draft_mode=draft,
+        wildcard=None if draft else WILDCARD_ROW,
     )
 
 
@@ -597,7 +604,7 @@ def test_the_chip_panel_signs_every_number():
         "- Bench boost: +3.2",
         "- Triple captain: +8.4",
         "- Free hit: -1.5",
-        "- Wildcard: +12.0 xP over 6 GWs (horizon)",
+        "- Wildcard: +12.0 over GW2–7 vs the best plan without it",
     ]
 
 
@@ -610,6 +617,30 @@ def test_the_wildcard_is_labelled_as_the_horizon_number_it_is():
     assert "horizon" not in " ".join(
         line for line in panel if line.startswith("- ") and "Wildcard" not in line
     )
+
+
+def test_an_unproven_wildcard_row_is_rough_and_not_grounds_to_overturn_the_chip_week():
+    rough = replace(
+        WILDCARD_ROW, status="unproven", on_proven=False, off_proven=True, later_week=4,
+    )
+    panel = section(briefing(solve=replace(solved(), wildcard=rough)), "Chip EV")
+
+    assert (
+        "- Wildcard: +12.0 over GW2–7 vs the best plan, which plays it in GW4"
+        " (rough — the solve with it stopped on the time limit)"
+    ) in panel
+    assert WILDCARD_ROUGH_GUARD in panel
+
+
+def test_a_proven_or_unavailable_wildcard_row_carries_no_rough_guard():
+    assert WILDCARD_ROUGH_GUARD not in section(briefing(), "Chip EV")
+    missing = replace(WILDCARD_ROW, status="not_held", value=None, raw=None)
+    panel = section(
+        briefing(solve=replace(solved(), wildcard=missing, chips=replace(CHIPS, wildcard=None))),
+        "Chip EV",
+    )
+    assert "- Wildcard: unavailable (not held this gameweek)" in panel
+    assert WILDCARD_ROUGH_GUARD not in panel
 
 
 def test_the_panel_says_the_solver_now_plans_the_chips():
@@ -660,7 +691,7 @@ def test_a_chip_already_played_is_priced_and_marked_gone():
         "- Bench boost: +3.2",
         "- Triple captain: +8.4 (not held this gameweek)",
         "- Free hit: -1.5",
-        "- Wildcard: +12.0 xP over 6 GWs (horizon)",
+        "- Wildcard: +12.0 over GW2–7 vs the best plan without it",
     ]
     assert "not held this gameweek" in section(played, "Chip EV")[-1], "and a guardrail"
 
@@ -687,7 +718,7 @@ def test_a_next_set_chip_is_marked_not_held_though_nothing_spent_it():
         "- Bench boost: +3.2 (not held this gameweek)",
         "- Triple captain: +8.4",
         "- Free hit: -1.5",
-        "- Wildcard: +12.0 xP over 6 GWs (horizon)",
+        "- Wildcard: +12.0 over GW2–7 vs the best plan without it",
     ]
     assert "not held this gameweek" in section(briefing(inputs=inputs), "Chip EV")[-1]
 

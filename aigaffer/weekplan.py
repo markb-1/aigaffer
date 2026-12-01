@@ -92,6 +92,7 @@ from aigaffer.report.render import (
     noted,
     price,
     settled,
+    wildcard_ev,
 )
 from aigaffer.report.transfer_card import CardInputs, bank_left, transfer_cards
 from aigaffer.statesync import REPORT_RUNNING, state_lock
@@ -627,7 +628,12 @@ def _road_and_chips(cur: dict) -> str:
     lines += ["", f"Chip this week: {chip_label(played)}" if played != "none" else "No chip this week."]
     lines += list(cur.get("calendar") or [])
     values = [
-        f"{chip_label(kind)} {value:+.1f}" + (" (over the window)" if kind == WILDCARD else "")
+        f"{chip_label(kind)} "
+        + (
+            wildcard_ev(value, cur.get("wildcard_ev"))
+            if kind == WILDCARD
+            else _signed(value)
+        )
         for kind, value in (cur.get("chip_evs") or {}).items()
     ]
     if values:
@@ -636,6 +642,11 @@ def _road_and_chips(cur: dict) -> str:
 
 
 # --- Text 5: the fixtures ---------------------------------------------------
+
+
+def _signed(value: object) -> str:
+    """A panel number, or "unavailable" for a value a record could not price."""
+    return f"{value:+.1f}" if isinstance(value, (int, float)) else "unavailable"
 
 
 def _fixtures(cur: dict) -> str:

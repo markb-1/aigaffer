@@ -50,7 +50,7 @@ from typing import Any
 import anthropic
 
 from aigaffer.config import Config
-from aigaffer.detailed.render import _pairs, captain_rivals, name, window
+from aigaffer.detailed.render import _pairs, captain_rivals, chip_row, name, window
 from aigaffer.manager.agent import EFFORT, MAX_RESUMPTIONS, MAX_TOKENS, _cached, _result, _rolling, _text
 
 # Bound at module scope, not imported inside the function as the review
@@ -410,8 +410,7 @@ def reasons_briefing(snapshot: dict) -> str:
 
     lines += ["", "## Chips", "Points each chip would add this week:"]
     for kind, value in (snapshot.get("chip_evs") or {}).items():
-        label = chip_label(kind) + (" (over the window)" if kind == "wildcard" else "")
-        lines.append(f"- {label}: {value:+.2f}")
+        lines.append(f"- {chip_label(kind)}: {chip_row(kind, value, snapshot.get('wildcard_ev'))}")
     if snapshot.get("calendar"):
         lines.append("Calendar:")
         lines += [f"- {line}" for line in snapshot["calendar"]]

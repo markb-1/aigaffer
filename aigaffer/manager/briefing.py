@@ -162,6 +162,14 @@ NOT_HELD_GUARD = (
     " whatever it is priced at above. Finalize with chip 'none' instead."
 )
 
+# What the chip panel says under a wildcard row the solver did not prove: the
+# figure is shown, marked rough, and he must not argue a chip week out of it.
+WILDCARD_ROUGH_GUARD = (
+    "The wildcard row is an unproven estimate: a solve behind it stopped on its"
+    " time limit, so the number is rough. On its own it is not grounds to"
+    " overturn the chip week the plan in hand was built for."
+)
+
 # What the chip panel says when the owner has already entered a chip this
 # gameweek with "Transfers made": it is played, a gameweek plays one, and the
 # only finalize that is not refused is 'none' — the recorded chip stands.
@@ -171,17 +179,23 @@ CHIP_ALREADY_PLAYED = (
     " marked; finalize with chip 'none' and the recorded {chip} stands."
 )
 
-# What the panel is measuring. The wildcard is priced over the horizon and the
-# other three over one gameweek, so the four numbers are not comparable and
-# the line above them says so. All four chips are the manager's to finalize —
+# What the panel is measuring. The wildcard is the window's own comparison and
+# the other three are one gameweek's, so the four numbers are not comparable
+# and the line above them says so. All four chips are the manager's to finalize —
 # the solver plans chip weeks now — and the only chip finalize_decision
 # refuses is one the season's history says is already spent, which the guards
 # below the panel spell out.
 CHIP_UNITS = (
-    "Points each chip would add next gameweek — except the wildcard, which is a"
-    " horizon number: the decayed total of the best squad fifteen free"
-    " transfers could reach, against the plan in hand. It is not comparable"
-    " with the other three."
+    "Points each chip would add next gameweek — except the wildcard. Its row is"
+    " a window number: the best plan that plays the wildcard this week against"
+    " the best plan that does not (which may play it later in the window — the"
+    " row says which week), both over the whole window as the plans above are"
+    " scored: decayed, captain counted, an eleven picked each week, later"
+    " transfers, net of hits and of the chip calendar's price of each chip's"
+    " week. Positive means the window would rather play it now. 'Rough' marks a"
+    " figure a solve did not prove in time; 'unavailable' means there was no"
+    " fair comparison to make this run. It is not comparable with the other"
+    " three."
 )
 # What the two totals on a plan line are measured over, said once above the
 # list. They are the window's — every gameweek in it, decayed, with the captain
@@ -894,7 +908,8 @@ def _chips(
     No calendar — none held, chips off, the single-week planner, a draft —
     is the panel alone, and the briefing is what it was without one."""
     panel = _chip_panel(
-        solve.chips, solve.draft_mode, _not_held(inputs, event), board.horizon
+        solve.chips, solve.draft_mode, _not_held(inputs, event), board.horizon,
+        solve.wildcard.record() if solve.wildcard is not None else None,
     )
     executed = inputs.executed
     if executed is not None and executed.chip in CHIP_ORDER:
@@ -907,12 +922,17 @@ def _chips(
 
 
 def _chip_panel(
-    chips: ChipEvs, drafting: bool, not_held: set[str], horizon: int
+    chips: ChipEvs,
+    drafting: bool,
+    not_held: set[str],
+    horizon: int,
+    wildcard: dict | None = None,
 ) -> str:
     """The chip numbers, signed: a chip can be worth less than nothing.
 
-    Three of the four are next gameweek's and the wildcard is a horizon total,
-    so it is labelled rather than left to be read as the other three are — the
+    Three of the four are next gameweek's and the wildcard is the window's own
+    comparison (``wildcard`` is its record, :func:`wildcard_ev` its words), so
+    it is labelled rather than left to be read as the other three are — the
     manager is asked to argue from these numbers, and an argument from the
     wrong units is one the code cannot catch.
 
@@ -921,9 +941,11 @@ def _chip_panel(
     tells him to play the chip the plan in hand was built for, because a rule
     he meets first as an error is a turn spent learning it.
 
-    A chip not held this gameweek is priced anyway and then marked. The
-    number is worth reading — it says what this week would have been worth
-    with it — but the chip is not on the table, and the manager is told so in
+    A chip not held this gameweek is priced anyway and then marked — except
+    the wildcard, whose window comparison needs the chip in hand and so reads
+    "unavailable (not held this gameweek)". The number is worth reading — it
+    says what this week would have been worth with it — but the chip is not on
+    the table, and the manager is told so in
     the one place he looks the chips up. The guardrail line is printed only
     when some chip is actually not held, because a warning about nothing is a
     line of noise in a document that is already long.
@@ -938,7 +960,7 @@ def _chip_panel(
         "bench_boost": ("Bench boost", f"{chips.bench_boost:+.1f}"),
         "triple_captain": ("Triple captain", f"{chips.triple_captain:+.1f}"),
         "free_hit": ("Free hit", f"{chips.free_hit:+.1f}"),
-        "wildcard": ("Wildcard", wildcard_ev(chips.wildcard, horizon)),
+        "wildcard": ("Wildcard", wildcard_ev(chips.wildcard, wildcard)),
     }
     lines = ["## Chip EV", "", CHIP_UNITS, ""]
     lines += [
@@ -946,6 +968,8 @@ def _chip_panel(
         for chip, (label, points) in panel.items()
     ]
     lines += ["", PLANNED_GUARD]
+    if isinstance(wildcard, dict) and wildcard.get("status") == "unproven":
+        lines += ["", WILDCARD_ROUGH_GUARD]
     if not_held:
         lines += ["", NOT_HELD_GUARD]
     return "\n".join(lines)

@@ -194,12 +194,40 @@ def _parse(verdict: Verdict) -> Earlier:
             _id(entry["player_id"]): float(entry["expected_minutes"])
             for entry in decision.get("adjustments") or []
         },
-        chip_evs={
-            str(kind): float(value)
-            for kind, value in (decision.get("chip_evs") or {}).items()
-            if isinstance(value, (int, float))
-        },
+        chip_evs=_chip_evs(decision),
     )
+
+
+# The panel rows whose basis changed when the wildcard row moved onto the
+# window: the wildcard itself, and the free hit, which stopped crediting its
+# squad a bench share. A record without ``wildcard_ev`` priced them the old
+# way, and a number on one basis set against a number on the other would read
+# as a move that never happened.
+REBASED = ("wildcard", "free_hit")
+
+
+def _chip_evs(decision: dict) -> dict[str, float]:
+    """The panel as the earlier run priced it, for ``chip_moved``.
+
+    A record on the window basis (it has ``wildcard_ev``) gives the wildcard's
+    raw figure, which an unproven solve still has, rather than the shown one,
+    which it does not. An older record gives none of the rebased rows."""
+    evs = {
+        str(kind): float(value)
+        for kind, value in (decision.get("chip_evs") or {}).items()
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+    }
+    wildcard_ev = decision.get("wildcard_ev")
+    if not isinstance(wildcard_ev, dict):
+        for kind in REBASED:
+            evs.pop(kind, None)
+        return evs
+    raw = wildcard_ev.get("raw")
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        evs["wildcard"] = float(raw)
+    else:
+        evs.pop("wildcard", None)
+    return evs
 
 
 def _id(value: object) -> int:

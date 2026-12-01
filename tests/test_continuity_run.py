@@ -265,6 +265,25 @@ def test_the_panel_says_whether_the_chip_moved(monkeypatch, tmp_path, store, pho
     assert handed(gaffer).chip_moved is moved
 
 
+@pytest.mark.parametrize("shift, moved", [(0.0, False), (1.4, False), (1.6, True), ("old", True)])
+def test_the_wildcards_guard_reads_the_raw_window_figure(monkeypatch, tmp_path, store, phone, shift, moved):
+    # The guard on dropping an earlier wildcard call compares the window's raw
+    # figure, which an unproven solve still has, so it stays as tight as
+    # before; a record from before the window basis opens it, once.
+    gaffer = stub_gaffer(monkeypatch)
+    run(tmp_path, store, "early", chips=True)
+    record = store.decision(2, "early")
+    row = record["wildcard_ev"]
+    assert row["basis"] == "window" and row["raw"] is not None, row
+    if shift == "old":
+        changes = {"chip_evs": {**record["chip_evs"], "wildcard": row["raw"]}, "wildcard_ev": None}
+    else:
+        changes = {"wildcard_ev": {**row, "raw": row["raw"] + shift}}
+    edit(store, chip="wildcard", **changes)
+    run(tmp_path, store, "scout", chips=True)
+    assert handed(gaffer).chip_moved is moved
+
+
 @pytest.mark.parametrize("of_this_call", [True, False])
 def test_the_briefing_says_when_he_has_entered_the_call(monkeypatch, tmp_path, store, phone, of_this_call):
     gaffer = stub_gaffer(monkeypatch)

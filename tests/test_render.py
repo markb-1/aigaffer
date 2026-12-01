@@ -95,6 +95,8 @@ from aigaffer.solver.calendar import (
 from aigaffer.solver.lineup import ChipEvs, Lineup
 from aigaffer.solver.multiweek import PlannedMove, PlannedPath
 from aigaffer.solver.optimizer import Plan
+from aigaffer.solver.plans import PRICED, WildcardNow
+from aigaffer.report.render import wildcard_ev
 from tests.fixtures import BOOTSTRAP_JSON
 
 GKP, DEF, MID, FWD = 1, 2, 3, 4
@@ -175,6 +177,11 @@ LINEUP = Lineup(
 )
 
 CHIPS = ChipEvs(bench_boost=3.2, triple_captain=8.4, free_hit=-1.5, wildcard=12.0)
+# The wildcard row's record, as the window priced it (WildcardNow.record()).
+WILDCARD_ROW = WildcardNow(
+    value=12.0, raw=12.0, status=PRICED, events=(2, 3, 4, 5, 6, 7),
+    on_objective=112.0, off_objective=100.0, on_proven=True, off_proven=True,
+).record()
 
 ROLL = Plan(
     squad=SQUAD,
@@ -315,6 +322,7 @@ def report(
         engine_expected=engine_expected,
         free_transfers=free_transfers,
         selling_prices=selling_prices,
+        wildcard=WILDCARD_ROW,
     )
 
 
@@ -838,19 +846,62 @@ def test_the_chip_panel_signs_every_number():
         "- Bench boost: +3.2",
         "- Triple captain: +8.4",
         "- Free hit: -1.5",
-        "- Wildcard: +12.0 xP over 6 GWs (horizon)",
+        "- Wildcard: +12.0 over GW2–7 vs the best plan without it",
     ]
 
 
 def test_the_wildcard_row_says_it_is_not_a_gameweek_number():
-    # It is priced as the difference between two decayed horizon totals, and
-    # the three above it are next gameweek's. Four figures under one heading,
-    # one of them measuring something else, is a chip played on a comparison
-    # nobody made.
+    # It is the window's own comparison, and the three above it are next
+    # gameweek's. Four figures under one heading, one of them measuring
+    # something else, is a chip played on a comparison nobody made.
     panel = section(report(), "Chip EV")
 
-    assert "except the wildcard" in panel[0]
-    assert "horizon" in panel[-1] and "horizon" not in " ".join(panel[1:-1])
+    assert "except the wildcard" in panel[0] and "window number" in panel[0]
+    assert "over GW2–7 vs the best plan" in panel[-1]
+    assert "over GW" not in " ".join(panel[1:-1])
+
+
+def _row(**changes) -> dict:
+    return {**WILDCARD_ROW, **changes}
+
+
+def test_a_proven_wildcard_row_is_the_window_figure_and_its_comparison():
+    assert wildcard_ev(-3.14, _row(later_week=16)) == (
+        "-3.1 over GW2–7 vs the best plan, which plays it in GW16"
+    )
+    assert wildcard_ev(4.0, _row()) == "+4.0 over GW2–7 vs the best plan without it"
+
+
+@pytest.mark.parametrize(
+    "on, off, which",
+    [(False, True, "the solve with it"), (True, False, "the solve without it"),
+     (False, False, "both solves")],
+)
+def test_an_unproven_wildcard_row_is_shown_and_marked_rough(on, off, which):
+    row = _row(status="unproven", on_proven=on, off_proven=off, later_week=16)
+    assert wildcard_ev(-3.14, row) == (
+        "-3.1 over GW2–7 vs the best plan, which plays it in GW16"
+        f" (rough — {which} stopped on the time limit)"
+    )
+
+
+@pytest.mark.parametrize(
+    "status, reason",
+    [("not_held", "not held this gameweek"),
+     ("locked", "this week's moves are already entered — ask the what-if"),
+     ("no_window", "the window planner did not answer"),
+     ("no_answer", "the window found no wildcard plan to compare"),
+     ("error", "it could not be priced this run")],
+)
+def test_a_wildcard_row_with_no_comparison_is_unavailable_and_says_why(status, reason):
+    assert wildcard_ev(None, _row(status=status, value=None)) == f"unavailable ({reason})"
+
+
+def test_an_old_records_wildcard_row_says_it_is_the_old_measure():
+    assert wildcard_ev(-20.7, None) == (
+        "-20.7 (older measure: one fifteen held all horizon — not like for like)"
+    )
+    assert wildcard_ev(None, None) == "unavailable"
 
 
 # --- a chip the solver itself plans ----------------------------------------
@@ -1250,7 +1301,8 @@ def test_without_cards_the_bullets_are_unchanged():
         "- In: Reid (FWD, CRV, £9.5m)",
     ]
     assert report() == render_report("scout", EVENT, PLANS, ONE, LINEUP, CHIPS, BOOTSTRAP,
-                                     XP, free_transfers=1, cards=None, selling_prices=None)
+                                     XP, free_transfers=1, cards=None, selling_prices=None,
+                                     wildcard=WILDCARD_ROW)
 
 
 def test_a_card_with_a_missing_row_falls_back_to_the_bullets():
@@ -1855,7 +1907,7 @@ def test_a_report_with_nothing_entered_is_unchanged():
     assert "Working from" not in report()
     assert render_report(
         "scout", EVENT, PLANS, ONE, LINEUP, CHIPS, BOOTSTRAP, XP,
-        free_transfers=1, executed=None,
+        free_transfers=1, executed=None, wildcard=WILDCARD_ROW,
     ) == report()
 
 

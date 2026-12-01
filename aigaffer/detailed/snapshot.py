@@ -130,6 +130,7 @@ def build_snapshot(
     decay: float = 0.85,
     do_this: str | None = None,
     table: dict | None = None,
+    wildcard_ev: dict | None = None,
 ) -> dict:
     """The run, as one JSON-ready dict.
 
@@ -240,6 +241,9 @@ def build_snapshot(
             ),
         },
         "chip_evs": dict(chip_evs),
+        # The wildcard row's record; absent on snapshots written before the
+        # wildcard was priced off the window, which its readers label so.
+        **({"wildcard_ev": dict(wildcard_ev)} if wildcard_ev is not None else {}),
         "calendar": list(calendar_lines),
         "freehit": (
             None if freehit is None else {"squad": list(freehit[0]), "xi": list(freehit[1])}

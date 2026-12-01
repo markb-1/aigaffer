@@ -112,6 +112,38 @@ def test_the_latest_call_is_read_back_as_the_team_it_left(store):
     assert found.reason == "that plan is only 0.6 ahead of rolling (that plan), but he plays."
 
 
+def test_an_old_record_gives_no_wildcard_or_free_hit_to_compare(store):
+    # Before the window basis the two rows measured something else; set
+    # against today's numbers they would read as a move that never happened.
+    store.save_run(12, "early", "md", decision(
+        chip_evs={"bench_boost": 3.0, "free_hit": 2.0, "wildcard": -20.7, "triple_captain": 6.0},
+    ))
+
+    assert read_earlier(store, 12).chip_evs == {"bench_boost": 3.0, "triple_captain": 6.0}
+
+
+def test_a_window_record_gives_the_wildcards_raw_figure(store):
+    # Shown as unavailable (unproven), but the raw window figure is what the
+    # chip_moved guard compares, so it is the one read back.
+    store.save_run(12, "early", "md", decision(
+        chip_evs={"bench_boost": 3.0, "free_hit": 2.0, "wildcard": None},
+        wildcard_ev={"basis": "window", "status": "unproven", "raw": -4.5},
+    ))
+
+    assert read_earlier(store, 12).chip_evs == {
+        "bench_boost": 3.0, "free_hit": 2.0, "wildcard": -4.5,
+    }
+
+
+def test_a_window_record_with_no_raw_figure_gives_no_wildcard(store):
+    store.save_run(12, "early", "md", decision(
+        chip_evs={"wildcard": None},
+        wildcard_ev={"basis": "window", "status": "not_held", "raw": None},
+    ))
+
+    assert read_earlier(store, 12).chip_evs == {}
+
+
 def test_no_run_for_the_gameweek_is_no_earlier_call(store):
     store.save_run(11, "deadline", "md", decision())
     store.save_run(12, "reminder", "md", {})

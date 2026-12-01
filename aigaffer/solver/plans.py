@@ -29,6 +29,7 @@ to label a report reads that.
 
 import sys
 from collections.abc import Iterable
+from dataclasses import dataclass
 from time import monotonic
 
 from aigaffer.chips import HeldChip, playable_in
@@ -62,16 +63,111 @@ from aigaffer.solver.optimizer import MAX_TRANSFERS, Plan, Week1Lock, optimize
 SWEEP_TIME_LIMIT = 45
 
 
-def _logged_path(forced: int | None, **kwargs) -> tuple[Plan, PlannedPath] | None:
+# What the wildcard row says when it has a number, and each reason it does
+# not. Only PRICED carries a figure to show; every other status is
+# "unavailable" on the panel, for the reason it names.
+PRICED = "priced"
+NOT_HELD = "not_held"
+LOCKED = "locked"
+NO_WINDOW = "no_window"
+NO_ANSWER = "no_answer"
+UNPROVEN = "unproven"
+ERROR = "error"
+NOT_ASKED = "not_asked"
+
+
+@dataclass(frozen=True)
+class WildcardNow:
+    """What playing the wildcard this gameweek adds over the window, measured
+    the way the window measures its plans.
+
+    ``raw`` is ``on_objective − off_objective``: **on**, the best window path
+    that plays the wildcard this gameweek; **off**, the best that does not —
+    free to play it later in the window, or another chip now. Both are window
+    objectives on the sweep's own board: decayed, captain counted, an eleven
+    picked every week, later transfers and hits, the bench at the window's
+    weights, and each path's chip bars. So it is the chip what-if's ``net``
+    (:mod:`aigaffer.whatif`) on the sweep's time limit, and its sign is the
+    window's own preference: positive, the window would rather wildcard now.
+
+    ``value`` is the figure the panel shows: ``raw`` whenever both sides
+    answered. When either stopped on its time limit (``status`` UNPROVEN) it is
+    still shown, marked rough — the same honesty the what-if's "Solver unsure"
+    line keeps — and the briefing tells the gaffer an unproven estimate is not,
+    on its own, grounds to overturn the plan's chip week. None, which the panel
+    reads as "unavailable" for ``status``, is kept for a comparison that does
+    not exist: not held, locked, no window, no answer, an error. ``raw`` is the
+    same number and is what the keep-call guard on dropping an earlier
+    wildcard call reads.
+
+    ``later_week`` is the week the off side plays the wildcard inside the
+    window, if it does, so the panel can say "against the best plan, which
+    plays it in GW15". ``extra_side`` is the side the extra solve priced: the
+    sweep's own unpinned solve is always the other.
+
+    One caveat on agreeing with the recommendation: the shortlist drops a plan
+    whose opening fifteen an earlier, fewer-move plan already reached, so in
+    the rare board where the unpinned wildcard answer and a pinned count land on
+    the same fifteen the recommendation is the pinned plan, and the row's sign
+    describes the unpinned optimum instead.
+    """
+
+    value: float | None
+    raw: float | None
+    status: str
+    later_week: int | None = None
+    events: tuple[int, ...] = ()
+    on_objective: float | None = None
+    off_objective: float | None = None
+    on_proven: bool = False
+    off_proven: bool = False
+    extra_side: str | None = None
+    seconds: float = 0.0
+
+    def record(self) -> dict:
+        """The decision record's ``wildcard_ev``: its presence marks a record
+        whose ``chip_evs.wildcard`` is on this basis."""
+        return {
+            "basis": "window",
+            "status": self.status,
+            "value": self.value,
+            "raw": self.raw,
+            "later_week": self.later_week,
+            "events": list(self.events),
+            "on": self.on_objective,
+            "off": self.off_objective,
+            "on_proven": self.on_proven,
+            "off_proven": self.off_proven,
+            "extra_side": self.extra_side,
+            "seconds": round(self.seconds, 1),
+        }
+
+
+def unavailable(status: str, events: Iterable[int] = ()) -> WildcardNow:
+    return WildcardNow(value=None, raw=None, status=status, events=tuple(events))
+
+
+@dataclass(frozen=True)
+class Sweep:
+    """The shortlist, and the wildcard row priced off the same board."""
+
+    plans: list[Plan]
+    wildcard: WildcardNow
+
+
+def _logged_path(
+    forced: int | None, label: str | None = None, **kwargs
+) -> tuple[Plan, PlannedPath] | None:
     """One window solve, with a line in the log: the opening count it was
-    pinned to (or "free"), the seconds it took, and whether CBC proved it — the
-    one record of whether the sweep's time limit is enough on the machine it
-    runs on. It goes to stderr: a dry run prints the report on stdout, and a
-    log line must never mix into that."""
+    pinned to (or "free", or ``label``), the seconds it took, and whether CBC
+    proved it — the one record of whether the sweep's time limit is enough on
+    the machine it runs on. It goes to stderr: a dry run prints the report on
+    stdout, and a log line must never mix into that."""
     started = monotonic()
     answer = optimize_path(forced_first_transfers=forced, **kwargs)
     took = monotonic() - started
-    label = "free" if forced is None else str(forced)
+    if label is None:
+        label = "free" if forced is None else str(forced)
     if answer is None:
         state = "no plan"
     else:
@@ -104,7 +200,44 @@ def generate_plans(
     selling_prices: dict[int, int] | None = None,
     lock: Week1Lock | None = None,
 ) -> list[Plan]:
-    """Candidate plans, best objective first.
+    """Candidate plans, best objective first: :func:`sweep_plans` without the
+    wildcard row."""
+    return sweep_plans(
+        players, xp, current_squad, bank, free_transfers,
+        projections_events=projections_events, decay=decay, planner=planner,
+        held_chips=held_chips, bars=bars, selling_prices=selling_prices,
+        lock=lock, price_wildcard=False,
+    ).plans
+
+
+def sweep_plans(
+    players: dict[int, Player],
+    xp: dict[int, PlayerProjection],
+    current_squad: list[int],
+    bank: int,
+    free_transfers: int,
+    *,
+    projections_events: list[int] | None = None,
+    decay: float = 0.85,
+    planner: str = "multi",
+    held_chips: tuple[HeldChip, ...] = (),
+    bars: dict[str, dict[int, float]] | None = None,
+    selling_prices: dict[int, int] | None = None,
+    lock: Week1Lock | None = None,
+    price_wildcard: bool = False,
+) -> Sweep:
+    """Candidate plans, best objective first, and — with ``price_wildcard`` —
+    the wildcard row (:class:`WildcardNow`) priced off the same board.
+
+    The row costs at most one more window solve. The sweep's unpinned solve
+    (run whenever a wildcard may be played this week) is already the best
+    path of one side — on if it wildcards this week, off if it does not, since
+    without a wildcard its cap is every pinned count's — so one solve pinned to
+    the other side (``pin_chip``) completes the pair, on the same hoisted
+    free-hit prices. That solve is never added to the shortlist: the plans and
+    the recommendation are exactly what they are without it. Every way the row
+    cannot be priced fairly is a status rather than a figure, and nothing in
+    the pricing can raise past this function.
 
     ``projections_events`` is the window to plan over — gameweek ids in order,
     the first of them the one being decided — and ``decay`` is what a gameweek
@@ -148,6 +281,8 @@ def generate_plans(
     """
     hold = lock is not None and lock.hold
     free_week = lock is not None and lock.free
+    free_answer: tuple[Plan, PlannedPath] | None = None
+    solve_kwargs: dict | None = None
     if planner != "single" and projections_events:
         # Only a free hit some week of this window may play is priced: one held
         # for the other half of the season builds no binary here, and has no
@@ -226,8 +361,7 @@ def generate_plans(
                     for chip in playable_in(held_chips, projections_events[:1])
                 )
             ):
-                answer = _logged_path(
-                    None,
+                solve_kwargs = dict(
                     players=players,
                     projections=xp,
                     current_squad=current_squad,
@@ -242,11 +376,21 @@ def generate_plans(
                     bars=bars,
                     lock=lock,
                 )
+                answer = _logged_path(None, **solve_kwargs)
+                free_answer = answer
                 opened.append(answer[0] if answer is not None else None)
 
             planned = _shortlist(opened)
             if planned:
-                return planned
+                wildcard = (
+                    _priced_wildcard(
+                        free_answer, solve_kwargs, held_chips, projections_events, lock,
+                        [plan for plan in opened if plan is not None],
+                    )
+                    if price_wildcard
+                    else unavailable(NOT_ASKED, projections_events)
+                )
+                return Sweep(planned, wildcard)
 
     counts = (0,) if hold else transfer_counts(free_transfers)
     solved = [
@@ -266,7 +410,112 @@ def generate_plans(
                 selling_prices=selling_prices, lock=lock,
             )
         )
-    return _shortlist(solved)
+    # No window answered, so there is no window plan to price the wildcard
+    # against; the single-week solver plays no chips.
+    status = _unwindowed_status(held_chips, projections_events, lock) if price_wildcard else NOT_ASKED
+    return Sweep(_shortlist(solved), unavailable(status, projections_events or ()))
+
+
+def _unwindowed_status(
+    held_chips: tuple[HeldChip, ...], events: list[int] | None, lock: Week1Lock | None
+) -> str:
+    """Why there is no row when the window did not answer: the reasons that
+    would have stopped it anyway come first, so the panel names the real one."""
+    if lock is not None:
+        return LOCKED
+    if not events or not _wildcard_playable_now(held_chips, events):
+        return NOT_HELD
+    return NO_WINDOW
+
+
+def _wildcard_playable_now(held_chips: tuple[HeldChip, ...], events: list[int]) -> bool:
+    return any(chip.chip == WILDCARD for chip in playable_in(held_chips, events[:1]))
+
+
+def _priced_wildcard(
+    free_answer: tuple[Plan, PlannedPath] | None,
+    solve_kwargs: dict | None,
+    held_chips: tuple[HeldChip, ...],
+    events: list[int],
+    lock: Week1Lock | None,
+    swept: list[Plan] = (),
+) -> WildcardNow:
+    """The wildcard row, never raising: anything that goes wrong in the
+    pricing is the status ``error`` and one line on stderr, and the sweep's
+    plans are returned regardless."""
+    try:
+        return _wildcard_now(free_answer, solve_kwargs, held_chips, events, lock, swept)
+    except Exception as error:  # the row, not the week
+        print(f"solver: wildcard row skipped: {type(error).__name__}", file=sys.stderr)
+        return unavailable(ERROR, events)
+
+
+def _wildcard_now(
+    free_answer: tuple[Plan, PlannedPath] | None,
+    solve_kwargs: dict | None,
+    held_chips: tuple[HeldChip, ...],
+    events: list[int],
+    lock: Week1Lock | None,
+    swept: list[Plan] = (),
+) -> WildcardNow:
+    """The pair, priced. Each side is the solve that covers it — the sweep's
+    unpinned one, or the extra one pinned to the other side — and is proven
+    exactly when that solve is. Its figure is the best path found on that side
+    by any solve of the sweep: a covering solve that stopped on its time limit
+    can hold an incumbent below a plan a pinned count already reached (the
+    roll, say), and measured against that incumbent the row would flatter
+    whichever side it is not. A proven covering solve already beats every plan
+    on its side, so the best is then its own."""
+    # A week the owner has already entered: pricing a wildcard on top of his
+    # recorded moves needs the what-if's hit refund, which this is not.
+    if lock is not None:
+        return unavailable(LOCKED, events)
+    if not _wildcard_playable_now(held_chips, events):
+        return unavailable(NOT_HELD, events)
+    if solve_kwargs is None or free_answer is None:
+        return unavailable(NO_ANSWER, events)
+
+    free_plays = free_answer[1].week1_chip == WILDCARD
+    extra_side = "off" if free_plays else "on"
+    started = monotonic()
+    extra = _logged_path(
+        None,
+        label=f"wildcard {extra_side}",
+        pin_chip=(WILDCARD, not free_plays),
+        **solve_kwargs,
+    )
+    seconds = monotonic() - started
+    if extra is None:
+        return WildcardNow(
+            value=None, raw=None, status=NO_ANSWER, events=tuple(events),
+            extra_side=extra_side, seconds=seconds,
+        )
+    on, off = (free_answer, extra) if free_plays else (extra, free_answer)
+    found = [plan for plan in [*swept, extra[0]] if plan.path is not None]
+    best_on = max(
+        [on[0], *(p for p in found if p.path.week1_chip == WILDCARD)],
+        key=lambda plan: plan.objective,
+    )
+    best_off = max(
+        [off[0], *(p for p in found if p.path.week1_chip != WILDCARD)],
+        key=lambda plan: plan.objective,
+    )
+    raw = best_on.objective - best_off.objective
+    proven = on[1].proven and off[1].proven
+    later = sorted(move.event for move in best_off.path.moves if move.chip == WILDCARD)
+    return WildcardNow(
+        value=raw,
+        raw=raw,
+        status=PRICED if proven else UNPROVEN,
+        later_week=later[0] if later else None,
+        events=tuple(events),
+        on_objective=best_on.objective,
+        off_objective=best_off.objective,
+        on_proven=on[1].proven,
+        off_proven=off[1].proven,
+        extra_side=extra_side,
+        seconds=seconds,
+    )
 
 
 def _shortlist(candidates: Iterable[Plan | None]) -> list[Plan]:

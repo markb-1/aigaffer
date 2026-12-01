@@ -96,8 +96,10 @@ NOT_APPLIED = "Noted but not applied (no re-solve followed):"
 # What the chip panel is measuring, said once above it. The wildcard is the odd
 # one out and carries its own units on its own line.
 CHIP_UNITS = (
-    "Points each chip would add this gameweek — except the wildcard, which is"
-    " priced over the whole horizon, because that is what a wildcard buys."
+    "Points each chip would add this gameweek — except the wildcard, which is a"
+    " window number: the best plan that wildcards this week against the best"
+    " plan that does not (it may play it later — the row says when), over the"
+    " whole window, as the plans above are scored."
 )
 
 # The two marks the shortlist puts on a re-solve. He adjusted somebody's
@@ -289,6 +291,7 @@ def render_report(
     executed: "Executed | None" = None,
     cards: CardInputs | None = None,
     continuity: str | None = None,
+    wildcard: dict | None = None,
 ) -> str:
     """The whole report as one markdown string. Pure; no I/O.
 
@@ -338,6 +341,8 @@ def render_report(
     ``continuity`` is the line that opens "Do this": whether this is the call
     made earlier in the gameweek or a changed one
     (:func:`aigaffer.continuity.report_line`). None prints nothing.
+    ``wildcard`` is the wildcard row's record (``WildcardNow.record()``) for
+    the chip panel's wildcard line; None reads as a record that predates it.
     """
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
@@ -372,7 +377,7 @@ def render_report(
             fell_back=engine_expected and choice.path is None,
         ),
         *([_road_ahead(road, players)] if road else []),
-        _chip_panel(chips, horizon_of(projections), chip),
+        _chip_panel(chips, horizon_of(projections), chip, wildcard),
         *([] if chip_section is None else [chip_section]),
         _watchlist(choice.squad, players, clubs, projections),
     ]
@@ -1908,16 +1913,19 @@ def _spent(move: "PlannedMove") -> str:
     return f"{plural(free, 'FT')}, {cost}"
 
 
-def _chip_panel(chips: ChipEvs, horizon: int, chip: str = NO_CHIP) -> str:
+def _chip_panel(
+    chips: ChipEvs, horizon: int, chip: str = NO_CHIP, wildcard: dict | None = None
+) -> str:
     """The chip numbers, signed: a chip can be worth less than nothing.
 
     Three of the four are next gameweek's: the bench that would have scored,
     the captain counted once more, the eleven a free hit would field instead.
-    The wildcard is not, and never was — it is priced as the difference between
-    two decayed horizon totals, because a wildcard is bought for the run of
-    fixtures rather than for Saturday — so its row says which number it is.
-    Four figures under one heading, one of them measuring something else, is
-    how a chip gets played on a comparison nobody made.
+    The wildcard is not — it is the window's own comparison, wildcard now
+    against the best plan without it (:func:`wildcard_ev`), because a wildcard
+    is bought for the run of fixtures rather than for Saturday — so its row
+    says which number it is. Four figures under one heading, one of them
+    measuring something else, is how a chip gets played on a comparison nobody
+    made. ``wildcard`` is the row's record (``WildcardNow.record()``).
 
     ``chip`` is the one the plan actually plays this week, if any. Its row is a
     price like the others until the plan plays it, so the panel says below the
@@ -1931,20 +1939,76 @@ def _chip_panel(chips: ChipEvs, horizon: int, chip: str = NO_CHIP) -> str:
     }
     lines = ["## Chip EV", "", CHIP_UNITS, ""]
     lines += [f"- {label}: {points:+.1f}" for label, points in panel.items()]
-    lines.append(f"- Wildcard: {wildcard_ev(chips.wildcard, horizon)}")
+    lines.append(f"- Wildcard: {wildcard_ev(chips.wildcard, wildcard)}")
     if chip != NO_CHIP:
         lines += ["", PLANNED_THIS_WEEK.format(chip=chip_label(chip))]
     return "\n".join(lines)
 
 
-def wildcard_ev(points: float, horizon: int) -> str:
-    """``+12.0 xP over 6 GWs (horizon)`` — the wildcard row, in its own units.
+# Why the wildcard row has no number, in the owner's words, by
+# :class:`~aigaffer.solver.plans.WildcardNow` status.
+WILDCARD_UNAVAILABLE = {
+    "not_held": "not held this gameweek",
+    "locked": "this week's moves are already entered — ask the what-if",
+    "no_window": "the window planner did not answer",
+    "no_answer": "the window found no wildcard plan to compare",
+    "unproven": "the solver did not prove it in time",
+    "error": "it could not be priced this run",
+}
+# A figure from a solve that stopped on its time limit, worded as the
+# what-if's "Solver unsure" line is: shown, and marked rough.
+WILDCARD_ROUGH = " (rough — {which} stopped on the time limit)"
+WILDCARD_ROUGH_SIDES = {
+    (False, True): "the solve with it",
+    (True, False): "the solve without it",
+    (False, False): "both solves",
+}
+WILDCARD_UNAVAILABLE_DEFAULT = "it could not be priced this run"
+UNAVAILABLE = "unavailable"
+WILDCARD_SPAN = " over GW{first}–{last}"
+WILDCARD_AGAINST_LATER = " vs the best plan, which plays it in GW{week}"
+WILDCARD_AGAINST_HOLD = " vs the best plan without it"
+# A record from before the wildcard was priced off the window: its number is
+# one fifteen held all horizon against the plan, which is not like for like.
+WILDCARD_OLD_MEASURE = " (older measure: one fifteen held all horizon — not like for like)"
 
-    Public because the manager's briefing prints the same panel to a different
-    reader, and a number that means one thing in the report and another in the
-    briefing is worse than a number nobody prints.
+
+def wildcard_ev(value: float | None, detail: dict | None, places: int = 1) -> str:
+    """The wildcard row, in its own units.
+
+    ``value`` is ``chip_evs.wildcard`` and ``detail`` the row's record
+    (``WildcardNow.record()``, the decision record's ``wildcard_ev``):
+    ``−4.2 over GW14–19 vs the best plan, which plays it in GW15``; the same
+    with ``(rough — both solves stopped on the time limit)`` after it when a
+    side was not proven; or ``unavailable (not held this gameweek)`` when there
+    is no comparison. A record without ``detail`` predates the window basis
+    and says so.
+
+    Public because the manager's briefing, the week plan and the detailed
+    report print the same row to other readers, and a number that means one
+    thing in the report and another elsewhere is worse than a number nobody
+    prints.
     """
-    return f"{points:+.1f} xP over {horizon} GWs (horizon)"
+    if not isinstance(detail, dict):
+        if not isinstance(value, (int, float)):
+            return UNAVAILABLE
+        return f"{value:+.{places}f}{WILDCARD_OLD_MEASURE}"
+    if not isinstance(value, (int, float)):
+        reason = WILDCARD_UNAVAILABLE.get(detail.get("status"), WILDCARD_UNAVAILABLE_DEFAULT)
+        return f"{UNAVAILABLE} ({reason})"
+    events = detail.get("events") or []
+    span = WILDCARD_SPAN.format(first=events[0], last=events[-1]) if events else ""
+    later = detail.get("later_week")
+    against = (
+        WILDCARD_AGAINST_LATER.format(week=later) if later is not None else WILDCARD_AGAINST_HOLD
+    )
+    rough = ""
+    if detail.get("status") == "unproven":
+        sides = (bool(detail.get("on_proven")), bool(detail.get("off_proven")))
+        rough = WILDCARD_ROUGH.format(
+            which=WILDCARD_ROUGH_SIDES.get(sides, WILDCARD_ROUGH_SIDES[(False, False)])
+        )
+    return f"{value:+.{places}f}{span}{against}{rough}"
 
 
 def horizon_of(projections: dict[int, PlayerProjection]) -> int:
