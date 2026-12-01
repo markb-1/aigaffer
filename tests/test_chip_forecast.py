@@ -192,6 +192,43 @@ def test_a_wildcard_without_a_path_reads_its_window_off_the_calendar_bars():
     )
 
 
+def test_a_wildcard_reads_its_window_off_the_bars_even_beside_a_short_path():
+    # The GW13 deadline's shape: the path lists only the weeks with moves (one,
+    # in GW15), while the plan looked across GW13-18 — the wildcard's bars. The
+    # range is the weeks the plan saw, not the weeks it happened to act in.
+    bars = {str(gw): 4.375 for gw in range(13, 19)}
+    rec = record(
+        path_=path(15),
+        calendar_=calendar(entry("wildcard@19", bars=bars)),
+    )
+
+    text = render(rec, held=(FIRST[2],), gw=13, record_gw=13)
+
+    assert text.splitlines()[1] == (
+        "Wildcard — no week yet: nothing in GW13–18 beats keeping it · expires GW19"
+    )
+
+
+def test_a_record_from_before_the_bars_still_reads_its_window_off_the_path():
+    # An older record whose wildcard entry carries no bars falls back on the
+    # path's last week, as every record did before.
+    rec = record(path_=path(7, 9), calendar_=calendar(entry("wildcard@19")))
+
+    text = render(rec, held=(FIRST[2],))
+
+    assert text.splitlines()[1] == (
+        "Wildcard — no week yet: nothing in GW7–9 beats keeping it · expires GW19"
+    )
+
+
+def test_a_record_with_no_calendar_says_the_calendar_is_unavailable():
+    rec = record(path_=path(7, 8, 9))
+
+    text = render(rec, held=(FIRST[2],))
+
+    assert text.splitlines()[1] == f"Wildcard — {CALENDAR_UNAVAILABLE} · expires GW19"
+
+
 def test_a_wildcard_with_no_known_window_just_has_no_week():
     rec = record(calendar_=calendar(entry("wildcard@19")))
 

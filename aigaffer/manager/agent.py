@@ -74,20 +74,31 @@ MAX_RESUMPTIONS = 3
 # cap on minutes. Twelve unstreamed turns of an agent that searches the web
 # between them can run long, and the run they are inside has a deadline of its
 # own: the report is due before the gameweek's, and the workflow gives the whole
-# job thirty. Twelve minutes leaves room for the turn already in flight — the
-# client the orchestrator builds bounds that one at five minutes and one retry —
-# and for the solver's own week to be rendered and sent after it.
+# job forty minutes. Twelve minutes leaves room for the turn already in flight —
+# the client the orchestrator builds bounds that one at five minutes and one
+# retry — and for the solver's own week to be rendered and sent after it.
+#
+# A resolve is a sweep of the window — up to eight windowed solves at
+# :data:`~aigaffer.solver.plans.SWEEP_TIME_LIMIT` seconds each, six minutes at
+# the outside and about four on a hard board — and it is run inside the budget,
+# so a gaffer who re-solves once has that much less of it for his research.
 #
 # The budget is checked before a request and never during one, so the whole of
-# the last turn falls outside it, tools and all. A hung request is ten minutes,
-# and what that turn asked for is run after it comes back: a resolve is a sweep
-# of six windowed solves at :data:`~aigaffer.solver.plans.SWEEP_TIME_LIMIT`
-# seconds each, so two minutes more. Twelve, ten and two is twenty-four minutes
-# inside the manager, which is why the job is given thirty and not fifteen.
+# the last turn falls outside it. A hung request is ten minutes; a resolve that
+# turn asks for once the budget has gone is refused (see ``_resolve``), since
+# the loop gives the week back at its next check and nothing could read it. So
+# the manager takes twenty-two minutes at the outside — twelve, then a hung
+# last turn of ten, which is longer than a resolve begun just inside the
+# budget — and with the first sweep before him and the rendering after, the
+# whole job stays near thirty of the forty.
 #
 # A worse report on time beats a better one that missed, every week.
 TIME_BUDGET_SECONDS = 720
 OUT_OF_TIME = "out of time"
+RESOLVE_OUT_OF_TIME = (
+    "Out of time: there is no time left to re-solve. Finalize one of the plans"
+    " already on the board."
+)
 
 # Non-streaming, because the loop reads whole messages and shows nobody a
 # partial one. What that costs is a request the client has to wait out in
@@ -749,7 +760,18 @@ class _Conversation:
         lines are rendered by the briefing's own formatter: it is the one place
         that knows how a plan reads, and the one place that sanitizes the names
         it reads them with.
+
+        Not once the budget has gone. The loop reads the clock before the next
+        request and gives the week back to the solver when it has run out, so a
+        re-solve started now has no turn left to be read in: it is a sweep of
+        the window — minutes, at the sweep's limits — spent on nothing, at the
+        tail of a deadline run. Refused, the turn ends exactly as it would
+        have, minus the sweep; a plan already on the board can still be
+        finalized beside it, and only a plan the re-solve would have made — a
+        number he never saw — cannot.
         """
+        if self._expired():
+            raise ToolError(RESOLVE_OUT_OF_TIME)
         overrides = dict(self.adjustments)
         try:
             solved, projections = self.resolver(overrides)

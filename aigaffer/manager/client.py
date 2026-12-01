@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     import anthropic
 
 # Bounded, because the SDK is not by default: ten minutes a request and two
-# retries is half an hour of one turn, inside a job that is given thirty for
+# retries is half an hour of one turn, inside a job that is given forty for
 # the whole run.
 #
 # Five minutes, not the two this was first written with. Two was chosen
@@ -31,11 +31,12 @@ if TYPE_CHECKING:
 #
 # One retry stays, and the worst case adds up rather than overlaps: the loop's
 # own budget (:data:`~aigaffer.manager.agent.TIME_BUDGET_SECONDS`, twelve
-# minutes) is checked before a request, a hung last request burns ten more,
-# and the tools that request asked for run after it — a resolve sweeps the
-# window again, two minutes at the outside. Twenty-four minutes inside the
-# manager, against a job that is given thirty, which leaves the solver's own
-# week time to be rendered and sent: the thing that must not be missed.
+# minutes) is checked before a request, and a hung last request burns ten
+# more. A resolve that request asks for once the budget has gone is refused,
+# because nothing is left to read it. Twenty-two minutes inside the manager,
+# against a job that is given forty, which leaves the solver's own sweep before
+# him and the week's rendering and sending after: the thing that must not be
+# missed.
 CLIENT_TIMEOUT_SECONDS = 300.0
 CLIENT_RETRIES = 1
 

@@ -45,11 +45,21 @@ from aigaffer.solver.multiweek import (
 from aigaffer.solver.optimizer import MAX_TRANSFERS, Plan, Week1Lock, optimize
 
 # The window gets a minute for the one solve a decision is worth; a sweep is
-# half a dozen of them and the deadline does not move. Twenty seconds is enough
-# for every window the season has thrown at it, and a solve that overruns with
-# a squad in hand still comes back with it — only one that overruns with
-# nothing at all is dropped.
-SWEEP_TIME_LIMIT = 20
+# half a dozen of them and the deadline does not move. A solve that overruns
+# with a squad in hand still comes back with it, unproven — only one that
+# overruns with nothing at all is dropped — so the limit decides how good the
+# plan is, not whether there is one.
+#
+# Twenty seconds proved every window until the chips' end-game, when a board
+# with three chips still to place in six weeks stopped proving at all. On that
+# board the solves proved optimal in 23 to 103 seconds, and twenty came back a
+# point short with the chips in other weeks; forty-five found the proven plan
+# on both machines it was measured on, proving some solves and not others.
+# Proving all of them takes ninety and more, which two sweeps an hour cannot
+# afford: a deadline run sweeps before the gaffer and again when he re-solves,
+# and the budget it has to fit is set out in the manager (agent.py). The test
+# in tests/test_plans.py holds a full sweep to six minutes.
+SWEEP_TIME_LIMIT = 45
 
 
 def _logged_path(forced: int | None, **kwargs) -> tuple[Plan, PlannedPath] | None:

@@ -44,12 +44,14 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    # The solver's half is a couple of hundred API calls and a handful of MILP
-    # solves: minutes, not tens of them. The manager's half is up to twelve
-    # unstreamed turns of an agent that searches the web between them, and
-    # twelve slow ones do not fit inside twenty minutes — a cap that cuts off a
+    # The solver's half is a couple of hundred API calls and two sweeps of
+    # the window, each held to six minutes at the outside (four on a hard
+    # board): minutes, not tens of them. The manager's half is up to twelve
+    # unstreamed turns of an agent that searches the web between them, plus
+    # a hung last turn of ten: twenty-two minutes at the outside. Together
+    # that is near thirty, so the job is given forty — a cap that cuts off a
     # conversation we have already paid for is worse than one that never fires.
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       # The gate, before the checkout and everything else. The schedule ticks
       # hourly and Python is the authority on the windows, but asking Python

@@ -722,3 +722,24 @@ def test_every_window_solve_logs_its_time_and_whether_it_was_proven(capsys):
     assert [line.split(":")[1].strip() for line in lines] == [
         f"window {n}" for n in transfer_counts(1)
     ]
+
+
+def test_a_sweep_at_its_limits_fits_the_run_it_is_part_of():
+    # Every solve a sweep can make, each running to the limit: the pinned
+    # counts the biggest bank asks for, the unpinned wildcard solve, and the
+    # wildcard-now solve the chip panel prices. A deadline run sweeps twice
+    # with the gaffer between, inside the workflow's forty minutes and the
+    # VM unit's own forty, so one sweep is held to six. A later raise of the
+    # limit, or another solve in the sweep, has to come back through here.
+    from aigaffer.data.free_transfers import MAX_FREE_TRANSFERS
+
+    solves = len(transfer_counts(MAX_FREE_TRANSFERS)) + 1 + 1
+    assert solves * SWEEP_TIME_LIMIT <= 6 * 60
+
+
+def test_the_sweep_limit_is_long_enough_to_find_the_plan_a_proof_finds():
+    # On the hardest board the season has given it (three chips in play, six
+    # weeks out), twenty seconds a solve came back a point short of the proven
+    # plan and with its chips in other weeks; forty-five found the proven
+    # plan. A cut below that is a cut in the plan, not only in the proof.
+    assert SWEEP_TIME_LIMIT >= 45

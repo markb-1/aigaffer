@@ -82,9 +82,18 @@ def _earliest_path_week(record: dict, held: HeldChip, gw: int) -> int | None:
 
 
 def _window(record: dict, record_gw: int, entry: dict | None) -> tuple[int, int] | None:
-    """The weeks the plan looked across: the record's gameweek to the last
-    week of its path, else to the last bar week of the wildcard's calendar
-    entry; None when it names neither."""
+    """The weeks the plan looked across: the record's gameweek to the last bar
+    week of the wildcard's calendar entry, else to the last week of its path;
+    None when it names neither.
+
+    The bars come first because they are the solve's own window — the
+    calendar builds one for every window week the chip may be played in — and
+    the path is not: it lists only the weeks the plan makes a move in, so a
+    path whose one move is in GW15 would cut a GW13–18 window to GW13–15. A
+    record from before the bars has only the path, and reads it as before."""
+    bars = [int(week) for week in (entry or {}).get("bars") or {}]
+    if bars:
+        return record_gw, max(bars)
     path_weeks = [
         move["event"]
         for move in record.get("path") or []
@@ -92,9 +101,6 @@ def _window(record: dict, record_gw: int, entry: dict | None) -> tuple[int, int]
     ]
     if path_weeks:
         return record_gw, max(path_weeks)
-    bars = [int(week) for week in (entry or {}).get("bars") or {}]
-    if bars:
-        return record_gw, max(bars)
     return None
 
 
