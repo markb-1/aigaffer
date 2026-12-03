@@ -1,126 +1,96 @@
-# AI Gaffer — GW13 deadline
+# AI Gaffer — GW14 scout
 
-Deadline: Tue 01 Dec 2026 18:30 UTC
+Deadline: Sat 05 Dec 2026 11:00 UTC
 
 ## Do this
 
-Same call as Sunday's scout.
-⏰ Make these by Tue 01 Dec 2026 18:30 UTC — GW13
-SELL Rice (MID ARS £7.5m, sells £7.4m) → BUY Gibbs-White (MID NFO £7.8m)
-SELL Guéhi (DEF MCI £5.9m) → BUY Hill (DEF BOU £5.7m)
-CAPTAIN Haaland · VICE Tavernier
-Set lineup: Hill, Gibbs-White start — see the XI below
+⏰ Make these by Sat 05 Dec 2026 11:00 UTC — GW14
+No transfers — roll (1 free transfer now, 2 next week).
+CAPTAIN Calvert-Lewin · VICE Haaland
 
 ## Recommendation
 
-2 transfers, no hit, £0.9m left in the bank.
-
-Rice → Gibbs-White · MID · £7.8m
-```
-GW  Out       In
-13  bre  1.4  hul  4.3
-14  tot  2.7  BHA  4.6
-15  BOU  2.8  sun  4.6
-16  MUN  2.9  EVE  4.8
-17  cry  2.8  mun  4.7
-18  ful  2.7  new  4.6
-=       15.3      27.6
-```
-- +2.9 this week, +12.3 over 6 weeks
-- Next best: Wirtz 26.9 (£7.7m), Ødegaard 26.4 (£6.7m)
-
-Guéhi → Hill · DEF · £5.7m
-```
-GW  Out       In
-13  LEE  3.6  BHA  4.4
-14  bre  2.6  HUL  4.9
-15  CHE  2.9  ars  4.0
-16  HUL  3.0  COV  5.1
-17  new  2.7  tot  4.6
-18  eve  3.0  cry  4.8
-=       17.8      27.9
-```
-- +0.8 this week, +10.1 over 6 weeks
-- Next best: Silva 27.2 (£5.1m), Hall 25.3 (£5.1m)
+Roll the transfer.
 
 ## The Gaffer's view
 
 WHAT I DID
-This is the same call as Sunday. Sell Rice and Guéhi, buy Hill and Gibbs-White, using both free transfers with no hit. Haaland is captain (Leeds at home) and Tavernier vice. No chip.
+No transfer. I rolled, so you carry 2 free transfers into GW15. Calvert-Lewin (home to Ipswich) is captain and Haaland (away at Brentford) is vice. I played no chip. The solver plans to use the wildcard in GW15 and the triple captain in GW16, and nothing I found gave a reason to bring either forward.
 
 WHAT I LEARNED
-- Rice: a dead leg (quad) kept him out of Sunday's 2-2 with City. The reports agree it isn't serious. But a predicted Arsenal XI dated 1 Dec has him only just recovered and on the bench at Brentford. I cut his minutes from 48 to 25. Selling him still makes sense.
-- Hill and Tavernier: both in the predicted Bournemouth XI v Brighton. Kluivert is suspended and Juanlu and Araujo are injured, so the defence is thin. Hill set to 88, Tavernier to 86.
-- Gibbs-White: Glasner talked about him as Forest's talisman at the pre-Hull press conference and raised no fitness issue. Forest say they have no new injuries. Set to 88.
-- Calvert-Lewin: scored in Saturday's 3-0 over Coventry. Farke reports no new concerns; only Bogle (suspended) is out. Set to 88.
-- Konsa: starts at centre-back next to Gabriel in the predicted Arsenal XI. Raised from 78 to 85. Arsenal have an assistant on the touchline because the manager is serving a touchline ban, which doesn't change selection.
-- Guéhi: starts in most predicted City XIs, but Dias could come back in for him or Khusanov. Set to 65.
-- Haaland, N.Jackson and Tzolakis are all expected to start. Nothing I found changed their numbers.
-- Vuskovic: still flagged 75%, but he isn't on any Brighton absence list. Boscagli's ban may open a centre-back spot for him. He sits on the bench anyway.
-Still unsure: Rice could start after all, and Guéhi's minutes depend on whether Dias comes back.
+I checked team news for Leeds, Bournemouth, Arsenal, Villa, Man City, Forest and Hull. All reports were dated 2–3 Dec.
+- Leeds: Dan James is out with a hamstring injury and Gudmundsson is 50-50. Neither is ours. Nothing was raised about Calvert-Lewin or Muharemović. Calvert-Lewin set to 88 minutes (model had 87).
+- Bournemouth: Hill started the midweek 0-0 with Brighton, so I set him to 89. Tavernier started that game on the bench through illness. A preview expects him back in the XI against Hull and the predicted line-ups include him. I set him to 75 (model had 78), a small discount for the illness.
+- Villa: the absentees are Onana and Ruggeri, with Kamara doubtful. Jackson is fit and their top league scorer, so I set him to 85 (model had 80).
+- Forest: Gibbs-White got an assist midweek and is in every predicted XI. Set to 88.
+- Man City: every predicted XI has Haaland up front. Left at 90.
+- Hull: Tzolakis played midweek. Left at 90.
+- Arsenal: no concern about Gabriel. One aggregator page lists Konsa as "doubtful, muscle". That page's date doesn't add up and nothing else confirmed it, so I didn't act on it. I left him at the model's 72 rather than the earlier 85. He starts on your bench in any case.
+
+What I'm still unsure about: Konsa's fitness, and whether Tavernier is fully over the illness.
 
 WHY THIS PLAN
-After my changes the solver's pick (plan 4) makes the same two buys but sells Vuskovic instead of Guéhi. It rates within half a point of this plan, which is noise. Nothing new about Vuskovic or Guéhi justifies switching the sale, so I kept the call you've already read.
-Rolling (plan 7) makes these same moves next week anyway. Moving now gets a game from Hill and Gibbs-White in place of an injured Rice.
-The Wirtz/Hall plans scored no better and use up more transfers.
-Gibbs-White is being heavily bought (about 197,000 net transfers in), so his price may rise tonight. Today is deadline day, so make the moves before 18:30.
+After my changes, rolling is still the solver's top plan. The best transfer (Lewis-Potter out, Barnes in) comes out 2.3 points worse. The Wirtz/Barnes double move and the bigger reshuffles are 4.6 to 9.8 points worse. None of your starters is injured, so there is no news-driven reason to move. Barnes is heavily bought, but price rises are not a reason to transfer. The solver also wants your free transfers banked ahead of the GW15 wildcard. I kept the captain the solver picked: Haaland is a fraction ahead on projection (5.4 v 5.2), but Calvert-Lewin plays at home to the league's leakiest defence (Ipswich), while Haaland is away at a Brentford side that has conceded only 4 at home.
 
 Minutes he overruled:
 
-- Set Calvert-Lewin to 88 mins — Started and scored in Saturday's 3-0 win over Coventry. Farke reports no new concerns for the Man City trip; only Bogle (suspended) is out.
-- Set Tavernier to 86 mins — In the predicted Bournemouth XI v Brighton. Kluivert is suspended, which takes a rival out of the attacking midfield. Not on any absence list.
-- Set Hill to 88 mins — In the predicted Bournemouth back four v Brighton and not on the absence list. Juanlu and Araujo are out, so the defence is thin.
-- Set Rice to 25 mins — Dead leg. A predicted line-up dated 1 Dec has him only just over it and on the bench at Brentford ('Lewis-Skelly in, Rice on the bench'). Likely a substitute appearance at most.
-- Set Gibbs-White to 88 mins — Glasner discussed him at the pre-Hull press conference as Forest's talismanic number 10 and raised no fitness issue. Forest report no new injuries, and he plays in the front three with Delap and Jesus.
-- Set Konsa to 85 mins — Starts at centre-back next to Gabriel in the 1 Dec predicted Arsenal XI at Brentford.
-- Set Guéhi to 65 mins — Starts in most predicted City XIs, but Sports Mole says Dias could come back in for him or Khusanov.
+- Set Calvert-Lewin to 88 mins — Leeds pre-Ipswich press conference coverage (3 Dec): manager's injury news was Dan James (hamstring, out) and Gudmundsson 50-50; no concern raised over Calvert-Lewin, named in Sports Mole predicted XI coverage.
+- Set Hill to 89 mins — Started Bournemouth's midweek 0-0 v Brighton (XI listed Petrovic, Truffert, Hill, Silva...). No injury reported in Bournemouth v Hull previews (Hull's McBurnie banned is the opponent's news).
+- Set N.Jackson to 85 mins — Villa v Palace previews (3 Dec): Villa absentees are Onana, Ruggeri, Kamara doubtful; Jackson is the club's top league scorer, no fitness concern, expected to lead the line.
+- Set Gibbs-White to 88 mins — Assisted midweek; in every Forest predicted XI v Brighton (3 Dec), no injury listed.
+- Set Tavernier to 75 mins — Started the midweek 0-0 v Brighton on the bench through illness; statistical preview (3 Dec) expects him back in the XI v Hull and predicted XIs include him. Slight illness discount.
 
-13 web searches. Decided by the gaffer.
+14 web searches. Decided by the gaffer.
 
-## Starting XI (3-4-3)
+## Starting XI (4-3-3)
 
-- GKP: Tzolakis
-- DEF: Gabriel, Konsa, Hill
-- MID: Tavernier (V), Groß, Gibbs-White, Mbeumo
-- FWD: Haaland (C), N.Jackson, Calvert-Lewin
-- Bench: 1. Verbruggen (GKP), 2. Muharemović (DEF), 3. Lewis-Potter (MID), 4. Vuskovic (DEF)
+- GKP: Verbruggen
+- DEF: Gabriel, Hill, Muharemović, Konsa
+- MID: Groß, Gibbs-White, Tavernier
+- FWD: Haaland (V), Calvert-Lewin (C), N.Jackson
+- Bench: 1. Tzolakis (GKP), 2. Vuskovic (DEF), 3. Mbeumo (MID), 4. Lewis-Potter (MID)
 
 ## Candidate plans
 
 xP and net are the whole window, decayed and with the armband in; net is after hits, any bench-buy charge and a small cost a transfer, plus a credit for free transfers kept; transfers and hits shown are this week's unless the row says otherwise.
 
-- 2 transfers | 0 hits | 252.4 xP | 254.1 net  <- recommended
-- 1 transfer | 0 hits | 251.5 xP | 253.2 net
-- 0 transfers | 0 hits | 251.4 xP | 252.1 net
-- 3 transfers | 0 hits | 249.9 xP | 251.4 net
+- 0 transfers | 0 hits | 264.2 xP | 265.9 net  <- recommended (re-solved on the gaffer's minutes)
+- 0 transfers | 0 hits | 264.3 xP | 265.9 net  (same moves, before his changes)
+- 1 transfer | 0 hits | 264.0 xP | 265.6 net
+- 2 transfers | 0 hits | 260.3 xP | 262.4 net
+- 6 transfers | 0 hits | 259.7 xP | 260.9 net
+- 3 transfers | 0 hits | 255.1 xP | 256.6 net
 
 ## The road ahead
 
-- GW15: out Vuskovic (£5.4m), in De Cuyper (£5.6m) — 1 FT, no hit
+- GW15: out Konsa (£4.9m), Tavernier (£6.9m), Lewis-Potter (£5.5m), N.Jackson (£7.2m), Muharemović (£5.2m), Calvert-Lewin (£6.1m), Mbeumo (£7.7m), Vuskovic (£5.4m), in De Cuyper (£5.6m), Emegha (£4.9m), Rudoni (£5.0m), Wirtz (£7.8m), Isak (£9.5m), Barnes (£6.2m), Silva (£5.1m), Mendy (£4.1m) — 8 FTs, no hit — Wildcard
+- GW16: out Barnes (£6.2m), in Tavernier (£6.9m) — 1 FT, no hit — Triple Captain
 
 Advisory — re-planned every run; only this week's moves are ever made.
 
 ## Chip EV
 
-Points each chip would add this gameweek — except the wildcard, which is priced over the whole horizon, because that is what a wildcard buys.
+Points each chip would add this gameweek — except the wildcard, which is a window number: the best plan that wildcards this week against the best plan that does not (it may play it later — the row says when), over the whole window, as the plans above are scored.
 
-- Bench boost: +12.3
-- Triple captain: +5.7
-- Free hit: +7.0
-- Wildcard: -21.1 xP over 6 GWs (horizon)
+- Bench boost: +15.7
+- Triple captain: +5.2
+- Free hit: +2.7
+- Wildcard: -3.5 over GW14–19 vs the best plan, which plays it in GW15 (rough — both solves stopped on the time limit)
 
 ## Chip calendar
 
-- Triple Captain (GW1–19): saved for GW19, worth +6.1 there; this week's bar 7.1
-- Wildcard (GW2–19): this week's bar 4.4, falling to 0 as GW19 nears
-- Free Hit (GW2–19): no later week to save it for — play it inside the window (bar 10.0)
+- Triple Captain (GW1–19): planned for GW16 (bar 0.0 there)
+- Wildcard (GW2–19): planned for GW15; this week's bar 0.0, falling to 0 as GW19 nears
+- Free Hit (GW2–19): no later week to save it for — play it inside the window (bar 0.0)
 
 The first set expires after GW19.
 
 ## Watchlist
 
-- Isak (FWD, LIV, £9.5m) — 29.6 xP
-- De Cuyper (DEF, BHA, £5.6m) — 28.0 xP
-- Evanilson (FWD, BOU, £6.7m) — 27.3 xP
-- Silva (DEF, BOU, £5.1m) — 27.2 xP
-- Wirtz (MID, LIV, £7.7m) — 26.9 xP
+- Isak (FWD, LIV, £9.5m) — 31.0 xP
+- Wirtz (MID, LIV, £7.8m) — 29.7 xP
+- B.Fernandes (MID, MUN, £11.6m) — 29.5 xP
+- Silva (DEF, BOU, £5.1m) — 28.1 xP
+- Barnes (MID, NEW, £6.2m) — 27.7 xP
+
+Note: the bank is £0.2m above what the purchase ledger predicted for last gameweek's moves — selling-price estimates may be stale; the API's published bank stays authoritative.
