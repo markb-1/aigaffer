@@ -1,14 +1,19 @@
 # GW14 Detailed Report
 
-Deadline: Sat 05 Dec 2026 11:00 UTC · Last updated: scout run Thu 03 Dec 2026 22:35 UTC
+Deadline: Sat 05 Dec 2026 11:00 UTC · Last updated: deadline run Fri 04 Dec 2026 17:35 UTC
 
 ## Do this
 
+Same call as Thursday's scout.
 ⏰ Make these by Sat 05 Dec 2026 11:00 UTC — GW14
 No transfers — roll (1 free transfer now, 2 next week).
 CAPTAIN Calvert-Lewin · VICE Haaland
 
 ## What changed
+
+**deadline — Fri 04 Dec 2026 17:35 UTC**
+
+- No change to the plan
 
 **scout — Thu 03 Dec 2026 22:35 UTC**
 
@@ -18,36 +23,31 @@ CAPTAIN Calvert-Lewin · VICE Haaland
 
 **WHAT I DID**
 
-No transfer. I rolled, so you carry 2 free transfers into GW15. Calvert-Lewin (home to Ipswich) is captain and Haaland (away at Brentford) is vice. I played no chip. The solver plans to use the wildcard in GW15 and the triple captain in GW16, and nothing I found gave a reason to bring either forward.
+No transfers: we roll and carry the free transfer. Calvert-Lewin (IPS at home) is captain and Haaland (bre away) is vice. No chip this week. This is the same call as Thursday's.
 
 **WHAT I LEARNED**
 
-I checked team news for Leeds, Bournemouth, Arsenal, Villa, Man City, Forest and Hull. All reports were dated 2–3 Dec.
-- Leeds: Dan James is out with a hamstring injury and Gudmundsson is 50-50. Neither is ours. Nothing was raised about Calvert-Lewin or Muharemović. Calvert-Lewin set to 88 minutes (model had 87).
-- Bournemouth: Hill started the midweek 0-0 with Brighton, so I set him to 89. Tavernier started that game on the bench through illness. A preview expects him back in the XI against Hull and the predicted line-ups include him. I set him to 75 (model had 78), a small discount for the illness.
-- Villa: the absentees are Onana and Ruggeri, with Kamara doubtful. Jackson is fit and their top league scorer, so I set him to 85 (model had 80).
-- Forest: Gibbs-White got an assist midweek and is in every predicted XI. Set to 88.
-- Man City: every predicted XI has Haaland up front. Left at 90.
-- Hull: Tzolakis played midweek. Left at 90.
-- Arsenal: no concern about Gabriel. One aggregator page lists Konsa as "doubtful, muscle". That page's date doesn't add up and nothing else confirmed it, so I didn't act on it. I left him at the model's 72 rather than the earlier 85. He starts on your bench in any case.
-
-What I'm still unsure about: Konsa's fitness, and whether Tavernier is fully over the illness.
+- Arsenal: I searched the club before Sunday's tot(a) game. Friday's previews and the manager's press conference had nothing against Gabriel or Konsa. One preview thinks Saliba may drop to the bench, which could only help Konsa start. I still left Konsa at the model's 72 minutes rather than 85, because last week's predicted line-ups let us down.
+- Man City: Friday's previews say the manager is weighing up the same eleven for a third game running. There was no fitness worry about Haaland, so he stays at 90.
+- Bournemouth v Hull: the previews say Hull have McBurnie banned and Stroud out. Neither is one of ours, and nothing named Tzolakis as a doubt. I didn't see a line confirming him as the starter, though, so he stays on the bench behind Verbruggen.
+- Minutes: I carried over this week's earlier findings. Hill went from 90 to 89, Tavernier from 78 to 75 (he was ill this week and will likely be managed), N.Jackson from 80 to 85, Calvert-Lewin from 87 to 88 and Gibbs-White from 90 to 88.
+- Still unsure: Konsa's minutes, and whether Tavernier gets the full game after his illness.
 
 **WHY THIS PLAN**
 
-After my changes, rolling is still the solver's top plan. The best transfer (Lewis-Potter out, Barnes in) comes out 2.3 points worse. The Wirtz/Barnes double move and the bigger reshuffles are 4.6 to 9.8 points worse. None of your starters is injured, so there is no news-driven reason to move. Barnes is heavily bought, but price rises are not a reason to transfer. The solver also wants your free transfers banked ahead of the GW15 wildcard. I kept the captain the solver picked: Haaland is a fraction ahead on projection (5.4 v 5.2), but Calvert-Lewin plays at home to the league's leakiest defence (Ipswich), while Haaland is away at a Brentford side that has conceded only 4 at home.
+After the re-solve, rolling is still the solver's top plan. Wirtz and Barnes in for Lewis-Potter and Mbeumo comes out 2.6 points worse over the window. Silva for Vuskovic, or Barnes for Gibbs-White, is 3.7 worse. The Isak shake-up that sells Haaland is 4.0 worse. Nothing I found is new injury news that would justify a move. Rolling also gives us extra free transfers for the solver's planned GW15 wildcard rebuild and the GW16 triple captain. The free hit is valued at only +2.8 this week, and this isn't a blank or a week of mass absences, so I kept it.
 
-Expected points over the window: 264.22 xP; net 265.87 (after hits and charges, plus the credit for free transfers kept); 0 hits; bank £0.9m.
+Expected points over the window: 264.93 xP; net 267.19 (after hits and charges, plus the credit for free transfers kept); 0 hits; bank £0.9m.
 
 Minutes he overruled:
 
-- Set Calvert-Lewin to 88 mins — Leeds pre-Ipswich press conference coverage (3 Dec): manager's injury news was Dan James (hamstring, out) and Gudmundsson 50-50; no concern raised over Calvert-Lewin, named in Sports Mole predicted XI coverage.
-- Set Hill to 89 mins — Started Bournemouth's midweek 0-0 v Brighton (XI listed Petrovic, Truffert, Hill, Silva...). No injury reported in Bournemouth v Hull previews (Hull's McBurnie banned is the opponent's news).
-- Set N.Jackson to 85 mins — Villa v Palace previews (3 Dec): Villa absentees are Onana, Ruggeri, Kamara doubtful; Jackson is the club's top league scorer, no fitness concern, expected to lead the line.
-- Set Gibbs-White to 88 mins — Assisted midweek; in every Forest predicted XI v Brighton (3 Dec), no injury listed.
-- Set Tavernier to 75 mins — Started the midweek 0-0 v Brighton on the bench through illness; statistical preview (3 Dec) expects him back in the XI v Hull and predicted XIs include him. Slight illness discount.
+- Set Hill to 89 mins — Carried fresh entry: nailed starter.
+- Set Tavernier to 75 mins — Carried fresh entry: ill earlier in week, expected to start but managed.
+- Set N.Jackson to 85 mins — Carried fresh entry: nailed.
+- Set Calvert-Lewin to 88 mins — Carried fresh entry: nailed.
+- Set Gibbs-White to 88 mins — Carried fresh entry: nailed.
 
-14 web searches. Decided by the gaffer.
+3 web searches. Decided by the gaffer.
 
 ## Transfers
 
@@ -57,67 +57,68 @@ No transfers this week.
 
 | | Player | Price | GW14 | GW15 | GW16 | GW17 | GW18 | GW19 | Total | Weighted |
 |---|---|---|---|---|---|---|---|---|---|---|
-| XI | Verbruggen (GKP, BHA) | £4.8m | nfo(a) 4.12 | EVE(h) 4.63 | IPS(h) 4.54 | ful(a) 4.26 | tot(a) 4.12 | MUN(h) 4.20 | 25.87 | 17.97 |
-| XI | Gabriel (DEF, ARS) | £8.1m | tot(a) 5.18 | BOU(h) 5.22 | MUN(h) 5.45 | cry(a) 5.42 | ful(a) 5.25 | IPS(h) 5.86 | 32.38 | 22.22 |
-| XI | Hill (DEF, BOU) | £5.8m | HUL(h) 4.84 | ars(a) 3.99 | COV(h) 5.15 | tot(a) 4.64 | cry(a) 4.84 | AVL(h) 4.78 | 28.24 | 19.44 |
-| XI | Muharemović (DEF, LEE) | £5.2m | IPS(h) 4.91 | liv(a) 3.65 | FUL(h) 4.82 | avl(a) 4.05 | hul(a) 4.16 | EVE(h) 4.85 | 26.44 | 18.31 |
-| XI | Konsa (DEF, ARS) | £4.9m | tot(a) 4.10 | BOU(h) 4.11 | MUN(h) 4.23 | cry(a) 4.24 | ful(a) 4.18 | IPS(h) 4.51 | 25.37 | 17.43 |
-| XI | Groß (MID, BHA) | £6.4m | nfo(a) 4.68 | EVE(h) 4.97 | IPS(h) 5.49 | ful(a) 4.72 | tot(a) 4.80 | MUN(h) 5.23 | 29.89 | 20.60 |
-| XI | Gibbs-White (MID, NFO) | £7.9m | BHA(h) 4.77 | sun(a) 4.88 | EVE(h) 5.05 | mun(a) 4.98 | new(a) 4.81 | FUL(h) 5.12 | 29.61 | 20.40 |
-| XI | Tavernier (MID, BOU) | £6.9m | HUL(h) 4.76 | ars(a) 4.36 | COV(h) 5.55 | tot(a) 4.82 | cry(a) 5.08 | AVL(h) 5.06 | 29.63 | 20.34 |
-| XI | Haaland (FWD, MCI) | £15.7m | bre(a) 5.37 | CHE(h) 6.18 | HUL(h) 5.66 | new(a) 5.59 | eve(a) 5.33 | TOT(h) 6.08 | 34.21 | 23.63 |
-| XI | Calvert-Lewin (FWD, LEE) | £6.1m | IPS(h) 5.19 | liv(a) 4.15 | FUL(h) 4.57 | avl(a) 4.34 | hul(a) 4.15 | EVE(h) 4.49 | 26.89 | 18.84 |
-| XI | N.Jackson (FWD, AVL) | £7.2m | CRY(h) 4.94 | cov(a) 4.66 | che(a) 4.27 | LEE(h) 4.24 | LIV(h) 4.25 | bou(a) 4.11 | 26.47 | 18.64 |
-| Bench 1 | Tzolakis (GKP, HUL) | £4.7m | bou(a) 4.11 | TOT(h) 4.80 | mci(a) 3.70 | LIV(h) 4.20 | LEE(h) 4.72 | sun(a) 4.91 | 26.44 | 18.08 |
-| Bench 2 | Vuskovic (DEF, BHA) | £5.4m | nfo(a) 4.03 | EVE(h) 4.57 | IPS(h) 4.70 | ful(a) 4.16 | tot(a) 4.08 | MUN(h) 4.31 | 25.85 | 17.92 |
-| Bench 3 | Mbeumo (MID, MUN) | £7.7m | COV(h) 3.95 | cry(a) 3.56 | ars(a) 2.97 | NFO(h) 3.49 | SUN(h) 3.61 | bha(a) 3.10 | 20.68 | 14.52 |
-| Bench 4 | Lewis-Potter (MID, BRE) | £5.5m | MCI(h) 3.64 | ful(a) 3.71 | NEW(h) 3.93 | ips(a) 4.13 | cov(a) 4.05 | CRY(h) 4.17 | 23.63 | 16.13 |
+| XI | Verbruggen (GKP, BHA) | £4.8m | nfo(a) 4.16 | EVE(h) 4.69 | IPS(h) 4.68 | ful(a) 4.30 | tot(a) 4.17 | MUN(h) 4.26 | 26.26 | 18.23 |
+| XI | Gabriel (DEF, ARS) | £8.1m | tot(a) 5.18 | BOU(h) 5.26 | MUN(h) 5.47 | cry(a) 5.42 | ful(a) 5.25 | IPS(h) 5.94 | 32.52 | 22.30 |
+| XI | Hill (DEF, BOU) | £5.8m | HUL(h) 4.92 | ars(a) 4.03 | COV(h) 5.19 | tot(a) 4.68 | cry(a) 4.88 | AVL(h) 4.81 | 28.51 | 19.65 |
+| XI | Muharemović (DEF, LEE) | £5.3m | IPS(h) 4.98 | liv(a) 3.63 | FUL(h) 4.82 | avl(a) 4.01 | hul(a) 4.17 | EVE(h) 4.85 | 26.46 | 18.35 |
+| XI | Konsa (DEF, ARS) | £4.8m | tot(a) 4.10 | BOU(h) 4.14 | MUN(h) 4.24 | cry(a) 4.24 | ful(a) 4.17 | IPS(h) 4.58 | 25.47 | 17.50 |
+| XI | Groß (MID, BHA) | £6.4m | nfo(a) 4.69 | EVE(h) 5.01 | IPS(h) 5.52 | ful(a) 4.73 | tot(a) 4.81 | MUN(h) 5.26 | 30.02 | 20.68 |
+| XI | Gibbs-White (MID, NFO) | £7.9m | BHA(h) 4.75 | sun(a) 4.88 | EVE(h) 5.08 | mun(a) 4.99 | new(a) 4.80 | FUL(h) 5.13 | 29.63 | 20.42 |
+| XI | Tavernier (MID, BOU) | £6.9m | HUL(h) 4.78 | ars(a) 4.37 | COV(h) 5.56 | tot(a) 4.83 | cry(a) 5.09 | AVL(h) 5.08 | 29.71 | 20.38 |
+| XI | Haaland (FWD, MCI) | £15.7m | bre(a) 5.36 | CHE(h) 6.20 | HUL(h) 5.68 | new(a) 5.58 | eve(a) 5.35 | TOT(h) 6.10 | 34.27 | 23.66 |
+| XI | Calvert-Lewin (FWD, LEE) | £6.1m | IPS(h) 5.19 | liv(a) 4.16 | FUL(h) 4.57 | avl(a) 4.34 | hul(a) 4.15 | EVE(h) 4.52 | 26.93 | 18.87 |
+| XI | N.Jackson (FWD, AVL) | £7.2m | CRY(h) 4.96 | cov(a) 4.58 | che(a) 4.27 | LEE(h) 4.25 | LIV(h) 4.27 | bou(a) 4.08 | 26.41 | 18.59 |
+| Bench 1 | Tzolakis (GKP, HUL) | £4.7m | bou(a) 4.14 | TOT(h) 4.81 | mci(a) 3.68 | LIV(h) 4.20 | LEE(h) 4.76 | sun(a) 4.89 | 26.48 | 18.12 |
+| Bench 2 | Vuskovic (DEF, BHA) | £5.4m | nfo(a) 4.07 | EVE(h) 4.63 | IPS(h) 4.82 | ful(a) 4.20 | tot(a) 4.13 | MUN(h) 4.38 | 26.23 | 18.16 |
+| Bench 3 | Mbeumo (MID, MUN) | £7.7m | COV(h) 3.95 | cry(a) 3.56 | ars(a) 2.97 | NFO(h) 3.49 | SUN(h) 3.62 | bha(a) 3.07 | 20.66 | 14.52 |
+| Bench 4 | Lewis-Potter (MID, BRE) | £5.5m | MCI(h) 3.63 | ful(a) 3.71 | NEW(h) 3.93 | ips(a) 4.15 | cov(a) 4.00 | CRY(h) 4.18 | 23.60 | 16.11 |
 
 Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on.
 
 ## Captain and vice
 
-- **Captain: Calvert-Lewin** (26.89 over the window) — I picked the captain on this week's fixture, not on the window. Calvert-Lewin's 26.89 over the window trails his rivals Groß (29.89) and Tavernier (29.63). Haaland is narrowly ahead this week, 5.37 to 5.19. The deciding game was Leeds at home to Ipswich, the league's leakiest defence. Haaland is away at Brentford, who have conceded only 4 at home, so he is vice-captain.
-- **Vice: Haaland** (34.21 over the window)
-- Rivals (by total xP over the window): Groß (29.89), Tavernier (29.63)
+- **Captain: Calvert-Lewin** (26.93 over the window) — I gave Calvert-Lewin the armband for one game: Ipswich Town at home in GW14, where he is on 5.19. The window totals favour Groß (30.02) and Tavernier (29.71) over his 26.93. This week, though, Groß is on 4.69 away at Nott'm Forest and Tavernier is on 4.78 against Hull with his minutes cut to 75 after his illness. Haaland, away at Brentford, is vice.
+- **Vice: Haaland** (34.27 over the window)
+- Rivals (by total xP over the window): Groß (30.02), Tavernier (29.71)
 
 ## Transfers skipped
 
 | Player | Instead of | Gap (weighted) | Price | Why not | Note |
 |---|---|---|---|---|---|
-| Trafford | Verbruggen | +0.83 | +0.5m | the plan does better without him | Trafford gains 0.83 weighted on Verbruggen and has Ipswich at home, but he costs £0.5m more and the plan scored better without him. |
-| Raya | Verbruggen | +0.12 | +1.6m | unaffordable | Raya gains just 0.12 weighted on Verbruggen and costs £1.6m more, which we can't afford. |
-| Silva | Konsa | +1.90 | +0.3m | the plan does better without him | Silva gains 1.90 weighted on Konsa and has Hull at home, but the plans that included him scored lower than rolling. |
-| De Cuyper | Konsa | +1.64 | +0.8m | club limit | De Cuyper gains 1.64 weighted on Konsa, but signing him would break the three-per-club limit. |
-| Branthwaite | Konsa | +0.36 | +0.7m | not worth a transfer | Branthwaite gains only 0.36 weighted on Konsa for £0.7m more, which isn't worth a transfer. |
-| B.Fernandes | Mbeumo | +6.24 | +3.9m | unaffordable | B.Fernandes gains 6.24 weighted on Mbeumo and has Coventry at home, but he costs £3.9m more, which we can't afford. |
-| Wirtz | Mbeumo | +5.92 | +0.1m | the plan does better without him | Wirtz gains 5.92 weighted on Mbeumo, but the Wirtz and Barnes plan finished 4.6 points worse than rolling. |
-| Barnes | Mbeumo | +4.85 | -1.5m | would sit on the bench | Barnes gains 4.85 weighted on Mbeumo and faces Sunderland at home, but he would sit on the bench. Price rises are not a reason to buy him. |
-| Isak | N.Jackson | +2.65 | +2.3m | unaffordable | Isak gains 2.65 weighted on N.Jackson, but he costs £2.3m more, which we can't afford. |
-| Manzambi | Mbeumo | +3.90 | -1.4m | would sit on the bench | Manzambi gains 3.90 weighted on Mbeumo, but he would sit on the bench. |
-| Hall | Konsa | -0.16 | +0.3m | would sit on the bench | Hall is 0.16 weighted worse than Konsa and would sit on the bench. |
-| Mendy | Konsa | +0.07 | -0.7m | not worth a transfer | Mendy gains only 0.07 weighted on Konsa, which isn't worth a transfer. |
+| Trafford | Tzolakis | +0.71 | +0.5m | the plan does better without him | Trafford is only +0.71 weighted over Tzolakis, who has Bournemouth away. The plan does better without spending a transfer on a keeper. |
+| Raya | Tzolakis | +0.05 | +1.6m | unaffordable | Raya is just +0.05 weighted over Tzolakis, costs 1.6m more and is unaffordable. |
+| Silva | Konsa | +2.04 | +0.5m | the plan does better without him | Silva is +2.04 weighted over Konsa, starting with Hull at home, but the Silva-for-Vuskovic plan nets 263.50 against 267.19 for rolling. |
+| De Cuyper | Konsa | +1.82 | +0.9m | club limit | De Cuyper is +1.82 weighted over Konsa, but signing him would break the club limit. |
+| Branthwaite | Konsa | +0.23 | +0.8m | not worth a transfer | Branthwaite is +0.23 weighted over Konsa and costs 0.8m more. That isn't worth a transfer. |
+| B.Fernandes | Mbeumo | +6.24 | +3.9m | unaffordable | B.Fernandes is +6.24 weighted over Mbeumo, with Coventry City at home, but he costs 3.9m more and is unaffordable. |
+| Wirtz | Mbeumo | +5.94 | +0.1m | the plan does better without him | Wirtz is +5.94 weighted over Mbeumo, but the Wirtz and Barnes plan nets 264.63 against 267.19 for rolling. |
+| Barnes | Mbeumo | +4.87 | -1.5m | would sit on the bench | Barnes is +4.87 weighted over Mbeumo, with Sunderland at home, but he would sit on the bench. |
+| Isak | N.Jackson | +2.73 | +2.3m | unaffordable | Isak is +2.73 weighted over N.Jackson, but he costs 2.3m more and is unaffordable. |
+| Barry | N.Jackson | -0.72 | -1.5m | would sit on the bench | Barry is -0.72 weighted against N.Jackson and would sit on the bench. |
+| Janelt | Mbeumo | +2.18 | -2.7m | would sit on the bench | Janelt is +2.18 weighted over Mbeumo, but with Man City at home in GW14 he would sit on the bench. |
+| Mendy | Konsa | +0.04 | -0.6m | not worth a transfer | Mendy is only +0.04 weighted over Konsa, which isn't worth a transfer. |
 
 ## The options weighed
 
 | Plan | In | Out | Hits | xP | Net | |
 |---|---|---|---|---|---|---|
-| 0 | none | none | 0 | 264.27 | 265.92 |  |
-| 1 | Barnes | Mbeumo | 0 | 263.99 | 265.64 |  |
-| 2 | Barnes, Silva | Lewis-Potter, Vuskovic | 0 | 260.31 | 262.38 |  |
-| 3 | Manzambi, Isak, B.Fernandes, Hall, Silva, Mendy | Gabriel, Konsa, N.Jackson, Mbeumo, Gibbs-White, Vuskovic | 0 | 259.71 | 260.93 |  |
-| 4 | Trafford, Barnes, Silva | Konsa, Mbeumo, Tzolakis | 0 | 255.13 | 256.57 |  |
-| 5 | none | none | 0 | 264.22 | 265.87 | chosen, re-solved |
-| 6 | Barnes | Lewis-Potter | 0 | 262.63 | 263.59 | re-solved |
-| 7 | Wirtz, Barnes | Lewis-Potter, Mbeumo | 0 | 260.31 | 261.27 | re-solved |
-| 8 | Isak, Trafford, B.Fernandes | Haaland, Mbeumo, Tzolakis | 0 | 255.54 | 256.07 | re-solved |
+| 0 | none | none | 0 | 264.95 | 267.22 |  |
+| 1 | Janelt, Wirtz, Isak, Trafford, Barnes, Silva, Mendy | Konsa, Lewis-Potter, N.Jackson, Mbeumo, Gibbs-White, Vuskovic, Tzolakis | 0 | 263.76 | 265.41 |  |
+| 2 | Isak, Barnes | N.Jackson, Mbeumo | 0 | 263.52 | 264.48 |  |
+| 3 | Silva | Vuskovic | 0 | 258.16 | 258.91 |  |
+| 4 | Barry, B.Fernandes, Silva | Gabriel, Tavernier, N.Jackson | 0 | 256.81 | 258.26 |  |
+| 5 | none | none | 0 | 264.93 | 267.19 | chosen, re-solved |
+| 6 | Wirtz, Barnes | Lewis-Potter, Mbeumo | 0 | 262.99 | 264.63 | re-solved |
+| 7 | Silva | Vuskovic | 0 | 262.55 | 263.50 | re-solved |
+| 8 | Barnes | Gibbs-White | 0 | 262.53 | 263.49 | re-solved |
+| 9 | Isak, Barnes, Mendy | Konsa, Haaland, Mbeumo | 0 | 262.22 | 263.17 | re-solved |
 
-Rolling the transfer scored best at 265.87 net. Barnes in for Lewis-Potter came to 263.59, about 2.3 points worse. The Wirtz and Barnes double move scored 261.27 and the Isak, Trafford and B.Fernandes reshuffle 256.07, between 4.6 and 9.8 points worse. None of the starters is injured, and rolling carries 2 free transfers into GW15, the week the wildcard is planned.
+Rolling nets 267.19, which beats every re-solved alternative. Wirtz and Barnes for Lewis-Potter and Mbeumo nets 264.63, 2.6 worse. Silva for Vuskovic nets 263.50 and Barnes for Gibbs-White nets 263.49, both 3.7 worse. The Isak plan that sells Haaland nets 263.17, 4.0 worse. Nothing I found was new injury news that would justify a move. Banking the free transfer also helps the GW15 wildcard rebuild and the GW16 triple captain.
 
 ## The road ahead
 
-- GW15: out Konsa (£4.9m), Tavernier (£6.9m), Lewis-Potter (£5.5m), N.Jackson (£7.2m), Muharemović (£5.2m), Calvert-Lewin (£6.1m), Mbeumo (£7.7m), Vuskovic (£5.4m), in De Cuyper (£5.6m), Emegha (£4.9m), Rudoni (£5.0m), Wirtz (£7.8m), Isak (£9.5m), Barnes (£6.2m), Silva (£5.1m), Mendy (£4.1m) — 8 FTs, no hit — Wildcard
-- GW16: out Barnes (£6.2m), in Tavernier (£6.9m) — 1 FT, no hit — Triple Captain
+- GW15: out Konsa (£4.8m), Lewis-Potter (£5.5m), N.Jackson (£7.2m), Muharemović (£5.3m), Calvert-Lewin (£6.1m), Mbeumo (£7.7m), Vuskovic (£5.4m), in De Cuyper (£5.6m), Emegha (£4.9m), Rudoni (£5.0m), Wirtz (£7.8m), Isak (£9.5m), Silva (£5.2m), Mendy (£4.1m) — 7 FTs, no hit — Wildcard
+- GW16: Triple Captain
 
 Advisory — re-planned every run; only this week's moves are ever made.
 
@@ -126,10 +127,10 @@ Advisory — re-planned every run; only this week's moves are ever made.
 No chip this week.
 
 Points each chip would add this week:
-- Bench Boost: +15.73
-- Free Hit: +2.68
+- Bench Boost: +15.79
+- Free Hit: +2.82
 - Triple Captain: +5.15
-- Wildcard: -3.54 over GW14–19 vs the best plan, which plays it in GW15 (rough — both solves stopped on the time limit)
+- Wildcard: -1.81 over GW14–19 vs the best plan, which plays it in GW15 (rough — both solves stopped on the time limit)
 
 Calendar:
 - Triple Captain (GW1–19): planned for GW16 (bar 0.0 there)

@@ -58,7 +58,7 @@
   },
   "166": {
     "category": "nailed",
-    "checked_at": "2026-12-03T22:35:02.982916+00:00",
+    "checked_at": "2026-12-04T17:35:02.984289+00:00",
     "expected_minutes": 85.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -67,12 +67,12 @@
       "status": "a"
     },
     "gw": 14,
-    "note": "Villa v Palace previews (3 Dec): Villa absentees are Onana, Ruggeri, Kamara doubtful; Jackson is the club's top league scorer, no fitness concern, expected to lead the line.",
+    "note": "Carried fresh entry: nailed.",
     "player_id": 166,
     "quote_date": "2026-12-03",
     "return_gw": null,
-    "run": "scout",
-    "source": "Sports Mole / Villa v Palace previews, 3 Dec 2026",
+    "run": "deadline",
+    "source": "earlier run",
     "tier": 2
   },
   "173": {
@@ -115,7 +115,7 @@
   },
   "346": {
     "category": "nailed",
-    "checked_at": "2026-12-03T22:35:02.982916+00:00",
+    "checked_at": "2026-12-04T17:35:02.984289+00:00",
     "expected_minutes": 88.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -124,12 +124,12 @@
       "status": "a"
     },
     "gw": 14,
-    "note": "Leeds pre-Ipswich press conference coverage (3 Dec): manager's injury news was Dan James (hamstring, out) and Gudmundsson 50-50; no concern raised over Calvert-Lewin, named in Sports Mole predicted XI coverage.",
+    "note": "Carried fresh entry: nailed.",
     "player_id": 346,
     "quote_date": "2026-12-03",
     "return_gw": null,
-    "run": "scout",
-    "source": "Sports Mole / Leeds Live, Leeds v Ipswich team news, 3 Dec 2026",
+    "run": "deadline",
+    "source": "earlier run",
     "tier": 2
   },
   "388": {
@@ -191,7 +191,7 @@
   },
   "480": {
     "category": "nailed",
-    "checked_at": "2026-12-03T22:35:02.982916+00:00",
+    "checked_at": "2026-12-04T17:35:02.984289+00:00",
     "expected_minutes": 88.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -200,12 +200,12 @@
       "status": "a"
     },
     "gw": 14,
-    "note": "Assisted midweek; in every Forest predicted XI v Brighton (3 Dec), no injury listed.",
+    "note": "Carried fresh entry: nailed.",
     "player_id": 480,
     "quote_date": "2026-12-03",
     "return_gw": null,
-    "run": "scout",
-    "source": "Sports Mole and betting previews, 3 Dec 2026",
+    "run": "deadline",
+    "source": "earlier run",
     "tier": 3
   },
   "572": {
@@ -229,7 +229,7 @@
   },
   "60": {
     "category": "nailed",
-    "checked_at": "2026-12-03T22:35:02.982916+00:00",
+    "checked_at": "2026-12-04T17:35:02.984289+00:00",
     "expected_minutes": 89.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -238,17 +238,17 @@
       "status": "a"
     },
     "gw": 14,
-    "note": "Started Bournemouth's midweek 0-0 v Brighton (XI listed Petrovic, Truffert, Hill, Silva...). No injury reported in Bournemouth v Hull previews (Hull's McBurnie banned is the opponent's news).",
+    "note": "Carried fresh entry: nailed starter.",
     "player_id": 60,
     "quote_date": "2026-12-02",
     "return_gw": null,
-    "run": "scout",
-    "source": "Bournemouth v Hull previews, 2-3 Dec 2026",
+    "run": "deadline",
+    "source": "earlier run",
     "tier": 2
   },
   "68": {
     "category": "ill",
-    "checked_at": "2026-12-03T22:35:02.982916+00:00",
+    "checked_at": "2026-12-04T17:35:02.984289+00:00",
     "expected_minutes": 75.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -257,12 +257,12 @@
       "status": "a"
     },
     "gw": 14,
-    "note": "Started the midweek 0-0 v Brighton on the bench through illness; statistical preview (3 Dec) expects him back in the XI v Hull and predicted XIs include him. Slight illness discount.",
+    "note": "Carried fresh entry: ill earlier in week, expected to start but managed.",
     "player_id": 68,
     "quote_date": "2026-12-03",
     "return_gw": null,
-    "run": "scout",
-    "source": "Bournemouth v Hull statistical preview / predicted lineups, 3 Dec 2026",
+    "run": "deadline",
+    "source": "earlier run",
     "tier": 3
   },
   "8": {
