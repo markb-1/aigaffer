@@ -5676,7 +5676,7 @@ def test_a_table_that_will_not_build_costs_the_table_and_one_line(monkeypatch, t
 # request.
 
 STILL_PREFIXES = ("Still to change from your GW1 team", "Your GW1 team as entered",
-                  "With the transfers, your GW1 team")
+                  "After the transfers below, your GW1 team")
 
 
 def _still_lines(text: str) -> list[str]:

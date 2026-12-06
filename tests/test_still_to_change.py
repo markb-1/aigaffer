@@ -244,7 +244,7 @@ def test_with_the_transfers_an_identical_team_says_just_confirm():
     # signed for the bench keeper, and benched, is the clean case.
     plan = lineup(XI, [24, 13, 14, 15], 9, 5)
     assert line(plan=plan, pending=([12], [24])) == (
-        "With the transfers, your GW13 team as entered matches the plan"
+        "After the transfers below, your GW13 team as entered matches the plan"
         " — just confirm."
     )
 

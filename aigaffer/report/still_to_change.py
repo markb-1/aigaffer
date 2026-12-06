@@ -240,7 +240,7 @@ def _line(
     if not items:
         if pending_out:
             return (
-                f"With the transfers, your GW{carried.gw} team as entered"
+                f"After the transfers below, your GW{carried.gw} team as entered"
                 " matches the plan — just confirm."
             )
         return f"Your GW{carried.gw} team as entered matches the plan — just confirm."

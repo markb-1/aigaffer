@@ -136,7 +136,6 @@ from aigaffer.detailed.snapshot import (
     write_snapshot,
 )
 from aigaffer.executed import Executed, apply_executed
-from aigaffer.report.still_to_change import carried_team, still_to_change
 from aigaffer.ledger import Observation, observe, selling_price
 from aigaffer.news_ledger import (
     SEARCH_BUDGET,
@@ -169,6 +168,7 @@ from aigaffer.report.render import (
     render_report,
     render_withheld,
 )
+from aigaffer.report.still_to_change import carried_team, still_to_change
 from aigaffer.report.telegram import KEYBOARD, send_report
 from aigaffer.report.transfer_card import CardInputs
 from aigaffer.review import LastWeek, last_week as review_lessons
@@ -296,10 +296,10 @@ DETAILED_SKIPPED = "detailed: report skipped ({reason})"
 TABLE_SKIPPED = "table: league table skipped ({reason})"
 # The transfer cards fall back to plain Out/In bullets when a man moved has no
 # row; the phone shows nothing wrong, so the log says it happened.
+CARDS_SKIPPED = "cards: a moved player has no projected row, so the recommendation printed bullets"
 # Said when the "still to change" line could not be built for a reason
 # nobody foresaw: the checklist goes out without it, as it did before it.
 STILL_SKIPPED = "still to change: line skipped ({reason})"
-CARDS_SKIPPED = "cards: a moved player has no projected row, so the recommendation printed bullets"
 # Said when the gaffer's reasons for the detailed report could not be added;
 # the report already written keeps "unavailable" in his slots, and the run
 # goes on. The reason is the writer's own (a stop reason, an error's class
