@@ -2954,3 +2954,30 @@ def test_the_prompt_searches_the_re_checks_per_club_and_carries_fresh_entries():
     assert "per club" in SYSTEM_PROMPT
     assert "carry each fresh entry" in SYSTEM_PROMPT
     assert "not the date of the article" in SYSTEM_PROMPT
+
+
+def test_a_resolve_shows_the_lineup_its_pick_would_field():
+    # The gaffer finalized a re-solve whose eleven he had never seen, and told
+    # the owner a starter was on the bench. The result now names it: the same
+    # lineup the decision is built with.
+    client, decision = converse(
+        [
+            reply(use("resolve", {})),
+            reply(use("finalize_decision", finalize(plan_id=2))),
+        ]
+    )
+    presented = only_result(client.requests[1])["content"]
+
+    assert "If you finalize plan 2, the GW2 lineup on your minutes is XI: " in presented
+    xi = presented.split(" XI: ", 1)[1].split(". Bench: ", 1)[0]
+    bench = presented.split(". Bench: ", 1)[1].split(". Your captain", 1)[0]
+    assert all(f"(id {pid})" in xi for pid in decision.lineup.xi)
+    assert bench.startswith(f"1. ")
+    assert all(f"(id {pid})" in bench for pid in decision.lineup.bench)
+
+
+def test_the_prompt_ties_who_starts_to_a_lineup_he_was_shown():
+    assert (
+        "Say a player of ours starts or is benched only if you were shown the"
+        " lineup of the plan you finalize; otherwise don't say who starts."
+    ) in " ".join(SYSTEM_PROMPT.split())

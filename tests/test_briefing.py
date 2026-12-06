@@ -350,10 +350,15 @@ def bullets(text: str, heading: str) -> list[str]:
     return [line for line in section(text, heading) if line.startswith("- ")]
 
 
-def squad_line(pid: int, text: str | None = None) -> str:
-    """One player's line in the squad section, found by the id it carries."""
+def squad_line(pid: int, text: str | None = None, tagged: bool = False) -> str:
+    """One player's line in the squad section, found by the id it carries.
+
+    Without ``tagged``, less its last field — his place in the Solver XI —
+    so the tests of what comes before it read the line as it always was.
+    """
     lines = bullets(text or briefing(), "Current squad")
-    return next(line for line in lines if f"(id {pid}," in line)
+    line = next(line for line in lines if f"(id {pid}," in line)
+    return line if tagged else line.rsplit(" | ", 1)[0]
 
 
 HEADINGS = [
@@ -415,7 +420,7 @@ def test_every_squad_player_is_listed_once_with_the_id_the_tools_take():
     lines = bullets(briefing(), "Current squad")
 
     assert len(lines) == 15
-    assert lines[0] == "- Alvez (id 1, GKP, ASH, £5.5m) | 4.0 xP GW2 | 20.0 xP6 | fit"
+    assert lines[0] == "- Alvez (id 1, GKP, ASH, £5.5m) | 4.0 xP GW2 | 20.0 xP6 | fit | XI"
     for pid, name, *_ in UNIVERSE[:15]:
         assert sum(f"(id {pid}," in line for line in lines) == 1, name
 
@@ -1595,3 +1600,98 @@ def test_the_team_sheet_says_starting_and_benching_are_this_weeks_question():
 
     assert "Who starts and who sits is a GW2 question" in prose
     assert "The window totals are for transfers." in prose
+
+
+# --- Recent minutes and XI/bench (2026-12-06) --------------------------------
+
+
+def _history(pid: int, minutes: list[int], first_round: int = 1) -> list:
+    from aigaffer.data.models import GwHistory
+
+    return [
+        GwHistory(round=first_round + i, minutes=m, total_points=0, fixture=pid * 100 + i)
+        for i, m in enumerate(minutes)
+    ]
+
+
+def minutes_briefing(histories: dict, xmins: dict | None = None) -> str:
+    inputs = replace(pipeline_inputs(), histories=histories)
+    return briefing(inputs=inputs, xmins=xmins)
+
+
+def test_each_squad_line_says_where_he_plays_in_the_solver_xi():
+    text = briefing()
+
+    assert squad_line(1, text, tagged=True).endswith("| fit | XI")
+    assert squad_line(2, text, tagged=True).endswith("| fit | bench 1")
+    assert squad_line(6, text, tagged=True).endswith("| fit | bench 4")
+    # Gale is the one plan 0 sells: not in its team at all.
+    assert squad_line(7, text, tagged=True).endswith("| INJURED | out of plan 0's team")
+
+
+def test_the_squad_section_says_whose_lineup_the_tags_are():
+    prose = " ".join(line for line in section(briefing(), "Current squad") if not line.startswith("- "))
+
+    assert "Solver XI below" in prose
+    assert "plan 0" in prose
+    assert "before any adjustment of yours" in prose
+
+
+def test_the_solver_xi_says_it_is_on_the_models_minutes():
+    prose = " ".join(line for line in section(briefing(), "Solver XI") if not line.startswith("- "))
+
+    assert "on the model's minutes" in prose
+    assert "re-solve prints the lineup of its own pick" in prose
+
+
+def test_a_squad_line_carries_his_last_five_matches():
+    text = minutes_briefing({1: _history(1, [90, 90, 90, 90, 90, 90, 0], first_round=1)}, XMINS)
+
+    assert "| xMins 89 | last 5: 90 90 90 90 0 (to GW7) |" in squad_line(1, text)
+    # A player with no history has no segment, not an empty one.
+    assert "last 5" not in squad_line(2, text)
+
+
+def test_the_numbers_line_says_what_last_five_is():
+    text = minutes_briefing({1: _history(1, [90])})
+
+    assert '"last 5" is his minutes in his last five matches played' in text
+    assert "a 0 is a match his club played without him" in text
+
+
+def test_no_history_anywhere_adds_no_key_and_no_segment():
+    assert "last 5" not in briefing()
+
+
+def test_a_fit_regular_who_played_zero_last_match_gets_a_minutes_check():
+    text = minutes_briefing({5: _history(5, [90, 90, 90, 90, 0], first_round=9)})
+
+    assert headings(text).index("## Minutes check") == headings(text).index("## Solver XI") + 1
+    assert bullets(text, "Minutes check") == [
+        "- Egan (id 5, DEF, ASH, £5.0m): FPL lists him fit, but he played 0 minutes"
+        " in his last match (GW13) after 90 90 90 90. Find out why (dropped,"
+        " rested, a knock, a ban) before you start him, and say what you found."
+    ]
+
+
+def test_a_flagged_incoming_player_is_checked_before_he_is_bought():
+    text = minutes_briefing({18: _history(18, [80, 85, 0], first_round=5)})
+
+    (line,) = bullets(text, "Minutes check")
+    assert line.startswith("- Reid (id 18, FWD, CRV,")
+    assert line.endswith("before any plan buys him, and say what you found.")
+
+
+def test_a_doubtful_player_or_a_player_who_never_plays_gets_no_check():
+    # Dodd is listed doubtful; Byrne never plays.
+    text = minutes_briefing(
+        {4: _history(4, [90, 90, 0]), 2: _history(2, [0, 0, 0, 0, 0])}
+    )
+
+    assert "## Minutes check" not in text
+
+
+def test_the_relevant_list_carries_the_last_five_too():
+    text = minutes_briefing({18: _history(18, [80, 85, 90], first_round=5)}, XMINS)
+
+    assert "Reid (id 18, xMins 72, last 3: 80 85 90 (to GW7))" in " ".join(section(text, "Relevant players"))

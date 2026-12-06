@@ -41,7 +41,7 @@ from aigaffer.chips import FREE_HIT
 from aigaffer.config import Config
 from aigaffer.continuity import Call, Continuity, clean_reason, fielded
 from aigaffer.executed import NO_CHIP as NOTHING_ENTERED
-from aigaffer.manager.briefing import format_plans, initial_plan_ids
+from aigaffer.manager.briefing import format_plans, initial_plan_ids, resolved_lineup
 from aigaffer.manager.keep_call import check_call
 from aigaffer.manager.search_health import call_pending, examine
 from aigaffer.manager.tools import (
@@ -799,6 +799,20 @@ class _Conversation:
         self.registry.update(fresh)
         self.solve_of.update(dict.fromkeys(dict(fresh), max(self.solve_of.values(), default=0) + 1))
         pick = next((pid for pid, plan in fresh if plan is solved.choice), None)
+        # The pick's eleven and bench, on the projections now in force: the
+        # very lineup _decide would build if he finalized it.
+        lineup = (
+            []
+            if pick is None
+            else [
+                resolved_lineup(
+                    self._lineup(solved.choice),
+                    self.inputs.players,
+                    self.inputs.event.id,
+                    pick,
+                )
+            ]
+        )
 
         return "\n\n".join(
             [
@@ -806,6 +820,7 @@ class _Conversation:
                 format_plans(
                     fresh, self.inputs.players, self.clubs, projections, pick
                 ),
+                *lineup,
                 f"{_earlier(first)} still on the board and can still be"
                 " finalized, but the numbers on them were computed before these"
                 " adjustments.",
