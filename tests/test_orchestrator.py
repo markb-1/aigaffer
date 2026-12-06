@@ -18,6 +18,7 @@ report, the store and the phone did with it.
 
 import argparse
 import copy
+from collections import Counter
 import json
 import re
 import sys
@@ -57,6 +58,7 @@ from aigaffer.orchestrator import (
     TABLE_SKIPPED,
     REASONS_SKIPPED,
     STANDING_SKIPPED,
+    STILL_SKIPPED,
     _calendar,
     _chosen_id,
     _fielded_lineup,
@@ -64,6 +66,7 @@ from aigaffer.orchestrator import (
     _entered_lineup,
     _recorded_lineup,
     _selling_prices,
+    _still_line,
     _week1_lock,
     _stored_actions,
     build_projections,
@@ -77,7 +80,7 @@ from aigaffer.orchestrator import (
 )
 from aigaffer.report import render
 from aigaffer.recording import record_transfers_made
-from aigaffer.report.render import render_report, working_from
+from aigaffer.report.render import played_chip, render_report, working_from
 from aigaffer.report.telegram import KEYBOARD, send_report
 from aigaffer.report.transfer_card import CardInputs
 from aigaffer.solver.calendar import CHIP_DISCOUNT
@@ -1373,6 +1376,12 @@ def test_the_stages_compose_to_the_report_the_pipeline_wrote(seam, scout_run):
             rows, sorted(projected_events(projections)), squad_ids, seam.inputs.squad.bank
         ),
         wildcard=solved.wildcard.record(),
+        # What is still to change from the team the picks carry, as the run
+        # builds it: the API's own inputs, the plan's moves still to make.
+        still=_still_line(
+            seam.inputs, solved.lineup, played_chip(solved.choice, None),
+            pending=(solved.choice.transfers_out, solved.choice.transfers_in),
+        ),
     )
 
     assert report == scout_run.report
@@ -5657,3 +5666,112 @@ def test_a_table_that_will_not_build_costs_the_table_and_one_line(monkeypatch, t
     assert TABLE_SKIPPED.format(reason="RuntimeError") in capsys.readouterr().out
     [snapshot] = load_snapshots(cfg.state_dir, 2)
     assert "table" not in snapshot
+
+
+# --- "still to change" from the team he last entered ---------------------------
+#
+# The line's own logic is tested in tests/test_still_to_change.py. Here: that
+# every reminder path and the deadline run build it from the API's own picks,
+# that a failure costs the line and never the text, and that it costs no
+# request.
+
+STILL_PREFIXES = ("Still to change from your GW1 team", "Your GW1 team as entered",
+                  "After the transfers below, your GW1 team")
+
+
+def _still_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith(STILL_PREFIXES)]
+
+
+@pytest.mark.parametrize("entered", [False, True])
+def test_every_reminder_opens_its_checklist_with_the_still_line(
+    monkeypatch, tmp_path, entered
+):
+    alert, buzz = _sent_reminder(monkeypatch, tmp_path, entered=entered)
+    for text in (alert, buzz):
+        [line] = _still_lines(text)
+        lines = text.splitlines()
+        assert lines[lines.index(line) - 1].startswith("⏰")
+        if entered:
+            # His moves are made: nothing is "after the transfers".
+            assert "after the transfers" not in line
+
+
+def test_a_reminder_with_no_full_report_carries_the_line(tmp_path):
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    alert = run_pipeline(cfg, make_client(pipeline_routes()), store, "reminder",
+                         send=False, save=False)
+    assert render.NO_FULL_REPORT in alert
+    assert len(_still_lines(alert)) == 1
+
+
+def test_the_deadline_report_digest_and_snapshot_carry_the_line(monkeypatch, tmp_path):
+    sent = []
+    monkeypatch.setattr(orchestrator, "send_report", lambda *args, **kw: sent.append(args))
+    cfg = config(telegram_token=TOKEN, telegram_chat_id="42", state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    report = run_pipeline(cfg, make_client(pipeline_routes()), store, "deadline")
+    [(_, _, digest)] = sent
+    [line] = _still_lines(report)
+    assert _still_lines(digest) == [line]
+    snapshot = json.loads(
+        next((cfg.state_dir / "detailed").glob("gw2-deadline*.json")).read_text()
+    )
+    assert line in json.dumps(snapshot, ensure_ascii=False)
+
+
+def test_the_line_costs_no_request(monkeypatch, tmp_path):
+    def counted(still: bool) -> Counter:
+        if not still:
+            monkeypatch.setattr(orchestrator, "carried_team", lambda *a, **k: None)
+        transport = CountingTransport(pipeline_routes())
+        client = FplClient(http=httpx.Client(transport=transport), sleep=lambda _: None)
+        cfg = config(state_dir=tmp_path / f"state-{still}")
+        store = Store(cfg.state_dir / "aigaffer.db")
+        text = run_pipeline(cfg, client, store, "reminder", send=False, save=False)
+        assert bool(_still_lines(text)) is still
+        return transport.counts
+
+    with_line = counted(True)
+    # And nothing authenticated is ever asked for.
+    assert not any("my-team" in path or "/me/" in path for path in with_line)
+    assert with_line == counted(False)
+
+
+def test_a_line_that_fails_costs_the_line_not_the_text(monkeypatch, tmp_path, capsys):
+    def broken(*args, **kwargs):
+        raise KeyError("boom")
+
+    monkeypatch.setattr(orchestrator, "still_to_change", broken)
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    client = make_client(pipeline_routes())
+    report = run_pipeline(cfg, client, store, "deadline", send=False)
+    alert = run_pipeline(cfg, client, store, "reminder", send=False)
+    for text in (report, alert):
+        assert _still_lines(text) == []
+        assert "⏰" in text
+    assert STILL_SKIPPED.format(reason="KeyError") in capsys.readouterr().out
+
+
+def test_the_week_after_a_free_hit_has_no_line(tmp_path):
+    # The picks served are the temporary team; the squad reverts to one this
+    # run cannot see, so there is nothing honest to diff against.
+    routes = pipeline_routes()
+    routes[HISTORY_PATH] = {
+        **HISTORY_JSON, "chips": [*HISTORY_JSON["chips"], {"name": "freehit", "event": 1}],
+    }
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    alert = run_pipeline(cfg, make_client(routes), store, "reminder", send=False, save=False)
+    assert _still_lines(alert) == []
+
+
+def test_a_draft_has_no_line(tmp_path):
+    routes = pipeline_routes()
+    del routes[PICKS_PATH]
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    report = run_pipeline(cfg, make_client(routes), store, "deadline", send=False, save=False)
+    assert _still_lines(report) == []

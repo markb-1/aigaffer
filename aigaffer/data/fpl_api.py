@@ -90,6 +90,10 @@ class FplClient:
             bank=history["bank"],
             event=event,
             standing=Standing.model_validate(history),
+            automatic_subs=[
+                (sub["element_in"], sub["element_out"])
+                for sub in data.get("automatic_subs") or []
+            ],
         )
 
     def transfers(self, team_id: int) -> list[dict]:

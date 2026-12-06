@@ -2541,3 +2541,160 @@ def test_the_line_about_the_earlier_call_opens_the_checklist_everywhere():
         assert render(continuity=said) == added(render()) != render()
     block = action_block(EVENT, ONE, LINEUP, BOOTSTRAP, free_transfers=1, continuity=said)
     assert block.do_this.splitlines()[2] == said
+
+
+# --- "still to change" from the team he last entered ---------------------------
+#
+# The line is built by the orchestrator (aigaffer.report.still_to_change) and
+# handed in as text, the way ``continuity`` is. What is tested here is where
+# it goes: under the ⏰ line and the chip, above the moves, on the operative
+# checklist only — and that None leaves every text as it was.
+
+STILL = (
+    "Still to change from your GW1 team: captain Reid → Hume"
+    " (skip any you've already done)"
+)
+
+
+def _after_deadline(text: str, block_heading: str = "## Do this") -> str:
+    """The line straight after the ⏰ line (and the chip line, if any) of the
+    block under ``block_heading``."""
+    lines = text.split(block_heading, 1)[1].splitlines()
+    top = next(i for i, line in enumerate(lines) if line.startswith("⏰"))
+    following = lines[top + 1]
+    if following.startswith("PLAY ") or following.endswith("already played"):
+        following = lines[top + 2]
+    return following
+
+
+def test_the_reminder_with_no_full_report_opens_its_checklist_with_the_line():
+    text = render_reminder(EVENT, actions(), None, {}, BOOTSTRAP, still=STILL)
+    assert _after_deadline(text) == STILL
+    assert text.count(STILL) == 1
+
+
+def test_the_calm_reminder_and_its_digest_open_their_checklist_with_the_line():
+    for render in (render_reminder, render_reminder_digest):
+        text = render(EVENT, actions(), actions(transfers=[]), {}, BOOTSTRAP, still=STILL)
+        assert _after_deadline(text) == STILL
+        # On a roll it comes before the roll line, which no longer opens it.
+        lines = text.splitlines()
+        assert lines.index(STILL) < lines.index("No transfers — roll.")
+
+
+def test_a_changed_reminder_puts_the_line_on_the_verdict_only():
+    text = render_reminder(
+        EVENT, actions(), actions(transfers=[]), {"sells_added": [7]}, BOOTSTRAP,
+        still=STILL,
+    )
+    assert text.count(STILL) == 1
+    assert _after_deadline(text, GAFFER_VERDICT) == STILL
+    assert STILL not in text.split(FRESH_SOLVE, 1)[1]
+
+
+def test_a_changed_reminder_digest_puts_the_line_on_its_one_checklist():
+    text = render_reminder_digest(
+        EVENT, actions(), actions(transfers=[]), {"sells_added": [7]}, BOOTSTRAP,
+        still=STILL,
+    )
+    assert text.count(STILL) == 1
+    assert _after_deadline(text) == STILL
+
+
+def test_the_chip_still_leads_the_line():
+    text = render_reminder(
+        EVENT, actions(), actions(chip="bench_boost"), {}, BOOTSTRAP, still=STILL,
+    )
+    lines = text.splitlines()
+    assert lines[lines.index(STILL) - 1] == "PLAY BENCH BOOST"
+
+
+def test_the_entered_reminder_puts_the_line_on_his_checklist_only():
+    calm = render_entered_reminder(
+        EVENT, entered(), entered_actions(), entered_actions(), {}, BOOTSTRAP,
+        still=STILL,
+    )
+    assert _after_deadline(calm) == STILL and calm.count(STILL) == 1
+    changes = {"captain": [8, 13]}
+    full = render_entered_reminder(
+        EVENT, entered(), entered_actions(), entered_actions(captain=13), changes,
+        BOOTSTRAP, still=STILL,
+    )
+    assert full.count(STILL) == 1
+    assert _after_deadline(full, ENTERED_VERDICT) == STILL
+    assert STILL not in full.split(FRESH_SOLVE, 1)[1]
+    buzz = render_entered_reminder(
+        EVENT, entered(), entered_actions(), entered_actions(captain=13), changes,
+        BOOTSTRAP, digest=True, still=STILL,
+    )
+    assert buzz.count(STILL) == 1 and _after_deadline(buzz) == STILL
+
+
+def test_the_report_digest_snapshot_and_withheld_texts_open_with_the_line():
+    texts = [
+        render_report(
+            "deadline", EVENT, PLANS, ROLL, LINEUP, CHIPS, BOOTSTRAP, XP,
+            free_transfers=1, still=STILL,
+        ),
+        render_digest("deadline", EVENT, ROLL, LINEUP, BOOTSTRAP, free_transfers=1,
+                      still=STILL),
+        action_block(EVENT, ROLL, LINEUP, BOOTSTRAP, free_transfers=1,
+                     still=STILL).text(),
+        render_withheld(
+            "deadline", EVENT, ROLL, LINEUP, BOOTSTRAP, "AuthenticationError",
+            until=EVENT.deadline_time - timedelta(hours=3), attempts=3,
+            free_transfers=1, still=STILL,
+        ),
+    ]
+    for text in texts:
+        assert _after_deadline(text) == STILL
+        assert text.count(STILL) == 1
+
+
+def test_a_free_hit_checklist_keeps_its_own_line_and_not_this_one():
+    choice = replace(
+        ROLL,
+        path=PlannedPath(
+            moves=[], objective=ROLL.objective, weekly_xp={},
+            week1_chip="free_hit",
+            week1_freehit_squad=FREE_HIT_SQUAD,
+            week1_freehit_xi=FREE_HIT_XI,
+        ),
+    )
+    text = render_digest("deadline", EVENT, choice, FREE_HIT_LINEUP, BOOTSTRAP,
+                         free_transfers=1, still=STILL)
+    assert FREE_HIT_LINE in text and STILL not in text
+
+
+def test_no_line_leaves_every_text_byte_for_byte():
+    stored = actions(transfers=[])
+    pairs = [
+        (render_reminder(EVENT, actions(), stored, {}, BOOTSTRAP),
+         render_reminder(EVENT, actions(), stored, {}, BOOTSTRAP, still=None)),
+        (render_reminder_digest(EVENT, actions(), stored, {"sells_added": [7]}, BOOTSTRAP),
+         render_reminder_digest(EVENT, actions(), stored, {"sells_added": [7]}, BOOTSTRAP,
+                                still=None)),
+        (render_digest("deadline", EVENT, ROLL, LINEUP, BOOTSTRAP, free_transfers=1),
+         render_digest("deadline", EVENT, ROLL, LINEUP, BOOTSTRAP, free_transfers=1,
+                       still=None)),
+    ]
+    for before, after in pairs:
+        assert before == after
+
+
+def test_a_long_line_keeps_the_armbands_on_the_first_screen():
+    # A bad week's line (both armbands, two starts, two benched, a new bench
+    # order) under the standing and the ⏰ line: CAPTAIN must still be read
+    # before a phone scrolls. ~600 characters is a generous first screen.
+    long_line = (
+        "Still to change from your GW1 team: captain Featherstone → Abernethy-Lowe"
+        " · vice Okonkwo-Bassey → Featherstone · start Delacroix-Hunt, Vandermeulen,"
+        " bench Hollingworth, Pemberton-Ash · bench order Hollingworth,"
+        " Pemberton-Ash, Quartermaine (skip any you've already done)"
+    )
+    assert len(long_line) <= 280
+    buzz = render_reminder_digest(
+        EVENT, actions(), actions(transfers=[]), {}, BOOTSTRAP,
+        standing=STANDING, free_transfers=1, still=long_line,
+    )
+    assert buzz.index("CAPTAIN") < 600

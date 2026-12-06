@@ -292,6 +292,7 @@ def render_report(
     cards: CardInputs | None = None,
     continuity: str | None = None,
     wildcard: dict | None = None,
+    still: str | None = None,
 ) -> str:
     """The whole report as one markdown string. Pure; no I/O.
 
@@ -360,7 +361,7 @@ def render_report(
     action = action_block(
         event, choice, lineup, bootstrap, gaffer,
         free_transfers=free_transfers, selling_prices=selling_prices, executed=executed,
-        continuity=continuity,
+        continuity=continuity, still=still,
     )
 
     sections = [
@@ -412,6 +413,7 @@ def action_block(
     selling_prices: dict[int, int] | None = None,
     executed: "Executed | None" = None,
     continuity: str | None = None,
+    still: str | None = None,
 ) -> ActionBlock:
     """The chip banner, the executed week's "working from" block and the
     "Do this" checklist, from the arguments :func:`render_report` is given.
@@ -437,7 +439,7 @@ def action_block(
         else _do_this(
             event, choice, lineup, players, clubs, chip, free_hit,
             free_transfers, selling_prices, chip_entered=entered,
-            continuity=continuity,
+            continuity=continuity, still=still,
         ),
     )
 
@@ -455,6 +457,7 @@ def render_reminder(
     planned: Lineup | None = None,
     fresh_lineup: Lineup | None = None,
     rows: Mapping[int, dict] | None = None,
+    still: str | None = None,
 ) -> str:
     """The short alert, three hours out. Pure; no I/O.
 
@@ -506,12 +509,21 @@ def render_reminder(
     plan cannot be rebuilt, and every caller that predates the block.
     ``rows`` are this run's player rows for the men on show, so the table
     carries each one's fixture and xP; None prints it as names.
+
+    ``still`` is what is still to change from the team he last entered
+    (:mod:`aigaffer.report.still_to_change`), built by the orchestrator against
+    the operative plan. It goes in the operative checklist only: the fresh
+    block, when both are shown, is information and not a second set of
+    instructions. None prints nothing.
     """
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
 
-    def block(heading: str, actions: dict) -> str:
-        return _actions_block(heading, event, actions, players, clubs, selling_prices)
+    def block(heading: str, actions: dict, operative: bool = False) -> str:
+        return _actions_block(
+            heading, event, actions, players, clubs, selling_prices,
+            still=still if operative else None,
+        )
 
     def lineup_block(lineup: Lineup | None, actions: dict, heading: str) -> list[str]:
         if lineup is None:
@@ -530,17 +542,17 @@ def render_reminder(
         )
     ]
     if stored is None:
-        sections += [block("## Do this", fresh)]
+        sections += [block("## Do this", fresh, True)]
         sections += lineup_block(fresh_lineup, fresh, PHONE_HEADING)
         sections += [NO_FULL_REPORT]
     elif not changes:
-        sections += [block("## Do this", stored)]
+        sections += [block("## Do this", stored, True)]
         sections += lineup_block(planned, stored, PHONE_HEADING)
         sections += [REMINDER_UNCHANGED]
     else:
         sections += [_changed(changes, players, clubs)]
         sections += lineup_block(fresh_lineup, fresh, PHONE_CHANGED_HEADING)
-        sections += [block(GAFFER_VERDICT, stored)]
+        sections += [block(GAFFER_VERDICT, stored, True)]
         sections += [block(FRESH_SOLVE, fresh)]
         sections += [HUMAN_JUDGES]
     return "\n\n".join(sections) + "\n"
@@ -561,6 +573,7 @@ def render_digest(
     executed: "Executed | None" = None,
     cards: CardInputs | None = None,
     continuity: str | None = None,
+    still: str | None = None,
 ) -> str:
     """The report as the phone gets it. Pure; no I/O.
 
@@ -608,7 +621,7 @@ def render_digest(
             _do_this(
                 event, choice, lineup, players, clubs, chip, free_hit,
                 free_transfers, selling_prices, chip_entered=entered,
-                continuity=continuity,
+                continuity=continuity, still=still,
             )
         )
         sections.append(
@@ -639,6 +652,7 @@ def render_withheld(
     standing: Standing | None = None,
     executed: "Executed | None" = None,
     rows: Mapping[int, dict] | None = None,
+    still: str | None = None,
 ) -> str:
     """The alert the phone gets for a withheld report. Pure; no I/O.
 
@@ -668,7 +682,7 @@ def render_withheld(
         sections.append(
             _do_this(
                 event, choice, lineup, players, clubs, chip, free_hit,
-                free_transfers, selling_prices, chip_entered=entered,
+                free_transfers, selling_prices, chip_entered=entered, still=still,
             )
         )
         sections.append(
@@ -705,6 +719,7 @@ def render_reminder_digest(
     planned: Lineup | None = None,
     fresh_lineup: Lineup | None = None,
     rows: Mapping[int, dict] | None = None,
+    still: str | None = None,
 ) -> str:
     """The reminder as the phone gets it. Pure; no I/O.
 
@@ -717,7 +732,7 @@ def render_reminder_digest(
     the solver's fresh answer; the judging reader the full alert addresses
     can open the repo, and the hurried one is no longer asked to judge.
 
-    ``planned``, ``fresh_lineup`` and ``rows`` are :func:`render_reminder`'s, passed
+    ``planned``, ``fresh_lineup``, ``rows`` and ``still`` are :func:`render_reminder`'s, passed
     straight through so the calm digest stays that alert byte for byte; the
     changed digest shows the fresh eleven as ``Lineup now`` after what moved,
     in place of the fresh checklist it points at the repo for.
@@ -731,6 +746,7 @@ def render_reminder_digest(
             planned=planned,
             fresh_lineup=fresh_lineup,
             rows=rows,
+            still=still,
         )
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
@@ -739,7 +755,9 @@ def render_reminder_digest(
             "reminder", event, standing, free_transfers,
             chip_banner(_operative(fresh, stored)["chip"], False),
         ),
-        _actions_block("## Do this", event, stored, players, clubs, selling_prices),
+        _actions_block(
+            "## Do this", event, stored, players, clubs, selling_prices, still=still
+        ),
         _changed(changes, players, clubs),
         *(
             []
@@ -771,6 +789,7 @@ def render_entered_reminder(
     entered_lineup: Lineup | None = None,
     fresh_lineup: Lineup | None = None,
     rows: Mapping[int, dict] | None = None,
+    still: str | None = None,
 ) -> str:
     """The T-3h reminder after "Transfers made". Pure; no I/O.
 
@@ -798,6 +817,10 @@ def render_entered_reminder(
     that cannot be rebuilt) the line is the only bench he gets, so it stays.
     The changed texts keep it: their table is the fresh solve's, and its
     bench is not his.
+
+    ``still`` is what is still to change from the team he last entered in the
+    app, with the moves he recorded applied (:mod:`aigaffer.report.still_to_change`).
+    It goes in his checklist, never the fresh solve's. None prints nothing.
     """
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
@@ -808,6 +831,8 @@ def render_entered_reminder(
             entered=as_entered,
             chip_entered=actions["chip"] == executed.chip != NO_CHIP,
             bench_below=bench_below,
+            # His entry is the operative plan; the fresh solve is information.
+            still=still if as_entered else None,
         )
 
     def moved() -> str:
@@ -977,6 +1002,7 @@ def _actions_block(
     entered: bool = False,
     chip_entered: bool = False,
     bench_below: bool = False,
+    still: str | None = None,
 ) -> str:
     """One plan as the ⏰ checklist, under ``heading``.
 
@@ -994,6 +1020,8 @@ def _actions_block(
     he has already played: it reads as played, never as "PLAY".
     ``bench_below`` says the same text prints this plan's lineup table, so the
     ``Bench:`` line would only repeat it and is left out.
+    ``still`` is the line saying what is still to change from the team he last
+    entered, under the chip line; None prints nothing.
     """
     top = (
         f"⏰ Deadline {deadline(event)} — GW{event.id}"
@@ -1004,6 +1032,8 @@ def _actions_block(
     # The chip leads, as it does on the report's checklist (:func:`_chip_order`).
     if actions["chip"] != NO_CHIP:
         lines.append(_chip_order(actions["chip"], entered or chip_entered))
+    if still:
+        lines.append(still)
     if entered:
         lines.append(ENTERED_ALREADY)
     else:
@@ -1296,6 +1326,7 @@ def _do_this(
     selling_prices: dict[int, int] | None = None,
     chip_entered: bool = False,
     continuity: str | None = None,
+    still: str | None = None,
 ) -> str:
     """The week's moves as a checklist, first and imperative.
 
@@ -1313,16 +1344,22 @@ def _do_this(
     points at the eleven to build and says it is for one week, and ``lineup``
     is already that temporary team rather than the standing one.
 
-    A signing that starts is the one lineup change worth flagging here: the app
-    drops a transferred-in player onto the bench, so an eleven that needs him in
-    it needs the bench reordered by hand. The line names the signings who must
-    start and points at the eleven rather than repeating it: every text that
+    A signing that starts is the one lineup change worth flagging here. FPL
+    puts a signing in the slot of the player sold, so one bought for a bench
+    player stays on the bench unless the lineup is changed by hand, and the
+    owner cannot be assumed to know which slot his sale held. The line names
+    the signings who must start and points at the eleven rather than
+    repeating it: every text that
     carries this block carries the team sheet below or beside it (the lineup
     table on the phone, the Starting XI in the report), and a team named twice
     reads as two things to check.
 
     ``chip_entered`` says the chip came from what he entered, and the line says
     so instead of telling him to play it.
+
+    ``still`` is the line saying what is still to change from the team he last
+    entered (:mod:`aigaffer.report.still_to_change`), built by the caller.
+    None, or a free-hit week, prints nothing, and the checklist is as it was.
     """
     lines = [
         "## Do this",
@@ -1335,6 +1372,11 @@ def _do_this(
     # :func:`_chip_order` for why it moved up from under the sales.
     if chip != NO_CHIP:
         lines.append(_chip_order(chip, chip_entered))
+    # What is still to change from the team FPL carries over, before the
+    # moves, so a roll week never opens on "nothing to do". Not on a free
+    # hit, whose own line already says the team is a new one.
+    if still and not free_hit:
+        lines.append(still)
     if free_hit:
         lines.append(FREE_HIT_LINE)
         lines.append(
