@@ -2680,3 +2680,21 @@ def test_no_line_leaves_every_text_byte_for_byte():
     ]
     for before, after in pairs:
         assert before == after
+
+
+def test_a_long_line_keeps_the_armbands_on_the_first_screen():
+    # A bad week's line (both armbands, two starts, two benched, a new bench
+    # order) under the standing and the ⏰ line: CAPTAIN must still be read
+    # before a phone scrolls. ~600 characters is a generous first screen.
+    long_line = (
+        "Still to change from your GW1 team: captain Featherstone → Abernethy-Lowe"
+        " · vice Okonkwo-Bassey → Featherstone · start Delacroix-Hunt, Vandermeulen,"
+        " bench Hollingworth, Pemberton-Ash · bench order Hollingworth,"
+        " Pemberton-Ash, Quartermaine (skip any you've already done)"
+    )
+    assert len(long_line) <= 280
+    buzz = render_reminder_digest(
+        EVENT, actions(), actions(transfers=[]), {}, BOOTSTRAP,
+        standing=STANDING, free_transfers=1, still=long_line,
+    )
+    assert buzz.index("CAPTAIN") < 600
