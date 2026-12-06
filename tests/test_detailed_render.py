@@ -707,3 +707,117 @@ def test_old_snapshots_without_the_new_keys_still_render():
 
     assert OVERRULED not in section and NOT_APPLIED not in section
     assert "web search" not in section
+
+
+# --- Recent minutes -----------------------------------------------------------
+#
+# Invented players only. The same board as above under made-up names, so the
+# ids, fixtures and xP are the ones the table at the top works through.
+
+INVENTED = {
+    pid: {**PLAYERS[pid], "n": invented}
+    for pid, invented in {
+        1: "Pellow", 2: "Ardanza", 3: "Kestrin", 4: "Tamworth",
+        5: "Okonedo", 6: "Brannagh", 7: "Voskuijl",
+    }.items()
+}
+
+OLD_HEAD = "| | Player | Price | GW8 | GW9 | Total | Weighted |"
+NEW_HEAD = "| | Player | Price | Last 5 | GW8 | GW9 | Total | Weighted |"
+LAST5_CAPTION = (
+    "Last 5 is his minutes in his last five matches played, oldest first, as of"
+    " this run; a blank gameweek has no entry, so a 0 is a match his club played"
+    " without him."
+)
+
+
+def _with_minutes(**minutes):
+    """The invented board with ``rm`` on the players named by id (``p1=...``)."""
+    players = {pid: dict(row) for pid, row in INVENTED.items()}
+    for key, rm in minutes.items():
+        players[int(key[1:])]["rm"] = rm
+    return players
+
+
+def _recent_snap(**over):
+    # Pellow (1, in the XI) was regular and played 0 in his last match;
+    # Voskuijl (7, the incoming transfer) the same; Ardanza (2) has no rm.
+    players = over.pop("players", None) or _with_minutes(
+        p1=[[3, 90], [4, 90], [5, 90], [6, 90], [7, 0]],
+        p7=[[5, 80], [6, 90], [7, 0]],
+        p3=[[3, 60], [4, 90], [5, 90], [6, 90], [7, 90]],
+    )
+    return snap(players=players, **over)
+
+
+def test_rows_with_recent_minutes_get_a_last_five_column():
+    text = render_detailed([_recent_snap()], "d")
+    squad = _section(text, "Your squad").splitlines()
+    transfers = _section(text, "Transfers").splitlines()
+
+    assert NEW_HEAD in squad and NEW_HEAD in transfers
+    assert "|---|---|---|---|---|---|---|---|" in squad
+    assert any(l.startswith("| XI | Pellow (MID, ARS) | £10.1m | 90 90 90 90 0 | ") for l in squad)
+    assert any(l.startswith("| XI | Kestrin (FWD, ARS) | £14.0m | 60 90 90 90 90 | ") for l in squad)
+    # No minutes kept for him: a dash, not a blank and not a 0.
+    assert any(l.startswith("| XI | Ardanza (MID, ARS) | £12.9m | — | ") for l in squad)
+    assert any(l.startswith("| In | Voskuijl (DEF, ARS) | £6.1m | 80 90 0 | ") for l in transfers)
+    assert any(l.startswith("| Out | Tamworth (DEF, ARS) | £4.6m | — | ") for l in transfers)
+    assert LAST5_CAPTION in "\n".join(squad) and LAST5_CAPTION in "\n".join(transfers)
+
+
+def test_a_regular_who_played_none_last_time_is_a_minutes_check():
+    squad = _section(render_detailed([_recent_snap()], "d"), "Your squad")
+
+    check = squad.split("Minutes check:\n")[1].split("\n\n")[0].splitlines()
+    assert check == [
+        "- Pellow: listed fit, 0 mins in his last match (GW7) after 90 90 90 90"
+        " — check why before starting him.",
+        "- Voskuijl: listed fit, 0 mins in his last match (GW7) after 80 90"
+        " — check why before buying him.",
+    ]
+    # Under the table, before the caption.
+    assert squad.index("Minutes check:") < squad.index("Weighted counts later")
+
+
+def test_no_minutes_check_without_a_flag():
+    # Pellow is doubtful (status d), so his 0 is already explained; Voskuijl
+    # played in his last match.
+    players = _with_minutes(
+        p1=[[3, 90], [4, 90], [5, 90], [6, 90], [7, 0]],
+        p7=[[5, 80], [6, 0], [7, 90]],
+    )
+    players[1]["st"] = "d"
+    text = render_detailed([_recent_snap(players=players)], "d")
+
+    assert "Last 5" in text
+    assert "Minutes check" not in text
+
+
+def test_an_old_snapshot_has_no_last_five_column():
+    # Built before rm was kept: no row has it, and no deadline_at either.
+    old = snap(players=INVENTED)
+    assert "deadline_at" not in old
+    text = render_detailed([old], "d")
+
+    assert "Last 5" not in text and "Minutes check" not in text
+    assert OLD_HEAD in _section(text, "Your squad").splitlines()
+    assert OLD_HEAD in _section(text, "Transfers").splitlines()
+    assert "|---|---|---|---|---|---|---|" in text
+    assert "|---|---|---|---|---|---|---|---|" not in text
+
+
+def test_the_column_is_the_current_snapshots_alone():
+    # A week mixing an old run with a new one: the tables are the current
+    # (last) snapshot's, so only its rows decide the column.
+    old = snap(mode="early", ts="a", players=INVENTED)
+    new = _recent_snap(mode="scout", ts="b")
+
+    new_last = render_detailed([old, new], "d")
+    old_last = render_detailed([new, old], "d")
+    alone = render_detailed([old], "d")
+
+    assert NEW_HEAD in _section(new_last, "Your squad")
+    assert "Last 5" not in old_last and "Minutes check" not in old_last
+    for heading in ("Transfers", "Your squad"):
+        assert _section(old_last, heading) == _section(alone, heading)

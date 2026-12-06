@@ -709,6 +709,9 @@ def run_pipeline(
             | set(lineup.xi)
             | set(lineup.bench),
             selling_prices=prices,
+            # The played histories, so each row keeps his last five matches'
+            # minutes for the detailed report and the phone's lineup note.
+            histories=effective.histories,
         )
     cards = (
         None
@@ -3202,11 +3205,15 @@ def _write_detailed(cfg: Config, event: Event, mode: str, snapshot: dict) -> Non
     deadline from, and the two renderings must not disagree about when the
     week closes. It is set here beside ``reran``, not in ``build_snapshot``,
     because both are facts about the file being written rather than the run.
+    ``deadline_at`` is the same deadline as an ISO time, for the reply's
+    timing line to tell a question sent before the deadline from one sent
+    after it; a snapshot from before it was kept has none.
     """
     snapshot = {
         **snapshot,
         "reran": snapshot_path(cfg.state_dir, event.id, mode).exists(),
         "deadline": deadline_text(event),
+        "deadline_at": event.deadline_time.isoformat(),
     }
     write_snapshot(cfg.state_dir, event.id, mode, snapshot)
     _render_detailed_report(cfg, event)

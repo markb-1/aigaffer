@@ -24,6 +24,7 @@ no words.
 """
 
 from aigaffer.detailed.snapshot import SOLVER
+from aigaffer.recent import dropped, dropped_text, minutes_text
 from aigaffer.report.render import (
     ADVISORY,
     HIT_POINTS,
@@ -53,6 +54,15 @@ WEIGHTED_CAPTION = (
     "Weighted counts later gameweeks for less, as the planner does;"
     " it is the total decisions are made on."
 )
+
+# Said beside WEIGHTED_CAPTION when the tables carry the Last 5 column.
+LAST5_CAPTION = (
+    "Last 5 is his minutes in his last five matches played, oldest first, as of"
+    " this run; a blank gameweek has no entry, so a 0 is a match his club played"
+    " without him."
+)
+MINUTES_CHECK = "Minutes check:"
+NO_MINUTES = "—"
 
 # The three labels the manager is asked to write his rationale under
 # (aigaffer.manager.tools). A line that is one of them, alone, is printed bold
@@ -308,13 +318,65 @@ def priced(cur: dict, pids: list[int]) -> str:
     )
 
 
-def _table_head(cur: dict) -> list[str]:
-    """The header and separator of a player table, one column a gameweek."""
+def _table_head(cur: dict, recent: bool = False) -> list[str]:
+    """The header and separator of a player table, one column a gameweek,
+    and a ``Last 5`` column after Price when ``recent`` (:func:`_recent`)."""
     events = cur["events"]
+    last5 = "Last 5 | " if recent else ""
     return [
-        "| | Player | Price | " + " | ".join(f"GW{gw}" for gw in events) + " | Total | Weighted |",
-        "|---|---|---|" + "---|" * len(events) + "---|---|",
+        f"| | Player | Price | {last5}" + " | ".join(f"GW{gw}" for gw in events) + " | Total | Weighted |",
+        "|---|---|---|" + ("---|" if recent else "") + "---|" * len(events) + "---|---|",
     ]
+
+
+def _caption(recent: bool) -> str:
+    return f"{WEIGHTED_CAPTION} {LAST5_CAPTION}" if recent else WEIGHTED_CAPTION
+
+
+def _fielded(cur: dict) -> tuple[list[int], list[int]]:
+    """The fifteen the squad table shows, as (XI, bench in sub order): the
+    free hit's own on a free-hit week, the chosen plan's otherwise."""
+    free_hit = cur.get("freehit")
+    if free_hit:
+        return list(free_hit["xi"]), [p for p in free_hit["squad"] if p not in free_hit["xi"]]
+    return list(cur["xi"]), list(cur["bench"])
+
+
+def _recent(cur: dict) -> bool:
+    """Whether this snapshot's tables carry the Last 5 column.
+
+    Decided once per snapshot, on the men its tables show (the fielded
+    fifteen and the chosen plan's moves): a snapshot written before ``rm`` was
+    kept has it on no row and renders exactly as it always did, and a week
+    mixing old and new runs takes the current one's word, since the tables
+    are only ever the current snapshot's.
+    """
+    xi, bench = _fielded(cur)
+    plan = cur["plans"][cur["chosen"]]
+    players = cur["players"]
+    return any(
+        "rm" in players.get(pid, {}) for pid in [*xi, *bench, *plan["in"], *plan["out"]]
+    )
+
+
+def _minutes_check(cur: dict) -> list[str]:
+    """A bullet for each fielded man or incoming transfer listed fit who
+    played 0 in his last match after playing regularly
+    (:func:`aigaffer.recent.dropped`), headed ``Minutes check:``; nothing
+    when there is nobody. A 5-match mean hides that 0, and the cause —
+    dropped, rested, a knock nobody reported, a ban — is worth one search
+    before he is started or bought."""
+    xi, bench = _fielded(cur)
+    incoming = cur["plans"][cur["chosen"]]["in"]
+    players = cur["players"]
+    # The men we keep in the table's order, then the men we buy.
+    held = [(pid, "starting") for pid in [*_lineup(cur, xi), *bench] if pid not in incoming]
+    out = []
+    for pid, action in [*held, *((pid, "buying") for pid in incoming)]:
+        row = players.get(pid)
+        if row is not None and dropped(row.get("rm") or [], row["st"]):
+            out.append(f"- {dropped_text(row['n'], row['rm'])} — check why before {action} him.")
+    return [MINUTES_CHECK, *out] if out else []
 
 
 def _transfers(cur: dict) -> list[str]:
@@ -330,6 +392,7 @@ def _transfers(cur: dict) -> list[str]:
         (item.get("out"), item.get("in")): item.get("reason")
         for item in _reasons(cur).get("transfers") or []
     }
+    recent = _recent(cur)
     out: list[str] = []
     pairs = _pairs(cur)
     for gone, came in pairs:
@@ -338,11 +401,11 @@ def _transfers(cur: dict) -> list[str]:
         out += [
             f"### {name(cur, gone)} → {name(cur, came)}",
             "",
-            *_table_head(cur),
-            _player_row(cur, gone, "Out"),
-            _player_row(cur, came, "In"),
+            *_table_head(cur, recent),
+            _player_row(cur, gone, "Out", recent),
+            _player_row(cur, came, "In", recent),
             "",
-            WEIGHTED_CAPTION,
+            _caption(recent),
             "",
             f"{name(cur, came)} over {name(cur, gone)}: {gap:+.2f} weighted"
             f" ({plain_gap:+.2f} plain) over the window. "
@@ -359,7 +422,6 @@ def _transfers(cur: dict) -> list[str]:
 def _squad(cur: dict) -> list[str]:
     free_hit = cur.get("freehit")
     if free_hit:
-        fielded, xi = free_hit["squad"], free_hit["xi"]
         out = [
             "## Your free-hit team",
             "",
@@ -367,18 +429,23 @@ def _squad(cur: dict) -> list[str]:
             "",
         ]
     else:
-        fielded, xi = cur["squad"], cur["xi"]
         out = ["## Your squad", ""]
-    out += _table_head(cur)
-    # The XI by position (goalkeeper to forward), the strongest weighted total
-    # first within one; then the bench in the order the subs come on.
-    lineup = sorted(
+    xi, bench = _fielded(cur)
+    recent = _recent(cur)
+    out += _table_head(cur, recent)
+    # The XI by position, then the bench in the order the subs come on.
+    out += [_player_row(cur, pid, "XI", recent) for pid in _lineup(cur, xi)]
+    out += [_player_row(cur, pid, f"Bench {i}", recent) for i, pid in enumerate(bench, 1)]
+    check = _minutes_check(cur)
+    return [*out, "", *([*check, ""] if check else []), _caption(recent)]
+
+
+def _lineup(cur: dict, xi: list[int]) -> list[int]:
+    """The XI by position (goalkeeper to forward), the strongest weighted
+    total first within one, as the squad table prints it."""
+    return sorted(
         xi, key=lambda p: (_POSITION_ORDER.get(cur["players"][p]["p"], 9), -cur["players"][p]["t"], p)
     )
-    out += [_player_row(cur, pid, "XI") for pid in lineup]
-    bench = [p for p in fielded if p not in xi] if free_hit else cur["bench"]
-    out += [_player_row(cur, pid, f"Bench {i}") for i, pid in enumerate(bench, 1)]
-    return [*out, "", WEIGHTED_CAPTION]
 
 
 def captain_rivals(cur: dict) -> list[int]:
@@ -500,12 +567,15 @@ def _cell(row: dict, gw: int) -> str:
     return f"{text} {xp:.2f}"
 
 
-def _player_row(cur: dict, pid: int, tag: str) -> str:
+def _player_row(cur: dict, pid: int, tag: str, recent: bool = False) -> str:
+    """One man's row; with ``recent``, his last five matches' minutes after
+    the price (``90 90 90 90 0``), or a dash for a row that kept none."""
     row = cur["players"][pid]
     cells = " | ".join(_cell(row, gw) for gw in cur["events"])
     total = sum(row["x"].values())
+    last5 = f" | {minutes_text(row['rm']) if row.get('rm') else NO_MINUTES}" if recent else ""
     return (
-        f"| {tag} | {row['n']} ({row['p']}, {row['c']}) | {price(row['pr'])}"
+        f"| {tag} | {row['n']} ({row['p']}, {row['c']}) | {price(row['pr'])}{last5}"
         f" | {cells} | {total:.2f} | {row['t']:.2f} |"
     )
 

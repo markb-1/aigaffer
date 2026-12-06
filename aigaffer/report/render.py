@@ -43,6 +43,7 @@ from aigaffer.chips import BENCH_BOOST, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD
 from aigaffer.data.free_transfers import MAX_FREE_TRANSFERS, after_roll
 from aigaffer.data.models import Bootstrap, Event, Player, Standing
 from aigaffer.model.xp import PlayerProjection
+from aigaffer.recent import dropped, dropped_note
 from aigaffer.report.lineup_table import lineup_table
 from aigaffer.report.transfer_card import (
     CardInputs,
@@ -601,6 +602,10 @@ def render_digest(
     block says "free hit team" in its heading then. A draft has no checklist
     and no block: fifteen buys are not a lineup to field. The table reads
     its fixtures and xP from ``cards.rows``; with no cards it is names only.
+    A man on the sheet whose row says he is listed fit but played 0 in his
+    last match after playing regularly gets ``0' GW13`` in the notes column
+    (:func:`_minutes_notes`): the one fact the owner must check before the
+    deadline, and the gaffer's prose is not sure to say it.
     """
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
@@ -628,6 +633,7 @@ def render_digest(
             phone_lineup(
                 lineup, players, free_hit=free_hit,
                 rows=cards.rows if cards else None, gw=event.id,
+                notes=_minutes_notes(lineup, cards.rows if cards else None),
             )
         )
     sections.append(_recommendation(choice, players, clubs, cards=cards, chip=chip))
@@ -635,6 +641,20 @@ def render_digest(
         sections.append(_gaffer_digest(gaffer))
     sections.append(FULL_REPORT_POINTER.format(gw=event.id))
     return "\n\n".join(sections) + "\n"
+
+
+def _minutes_notes(lineup: Lineup, rows: Mapping[int, dict] | None) -> dict[int, str] | None:
+    """``{pid: "0' GW13"}`` for each man on the sheet, eleven or bench, whose
+    row (``rm`` and ``st``) says :func:`aigaffer.recent.dropped`. None when
+    nobody is, or there are no rows, so the table is the one it always was."""
+    if not rows:
+        return None
+    notes = {
+        pid: dropped_note(row["rm"])
+        for pid in [*lineup.xi, *lineup.bench]
+        if (row := rows.get(pid)) and dropped(row.get("rm") or [], row.get("st", ""))
+    }
+    return notes or None
 
 
 def render_withheld(

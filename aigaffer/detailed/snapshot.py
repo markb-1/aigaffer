@@ -33,10 +33,11 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
-from aigaffer.data.models import Bootstrap, Event, Fixture
+from aigaffer.data.models import Bootstrap, Event, Fixture, GwHistory
 from aigaffer.data.schedule import opponents as club_opponents
 from aigaffer.detailed.skipped import skipped_transfers
 from aigaffer.model.xp import PlayerProjection, projected_events
+from aigaffer.recent import recent
 from aigaffer.report.render import POSITIONS
 from aigaffer.solver.optimizer import Plan, resolve
 
@@ -64,6 +65,7 @@ def player_rows(
     xmins: dict[int, float],
     ids: Iterable[int],
     selling_prices: dict[int, int] | None,
+    histories: dict[int, list[GwHistory]] | None = None,
 ) -> dict[int, dict]:
     """One row per player the run projected: the snapshot's ``players``.
 
@@ -78,6 +80,16 @@ def player_rows(
     rather than raised on, because the digest must never fail to send over a
     missing row. A squad player missing is a bug, and :func:`build_snapshot`
     is where that is reported.
+
+    ``histories`` are the run's **played** histories
+    (``PipelineInputs.histories``). With them, a row whose player has at least
+    one played match keeps ``rm``: his last few matches as ``[round,
+    minutes]`` pairs, oldest first (:func:`aigaffer.recent.recent`), for the
+    detailed report's Last 5 column and the phone's minutes note. A player
+    with no history, or an empty one, gets no key: an empty history is also
+    what a failed fetch looks like, and there is nothing true to claim from
+    it. No key at all is how every snapshot written before this reads, and
+    every reader treats it as "not kept".
     """
     events = projected_events(projections)
     clubs = {team.id: team for team in bootstrap.teams}
@@ -108,6 +120,9 @@ def player_rows(
             "x": {gw: round(projection.per_gw.get(gw, 0.0), 2) for gw in events},
             "t": round(projection.total, 2),
         }
+        matches = recent(histories.get(pid, [])) if histories is not None else []
+        if matches:
+            players[pid]["rm"] = [list(match) for match in matches]
     return players
 
 

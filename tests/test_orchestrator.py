@@ -5238,6 +5238,20 @@ def test_the_snapshot_keeps_its_deadline_text(scout_run):
     assert f"Deadline: {snapshot['deadline']} · " in detailed_report(scout_run.cfg)
 
 
+def test_the_snapshot_keeps_its_deadline_as_a_time(scout_run):
+    # Beside the text, the moment itself, for the question handler to tell
+    # a question sent before the deadline from one sent after it.
+    [snapshot] = load_snapshots(scout_run.cfg.state_dir, 2)
+    assert snapshot["deadline_at"] == "2025-08-22T17:30:00+00:00"
+
+
+def test_the_snapshot_rows_carry_recent_minutes(scout_run):
+    # Every fixture player played 90 in gameweek 1 (ELEMENT_SUMMARY_JSON), the
+    # one played match: the squad's rows keep it, from the played histories.
+    [snapshot] = load_snapshots(scout_run.cfg.state_dir, 2)
+    assert all(snapshot["players"][pid]["rm"] == [[1, 90]] for pid in PICKS_15_IDS)
+
+
 def test_a_second_run_of_the_same_mode_is_marked_a_rerun(tmp_path):
     # A forced rerun overwrites its own snapshot; "What changed" says so,
     # because two entries headed "scout" with nothing to tell them apart
