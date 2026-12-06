@@ -71,7 +71,7 @@ says what squad it is working from.
 
 import os
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
@@ -136,6 +136,7 @@ from aigaffer.detailed.snapshot import (
     write_snapshot,
 )
 from aigaffer.executed import Executed, apply_executed
+from aigaffer.report.still_to_change import carried_team, still_to_change
 from aigaffer.ledger import Observation, observe, selling_price
 from aigaffer.news_ledger import (
     SEARCH_BUDGET,
@@ -295,6 +296,9 @@ DETAILED_SKIPPED = "detailed: report skipped ({reason})"
 TABLE_SKIPPED = "table: league table skipped ({reason})"
 # The transfer cards fall back to plain Out/In bullets when a man moved has no
 # row; the phone shows nothing wrong, so the log says it happened.
+# Said when the "still to change" line could not be built for a reason
+# nobody foresaw: the checklist goes out without it, as it did before it.
+STILL_SKIPPED = "still to change: line skipped ({reason})"
 CARDS_SKIPPED = "cards: a moved player has no projected row, so the recommendation printed bullets"
 # Said when the gaffer's reasons for the detailed report could not be added;
 # the report already written keeps "unavailable" in his slots, and the run
@@ -720,6 +724,14 @@ def run_pipeline(
     said = _continuity_line(
         cfg, earlier, effective, choice, lineup, chip, gaffer, executed, clock
     )
+    # What is still to change from the team he last entered, on the API's own
+    # picks: his recorded moves made, the plan's still to make. One line for
+    # the report, the digest, the snapshot and a withheld alert alike. A
+    # draft has no squad and so no line.
+    still = _still_line(
+        inputs, lineup, chip,
+        pending=(choice.transfers_out, choice.transfers_in), executed=executed,
+    )
     report = render_report(
         _label(mode, drafting=solved.draft_mode),
         event,
@@ -746,6 +758,7 @@ def run_pipeline(
         cards=cards,
         continuity=said,
         wildcard=solved.wildcard.record() if solved.wildcard is not None else None,
+        still=still,
     )
     # Asked for, and not there at all. Not the same as the kill switch, no key
     # or a draft — those are choices, and the invariant is that they render
@@ -908,6 +921,7 @@ def run_pipeline(
                     standing=_standing(effective),
                     executed=executed,
                     rows=rows,
+                    still=still,
                 ),
                 unconfigured=ALERT_NOT_CONFIGURED,
             )
@@ -966,7 +980,7 @@ def run_pipeline(
                             event, choice, lineup, effective.bootstrap, gaffer,
                             free_transfers=effective.free_transfers,
                             selling_prices=prices, executed=executed,
-                            continuity=said,
+                            continuity=said, still=still,
                         ).text(),
                         table=table,
                     ),
@@ -1001,6 +1015,7 @@ def run_pipeline(
             executed=executed,
             cards=cards,
             continuity=said,
+            still=still,
         )
         # The two lines the report carries that the renderer cannot know
         # about ride the digest too, under the same conditions: the accident
@@ -1125,11 +1140,13 @@ def _run_reminder(
 
     if executed is None:
         report, buzz, decision = _against_the_full_report(
-            effective, solved, projections, store, ledger, prices, week.xmins
+            effective, solved, projections, store, ledger, prices, week.xmins,
+            api=inputs,
         )
     else:
         report, buzz, decision = _against_the_entered_week(
-            effective, executed, solved, projections, store, ledger, prices, week.xmins
+            effective, executed, solved, projections, store, ledger, prices, week.xmins,
+            api=inputs,
         )
     # Last, so an ordinary week's record keeps the key order it always had.
     decision["chip_calendar"] = calendar.record() if calendar is not None else None
@@ -1169,12 +1186,17 @@ def _against_the_full_report(
     ledger: Observation,
     selling_prices: dict[int, int],
     xmins: dict[int, float],
+    *,
+    api: PipelineInputs | None = None,
 ) -> tuple[str, str, dict]:
     """The ordinary reminder: yesterday's solve against today's.
 
     The full alert, the buzz and the decision record (bar its chip calendar,
     which the caller adds last), exactly as the reminder has always built
     them — nothing was recorded, so ``effective`` is the API's own inputs.
+    ``api`` is them too, named for the "still to change" line, which reads the
+    API's own picks on every path; None (a caller that predates it) is
+    ``effective``.
     """
     event = effective.event
     # The same reading of the solve the full report would make without a
@@ -1196,6 +1218,14 @@ def _against_the_full_report(
     planned = _recorded_lineup(record, effective.players)
     # One set of rows for both texts, so the calm buzz stays the alert.
     rows = _lineup_rows(effective, projections, xmins, selling_prices, planned, lineup)
+    # What he still has to change from the team he last entered, against the
+    # operative plan: the verdict and its eleven, or the fresh solve when
+    # there was no full report. One line for the alert and the buzz alike.
+    operative, fielded = (fresh, lineup) if stored is None else (stored, planned)
+    still = _still_line(
+        effective if api is None else api, fielded, operative["chip"],
+        pending=_pending(operative),
+    )
 
     report = render_reminder(
         event, fresh, stored, changes, effective.bootstrap,
@@ -1205,6 +1235,7 @@ def _against_the_full_report(
         planned=planned,
         fresh_lineup=lineup,
         rows=rows,
+        still=still,
     )
     # The buzz is the digest — one checklist, what moved, a pointer — and on
     # the calm weeks it is the alert itself, byte for byte. The audit line
@@ -1217,6 +1248,7 @@ def _against_the_full_report(
         planned=planned,
         fresh_lineup=lineup,
         rows=rows,
+        still=still,
     )
     report += _audit_line(ledger)
     buzz += _audit_line(ledger)
@@ -1240,6 +1272,8 @@ def _against_the_entered_week(
     ledger: Observation,
     selling_prices: dict[int, int],
     xmins: dict[int, float],
+    *,
+    api: PipelineInputs | None = None,
 ) -> tuple[str, str, dict]:
     """The reminder after "Transfers made": what he entered against a fresh look.
 
@@ -1291,6 +1325,15 @@ def _against_the_entered_week(
         changes["arrivals"] = arrivals
 
     entered = _entered_lineup(executed, record, players)
+    # His entry against the team the API still shows: the moves he recorded
+    # are applied in-slot, so the line is what is left to set. ``api`` is the
+    # fetch before his week was laid over it; the effective squad's positions
+    # are made up. With no ``api`` there is nothing honest to read: no line.
+    still = (
+        None
+        if api is None
+        else _still_line(api, entered, baseline["chip"], executed=executed)
+    )
     shared = dict(
         selling_prices=selling_prices,
         standing=_standing(effective),
@@ -1298,6 +1341,7 @@ def _against_the_entered_week(
         entered_lineup=entered,
         fresh_lineup=lineup,
         rows=_lineup_rows(effective, projections, xmins, selling_prices, entered, lineup),
+        still=still,
     )
     report = render_entered_reminder(
         event, executed, baseline, fresh, changes, effective.bootstrap, **shared
@@ -1318,6 +1362,50 @@ def _against_the_entered_week(
         "executed_from": executed.verdicts,
     }
     return report, buzz, decision
+
+
+def _still_line(
+    inputs: PipelineInputs,
+    lineup: Lineup | None,
+    chip: str,
+    *,
+    pending: tuple[Iterable[int], Iterable[int]] = ((), ()),
+    executed: Executed | None = None,
+) -> str | None:
+    """What is still to change from the team he last entered, or None. Never
+    raises.
+
+    ``inputs`` are the API's own, never the effective: the carried team is
+    the picks as FPL served them (auto-subs undone) and the chip history as
+    it stands, before any recorded week is laid over them. ``lineup`` and
+    ``chip`` are the operative plan's; ``pending`` its moves still to make,
+    as out and in ids; ``executed`` the week he recorded, whose moves are
+    already made and whose chip, if any, is already played. No request: the
+    picks and the chips were fetched by :func:`prepare_week`.
+    """
+    try:
+        made = ((), ()) if executed is None else (
+            executed.transfers_out, executed.transfers_in
+        )
+        return still_to_change(
+            carried_team(inputs.squad, inputs.event.id, inputs.chips_used),
+            lineup,
+            chip,
+            inputs.players,
+            pending=pending,
+            made=made,
+            chip_entered=executed is not None and executed.chip == chip != NO_CHIP,
+        )
+    except Exception as error:  # a line, never the text it rides on
+        print(STILL_SKIPPED.format(reason=type(error).__name__))
+        return None
+
+
+def _pending(actions: dict) -> tuple[list[int], list[int]]:
+    """An actions dict's moves as out and in ids. Its ``[out, in]`` pairs are
+    presentational, so only the two sets are read."""
+    pairs = actions.get("transfers") or []
+    return [out for out, _ in pairs], [bought for _, bought in pairs]
 
 
 def _lineup_rows(
