@@ -5238,6 +5238,20 @@ def test_the_snapshot_keeps_its_deadline_text(scout_run):
     assert f"Deadline: {snapshot['deadline']} · " in detailed_report(scout_run.cfg)
 
 
+def test_the_snapshot_keeps_its_deadline_as_a_time(scout_run):
+    # Beside the text, the moment itself, for the question handler to tell
+    # a question sent before the deadline from one sent after it.
+    [snapshot] = load_snapshots(scout_run.cfg.state_dir, 2)
+    assert snapshot["deadline_at"] == "2025-08-22T17:30:00+00:00"
+
+
+def test_the_snapshot_rows_carry_recent_minutes(scout_run):
+    # Every fixture player played 90 in gameweek 1 (ELEMENT_SUMMARY_JSON), the
+    # one played match: the squad's rows keep it, from the played histories.
+    [snapshot] = load_snapshots(scout_run.cfg.state_dir, 2)
+    assert all(snapshot["players"][pid]["rm"] == [[1, 90]] for pid in PICKS_15_IDS)
+
+
 def test_a_second_run_of_the_same_mode_is_marked_a_rerun(tmp_path):
     # A forced rerun overwrites its own snapshot; "What changed" says so,
     # because two entries headed "scout" with nothing to tell them apart
@@ -5775,3 +5789,32 @@ def test_a_draft_has_no_line(tmp_path):
     store = Store(cfg.state_dir / "aigaffer.db")
     report = run_pipeline(cfg, make_client(routes), store, "deadline", send=False, save=False)
     assert _still_lines(report) == []
+
+
+def test_recent_minutes_cost_the_run_no_request(tmp_path):
+    # The minutes the rows keep come off the histories the fetch already
+    # asked for: a whole run asks the API what the fetch alone asks — one
+    # element-summary a player — plus only the entry summary the report's
+    # standing line has always read, and its rows still carry them.
+    alone = CountingTransport(pipeline_routes())
+    fetch_inputs(
+        config(state_dir=tmp_path / "fetch" / "state"),
+        FplClient(http=httpx.Client(transport=alone), sleep=lambda _: None),
+    )
+    run = CountingTransport(pipeline_routes())
+    cfg = config(state_dir=tmp_path / "run" / "state")
+    run_pipeline(
+        cfg,
+        FplClient(http=httpx.Client(transport=run), sleep=lambda _: None),
+        Store(cfg.state_dir / "aigaffer.db"),
+        "scout",
+        send=False,
+    )
+
+    summaries = {path: n for path, n in run.counts.items() if "/element-summary/" in path}
+    assert summaries and set(summaries.values()) == {1}
+    extra = run.counts - alone.counts
+    assert set(extra) <= {ENTRY_PATH} and all(n == 1 for n in extra.values())
+    assert all(run.counts[path] == n for path, n in alone.counts.items())
+    [snapshot] = load_snapshots(cfg.state_dir, 2)
+    assert any("rm" in row for row in snapshot["players"].values())

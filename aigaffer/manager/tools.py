@@ -178,7 +178,9 @@ Write it in three parts, under these headings:
 
 WHAT I DID — the transfers, the captain, the chip, in a sentence or two.
 WHAT I LEARNED — what the searches turned up, whose expected minutes you \
-changed and from what to what, and what you are still unsure about.
+changed and from what to what, and what you are still unsure about. Say a player \
+of ours starts or is benched only if you were shown the lineup of the plan you \
+finalize; otherwise don't say who starts.
 WHY THIS PLAN — why this one and not the others on the board, including the \
 one that rolls the transfer.
 

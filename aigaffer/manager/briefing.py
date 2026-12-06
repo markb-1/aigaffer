@@ -48,6 +48,7 @@ from aigaffer.data.models import Event, Player
 from aigaffer.data.schedule import games_text, opponents
 from aigaffer.data.table import TeamRow, table_lines, table_record
 from aigaffer.model.xp import PlayerProjection, projected_events
+from aigaffer.recent import dropped, recent, recent_text
 from aigaffer.report.render import (
     NO_CHIP,
     POSITIONS,
@@ -325,6 +326,10 @@ class _Board:
     # "nobody plays" to a model that cannot tell the two apart.
     fixtures: dict[tuple[int, int], list[tuple[str, str]]] | None = None
     window: tuple[int, ...] = ()
+    # Each player's last few played matches as (round, minutes), oldest first
+    # (:func:`aigaffer.recent.recent`), for the players a history was fetched
+    # for. A player with none has no entry, and his lines no segment.
+    recent: dict[int, list[tuple[int, int]]] | None = None
 
 
 def build_briefing(
@@ -387,6 +392,11 @@ def build_briefing(
         xmins=xmins,
         fixtures=_club_fixtures(inputs, projections),
         window=tuple(projected_events(projections)),
+        recent={
+            pid: matches
+            for pid, history in inputs.histories.items()
+            if (matches := recent(history))
+        },
     )
     # A draft has no squad to list, so it lists the fifteen it just drafted.
     held = solve.choice.squad if inputs.squad is None else inputs.squad.player_ids
@@ -406,8 +416,9 @@ def build_briefing(
         ),
         *_fixtures(held, solve, board, event),
         *_table(table, held, solve, board),
-        _squad(held, board, event, solve.draft_mode),
+        _squad(held, board, event, solve.draft_mode, solve.lineup, pick),
         _team_sheet(solve.lineup, board, event, pick),
+        *_minutes_check(held, solve, board),
         *([] if not earlier else [earlier]),
         _candidates(numbered, board, pick),
         *_chips(inputs, solve, board, event),
@@ -607,6 +618,18 @@ def _situation(
         )
     )
 
+    # And the played-minutes clause only when somebody has played minutes.
+    played = (
+        ' "last 5" is his minutes in his last five matches played, oldest'
+        " first, to the gameweek named (fewer if he has played fewer); a blank"
+        " gameweek has no entry, so a 0 is a match his club played without"
+        " him. xMins is the mean of the matches in last 5 times FPL's chance"
+        " of playing (lifted to a floor while he has played fewer than"
+        " three), so a 0 there is already in it, not a cut you made;"
+        if board.recent
+        else ""
+    )
+
     lines = [
         f"# AI Gaffer — manager briefing: GW{event.id}{draft_label}",
         "",
@@ -616,7 +639,7 @@ def _situation(
         money,
         *([] if entered is None else [entered]),
         *([] if budget is None else [BUDGET_LINE.format(budget=budget)]),
-        f"Numbers:{minutes}"
+        f"Numbers:{minutes}{played}"
         f' "xP GW{event.id}" is next gameweek alone;'
         f' "xP{board.horizon}" is the decayed {board.horizon}-gameweek'
         " total the solver maximises.",
@@ -785,21 +808,94 @@ def _fixtures_for(pids: Iterable[int], board: _Board) -> list[str]:
     return ["\n".join(lines)]
 
 
-def _squad(held: list[int], board: _Board, event: int, drafting: bool) -> str:
+def _squad(
+    held: list[int],
+    board: _Board,
+    event: int,
+    drafting: bool,
+    lineup: Lineup | None = None,
+    pick: int | None = None,
+) -> str:
     """The fifteen, a line each, by position and then by next gameweek.
 
     Every player carries a status, "fit" included: a blank would read as "not
     looked up" to a model whose whole job is deciding what still needs looking
     up. The transfer lines in the plans below do the opposite and stay silent
     when there is nothing to report, because there a status is news.
+
+    Each line ends with his place in the Solver XI below — ``XI``,
+    ``bench 2``, or out of that plan's team altogether. Without it the
+    squad was a list by position, and the gaffer twice told the owner a
+    centre-back "on your bench" who was in the eleven he finalized: the
+    lineup was nowhere beside the names, so he inferred one. With no
+    ``lineup`` — the chip what-if's squad, which has no Solver XI under it —
+    the lines are untagged and the section reads as it always did.
     """
     heading = "## Drafted fifteen" if drafting else "## Current squad"
-    lines = [heading, ""]
+    if lineup is None:
+        lines = [heading, ""]
+        lines += [
+            f"- {_player_line(pid, board, event)}"
+            for pid in _by_position(held, board, event)
+        ]
+        return "\n".join(lines)
+    whose = "the recommended plan" if pick is None else f"plan {pick}"
+    lines = [
+        heading,
+        "",
+        f"XI / bench on each line is the Solver XI below: {whose}'s lineup on"
+        " the model's minutes, before any adjustment of yours.",
+        "",
+    ]
     lines += [
-        f"- {_player_line(pid, board, event)}"
+        f"- {_player_line(pid, board, event)} | {_place(pid, lineup, whose)}"
         for pid in _by_position(held, board, event)
     ]
     return "\n".join(lines)
+
+
+def _place(pid: int, lineup: Lineup, whose: str) -> str:
+    """``XI``, ``bench 2``, or ``out of plan 1's team``."""
+    if pid in lineup.xi:
+        return "XI"
+    if pid in lineup.bench:
+        return f"bench {lineup.bench.index(pid) + 1}"
+    return f"out of {whose}'s team"
+
+
+def _minutes_check(held: list[int], solve: "SolveResult", board: _Board) -> list[str]:
+    """The players to ask about before anything else: listed fit by FPL, a
+    regular until his last match, and 0 minutes in it
+    (:func:`aigaffer.recent.dropped`).
+
+    It is the case the five-match mean hides — four full games and a 0 come
+    out as 72 minutes, which reads as a small doubt, when the 0 is news that
+    a search can explain and a mean cannot. Squad players first, then anyone a
+    plan would buy. Empty, and no section, when nobody qualifies.
+    """
+    if not board.recent:
+        return []
+    owned = set(held)
+    buys = sorted(
+        {pid for plan in solve.plans for pid in plan.transfers_in} - owned
+    )
+    lines = []
+    for pid in [*sorted(owned), *buys]:
+        matches = board.recent.get(pid)
+        player = board.players.get(pid)
+        if matches is None or player is None or not dropped(matches, player.status):
+            continue
+        before = " ".join(str(minutes) for _, minutes in matches[:-1])
+        when = "before you start him" if pid in owned else "before any plan buys him"
+        lines.append(
+            f"- {_described(pid, board)}: FPL lists him fit, but he played 0"
+            f" minutes in his last match (GW{matches[-1][0]}) after {before}."
+            " Find out why (dropped, rested, a knock, a ban)"
+            f" {when}, and say what you found."
+        )
+    if not lines:
+        return []
+    return ["\n".join(["## Minutes check", "", *lines])]
 
 
 def _team_sheet(lineup: Lineup, board: _Board, event: int, pick: int | None) -> str:
@@ -825,8 +921,9 @@ def _team_sheet(lineup: Lineup, board: _Board, event: int, pick: int | None) -> 
         "## Solver XI",
         "",
         f"If you finalize {whose}, the XI below is the one that applies for"
-        f" GW{event}. For any other plan the lineup is re-picked from that"
-        " plan's squad, and your captain and vice must belong to it."
+        f" GW{event}, on the model's minutes. For any other plan the lineup is"
+        " re-picked from that plan's squad, and your captain and vice must"
+        " belong to it; a re-solve prints the lineup of its own pick."
         f" Who starts and who sits is a GW{event} question: judge it on"
         f" GW{event}'s xP and news alone. The window totals are for transfers.",
         "",
@@ -847,6 +944,33 @@ def _team_sheet(lineup: Lineup, board: _Board, event: int, pick: int | None) -> 
         )
     )
     return "\n".join(lines)
+
+
+def resolved_lineup(
+    lineup: Lineup, players: dict[int, Player], event: int, plan_id: int
+) -> str:
+    """The eleven and bench a re-solve's pick would field, for the tool result.
+
+    A re-solve used to hand back plans and no lineup, so a gaffer who
+    finalized one had never seen its eleven, and wrote "starts on your
+    bench" about a player who started. This is the lineup the decision is
+    then built with (the agent's ``_lineup``, on his minutes), names made
+    safe as everywhere in the briefing.
+    """
+
+    def named(pid: int) -> str:
+        player = players.get(pid)
+        name = _safe(player.web_name) if player is not None else "player"
+        return f"{name} (id {pid})"
+
+    return (
+        f"If you finalize plan {plan_id}, the GW{event} lineup on your minutes is"
+        f" XI: {', '.join(named(pid) for pid in lineup.xi)}."
+        " Bench: "
+        + ", ".join(f"{order}. {named(pid)}" for order, pid in enumerate(lineup.bench, start=1))
+        + ". Your captain and vice must come from this XI; any other plan's"
+        " lineup is re-picked from its own squad."
+    )
 
 
 def _carries_ft(plan: Plan) -> bool:
@@ -1017,8 +1141,10 @@ def _relevant(solve: "SolveResult", board: _Board) -> str:
     pids = relevant_players(solve)
     entries = []
     for pid in pids:
-        minutes = _minutes(pid, board)
-        entries.append(_named(pid, board, extra=f", {minutes}" if minutes else ""))
+        extra = "".join(
+            f", {part}" for part in (_minutes(pid, board), _played_text(pid, board)) if part
+        )
+        entries.append(_named(pid, board, extra=extra))
     lines = [
         "## Relevant players",
         "",
@@ -1084,10 +1210,12 @@ def _player_line(pid: int, board: _Board, event: int) -> str:
     Without a fixture list the segment is absent.
     """
     minutes = _minutes(pid, board)
+    played = _played_text(pid, board)
     return (
         f"{_described(pid, board)}"
         f"{_coming(pid, board, event)}"
         f"{f' | {minutes}' if minutes else ''}"
+        f"{f' | {played}' if played else ''}"
         f" | {_next_gw(pid, board, event):.1f} xP GW{event}"
         f" | {projected_points(board.projections, pid):.1f} xP{board.horizon}"
         f" | {_flag(board.players[pid])}"
@@ -1260,6 +1388,13 @@ def _minutes(pid: int, board: _Board) -> str:
     if board.xmins is None:
         return ""
     return f"xMins {round(board.xmins.get(pid, 0.0))}"
+
+
+def _played_text(pid: int, board: _Board) -> str:
+    """``last 5: 90 90 90 90 0 (to GW13)``: what he actually played, or
+    nothing for a player with no played history on the board."""
+    matches = (board.recent or {}).get(pid)
+    return f"last {len(matches)}: {recent_text(matches)}" if matches else ""
 
 
 def _flag(player: Player) -> str:

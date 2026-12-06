@@ -16,6 +16,7 @@ import shutil
 import stat
 import subprocess
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -197,7 +198,7 @@ def test_a_detailed_write_interrupted_mid_way_is_never_committed(tmp_path, monke
     monkeypatch.setattr(orchestrator, "deadline_text", lambda _: "")
     with pytest.raises(OSError):
         orchestrator._write_detailed(
-            config(state_dir=second / "state"), SimpleNamespace(id=2), "scout", {"gw": 2}
+            config(state_dir=second / "state"), SimpleNamespace(id=2, deadline_time=datetime(2025, 8, 22, 17, 30, tzinfo=UTC)), "scout", {"gw": 2}
         )
     monkeypatch.setattr(os, "replace", real)
 

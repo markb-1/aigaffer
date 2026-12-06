@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from aigaffer.data.models import Bootstrap, Event, Fixture, Player, Team
+from aigaffer.data.models import Bootstrap, Event, Fixture, GwHistory, Player, Team
 from aigaffer.detailed.snapshot import (
     MODES_ORDER,
     build_snapshot,
@@ -335,6 +335,55 @@ def test_player_rows_skips_unprojected_and_rounds():
     assert list(rows) == [1]
     assert rows[1]["x"][8] == 4.12
     assert rows[1]["sp"] is None
+
+
+def _played(*minutes: int, first: int = 1) -> list[GwHistory]:
+    """A played history, one match a round from ``first``."""
+    return [
+        GwHistory(round=first + i, minutes=m, total_points=2, fixture=100 + i)
+        for i, m in enumerate(minutes)
+    ]
+
+
+def test_player_rows_keep_the_last_five_matches_played():
+    # Player 1 has six matches: the row keeps the last five, oldest first, as
+    # two-item lists (JSON's shape). Player 2 is in histories with none (a
+    # failed fetch looks the same), so nothing is claimed for him. Player 4
+    # has no history entry at all.
+    rows = player_rows(
+        bootstrap=BOOTSTRAP,
+        fixtures=FIXTURES,
+        projections=PROJECTIONS,
+        xmins=XMINS,
+        ids={1, 2, 4},
+        selling_prices=None,
+        histories={1: _played(10, 90, 90, 90, 90, 0), 2: []},
+    )
+
+    assert rows[1]["rm"] == [[2, 90], [3, 90], [4, 90], [5, 90], [6, 0]]
+    assert "rm" not in rows[2]
+    assert "rm" not in rows[4]
+
+
+def test_player_rows_without_histories_keep_no_minutes():
+    rows = player_rows(
+        bootstrap=BOOTSTRAP,
+        fixtures=FIXTURES,
+        projections=PROJECTIONS,
+        xmins=XMINS,
+        ids={1, 2},
+        selling_prices=None,
+    )
+
+    assert not any("rm" in row for row in rows.values())
+
+
+def test_recent_minutes_read_back_as_they_were_built(tmp_path):
+    built = snapshot()
+    built["players"][1]["rm"] = [[9, 90], [9, 0], [10, 45]]
+    write_snapshot(tmp_path, 8, "early", built)
+
+    assert load_snapshots(tmp_path, 8) == [built]
 
 
 def test_build_snapshot_names_a_squad_player_missing_from_rows():
