@@ -727,7 +727,7 @@ NEW_HEAD = "| | Player | Price | Last 5 | GW8 | GW9 | Total | Weighted |"
 LAST5_CAPTION = (
     "Last 5 is his minutes in his last five matches played, oldest first, as of"
     " this run; a blank gameweek has no entry, so a 0 is a match his club played"
-    " without him."
+    " without him. The model's expected minutes already average these matches."
 )
 
 

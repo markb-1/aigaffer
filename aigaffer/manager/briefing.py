@@ -623,7 +623,8 @@ def _situation(
         ' "last 5" is his minutes in his last five matches played, oldest'
         " first, to the gameweek named (fewer if he has played fewer); a blank"
         " gameweek has no entry, so a 0 is a match his club played without"
-        " him;"
+        " him, and xMins already averages the matches in last 5 — a 0 there"
+        " is in it, not a cut you made;"
         if board.recent
         else ""
     )

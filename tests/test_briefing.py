@@ -1695,3 +1695,9 @@ def test_the_relevant_list_carries_the_last_five_too():
     text = minutes_briefing({18: _history(18, [80, 85, 90], first_round=5)}, XMINS)
 
     assert "Reid (id 18, xMins 72, last 3: 80 85 90 (to GW7))" in " ".join(section(text, "Relevant players"))
+
+
+def test_the_numbers_line_says_xmins_already_average_the_last_five():
+    text = minutes_briefing({1: _history(1, [90])}, XMINS)
+
+    assert "xMins already averages the matches in last 5" in " ".join(text.split())

@@ -85,6 +85,11 @@ NOT_PROJECTED = "not projected this week"
 # A snapshot written before the rows kept their recent minutes: true, and not
 # "I can't see minutes", which the gaffer would pass on as "check FPL".
 NOT_KEPT = "not kept for this run"
+BY_MODEL = (
+    "the model: it already averages his recent_minutes, so it is no cut or"
+    " call for news"
+)
+BY_GAFFER = "the gaffer, on news: listed under Minutes he overruled"
 
 SYSTEM_PROMPT = (
     "You are the gaffer of a Fantasy Premier League team, answering the"
@@ -100,7 +105,10 @@ SYSTEM_PROMPT = (
     " player's minutes in his last five matches, from FPL, as of the run that"
     " wrote the report: a 0 is a match his club played without him, and a"
     " blank gameweek has no entry. You do know who played and for how long, so"
-    " quote them; never tell him to check FPL for minutes you have. If the"
+    " quote them; never tell him to check FPL for minutes you have. A"
+    " player's expected minutes are the model's unless the report lists them"
+    " under Minutes he overruled, and the model's number already averages his"
+    " last five matches: never call it a cut or a call of yours. If the"
     " owner makes a fair point, say so plainly and say what would change your"
     " mind. You have no news beyond what the report says and cannot search:"
     " when the answer turns on fresh news — an injury, a press conference, a"
@@ -260,6 +268,7 @@ def _row(snapshot: dict, pid: int) -> dict:
         "status": row["st"],
         "news": row["nw"],
         "expected_minutes": row["xm"],
+        "expected_minutes_by": _minutes_by(snapshot, pid),
         "fixtures": {
             f"GW{gw}": "+".join(f"{opp}({side})" for opp, side in games) or "blank"
             for gw, games in sorted(row["f"].items())
@@ -269,6 +278,17 @@ def _row(snapshot: dict, pid: int) -> dict:
         **_minutes(row),
         "role": _role(snapshot, pid),
     }
+
+
+def _minutes_by(snapshot: dict, pid: int) -> str:
+    """Whose expected minutes these are. The model's own number already
+    averages his last five matches — four 90s and a 0 come out at 72 — so
+    without this the gaffer called a 72 his cut for the 0; only a number he
+    set and re-solved on (the decision's adjustments) is his."""
+    applied = (snapshot.get("decision") or {}).get("adjustments") or []
+    if any(record.get("player_id") == pid for record in applied):
+        return BY_GAFFER
+    return BY_MODEL
 
 
 def _minutes(row: dict) -> dict:

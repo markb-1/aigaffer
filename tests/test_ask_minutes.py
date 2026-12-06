@@ -255,3 +255,27 @@ def test_the_handler_passes_the_questions_sent_time(tmp_path):
     assert result == GOOD
     question = client.requests[0]["messages"][0]["content"][1]["text"]
     assert "Timing: he sent this on Sun 18 Oct 15:00 UTC, after the GW8 deadline" in question
+
+
+# --- whose expected minutes ---------------------------------------------------------
+
+
+def test_the_prompt_says_the_models_minutes_already_average_the_last_five():
+    text = " ".join(SYSTEM_PROMPT.split())
+    assert "already averages his last five matches" in text
+    assert "never call it a cut or a call of yours" in text
+
+
+def test_the_lookup_says_whose_expected_minutes_they_are():
+    board = new_board()
+    board["decision"]["adjustments"] = [
+        {"player_id": 7, "expected_minutes": 85.0, "reason": "news"}
+    ]
+
+    assert find_player(board, "Pellow")["expected_minutes_by"] == (
+        "the model: it already averages his recent_minutes, so it is no cut or"
+        " call for news"
+    )
+    assert find_player(board, "Corvell")["expected_minutes_by"] == (
+        "the gaffer, on news: listed under Minutes he overruled"
+    )
