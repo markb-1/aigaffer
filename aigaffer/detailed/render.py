@@ -59,7 +59,8 @@ WEIGHTED_CAPTION = (
 LAST5_CAPTION = (
     "Last 5 is his minutes in his last five matches played, oldest first, as of"
     " this run; a blank gameweek has no entry, so a 0 is a match his club played"
-    " without him. The model's expected minutes already average these matches."
+    " without him. The model's expected minutes are the mean of these matches"
+    " times FPL's chance of playing, so a 0 here is already in them."
 )
 MINUTES_CHECK = "Minutes check:"
 NO_MINUTES = "—"

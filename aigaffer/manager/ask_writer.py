@@ -86,8 +86,9 @@ NOT_PROJECTED = "not projected this week"
 # "I can't see minutes", which the gaffer would pass on as "check FPL".
 NOT_KEPT = "not kept for this run"
 BY_MODEL = (
-    "the model: it already averages his recent_minutes, so it is no cut or"
-    " call for news"
+    "the model: the mean of his recent_minutes times FPL's chance of"
+    " playing (a floor lifts it while he has played fewer than three), so"
+    " a 0 there is already in it; no cut or call for news"
 )
 BY_GAFFER = "the gaffer, on news: listed under Minutes he overruled"
 
@@ -107,8 +108,9 @@ SYSTEM_PROMPT = (
     " blank gameweek has no entry. You do know who played and for how long, so"
     " quote them; never tell him to check FPL for minutes you have. A"
     " player's expected minutes are the model's unless the report lists them"
-    " under Minutes he overruled, and the model's number already averages his"
-    " last five matches: never call it a cut or a call of yours. If the"
+    " under Minutes he overruled, and the model's number is the mean of his"
+    " last five matches times FPL's chance of playing, so a 0 in them is"
+    " already in it: never call it a cut or a call of yours. If the"
     " owner makes a fair point, say so plainly and say what would change your"
     " mind. You have no news beyond what the report says and cannot search:"
     " when the answer turns on fresh news — an injury, a press conference, a"

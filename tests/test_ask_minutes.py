@@ -262,8 +262,12 @@ def test_the_handler_passes_the_questions_sent_time(tmp_path):
 
 def test_the_prompt_says_the_models_minutes_already_average_the_last_five():
     text = " ".join(SYSTEM_PROMPT.split())
-    assert "already averages his last five matches" in text
+    assert (
+        "the model's number is the mean of his last five matches times FPL's"
+        " chance of playing, so a 0 in them is already in it"
+    ) in text
     assert "never call it a cut or a call of yours" in text
+    assert "already averages" not in text
 
 
 def test_the_lookup_says_whose_expected_minutes_they_are():
@@ -273,8 +277,9 @@ def test_the_lookup_says_whose_expected_minutes_they_are():
     ]
 
     assert find_player(board, "Pellow")["expected_minutes_by"] == (
-        "the model: it already averages his recent_minutes, so it is no cut or"
-        " call for news"
+        "the model: the mean of his recent_minutes times FPL's chance of"
+        " playing (a floor lifts it while he has played fewer than three), so"
+        " a 0 there is already in it; no cut or call for news"
     )
     assert find_player(board, "Corvell")["expected_minutes_by"] == (
         "the gaffer, on news: listed under Minutes he overruled"

@@ -1700,4 +1700,6 @@ def test_the_relevant_list_carries_the_last_five_too():
 def test_the_numbers_line_says_xmins_already_average_the_last_five():
     text = minutes_briefing({1: _history(1, [90])}, XMINS)
 
-    assert "xMins already averages the matches in last 5" in " ".join(text.split())
+    text = " ".join(text.split())
+    assert "xMins is the mean of the matches in last 5 times FPL's chance of playing" in text
+    assert "already averages" not in text
