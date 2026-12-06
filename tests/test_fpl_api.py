@@ -218,6 +218,25 @@ def test_picks_parses_captaincy():
     assert picks[1].is_captain is False
 
 
+def test_picks_keep_the_automatic_subs_as_in_out_pairs():
+    # The served picks of a played gameweek are post-auto-sub; the pairs are
+    # what lets the entered team be rebuilt. Same response, no new request.
+    subbed = {**PICKS_JSON, "automatic_subs": [
+        {"entry": 99, "element_in": 8, "element_out": 4, "event": 1},
+    ]}
+    c = make_client({"/api/entry/99/event/1/picks/": subbed})
+    assert c.picks(99, 1).automatic_subs == [(8, 4)]
+
+
+def test_picks_without_automatic_subs_have_none():
+    bare = {key: value for key, value in PICKS_JSON.items() if key != "automatic_subs"}
+    c = make_client({"/api/entry/99/event/1/picks/": bare})
+    assert c.picks(99, 1).automatic_subs == []
+    assert make_client({"/api/entry/99/event/1/picks/": PICKS_JSON}).picks(
+        99, 1
+    ).automatic_subs == []
+
+
 def test_transfers_returns_raw_dicts():
     c = make_client({"/api/entry/99/transfers/": TRANSFERS_JSON})
     transfers = c.transfers(99)

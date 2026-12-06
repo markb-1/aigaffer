@@ -242,12 +242,21 @@ class Squad(BaseModel):
     ``standing`` is the same block's account of the season so far, kept for
     the phone's opening line. It is None for a squad built by hand rather
     than read from the API, which has no season behind it to stand in.
+
+    ``automatic_subs`` are the same response's ``(element_in, element_out)``
+    pairs. The picks of a played gameweek are served *after* its auto-subs
+    (the sub-in in the eleven, the sub-out in his bench slot), while the
+    team that carries into the next gameweek is the one entered; the pairs
+    are what undo it (:func:`aigaffer.report.still_to_change.carried_team`).
+    Verified against the live endpoint on 2026-12-06. Empty for a squad
+    built by hand, and for a gameweek no one was subbed in.
     """
 
     picks: list[Pick]
     bank: int
     event: int
     standing: Standing | None = None
+    automatic_subs: list[tuple[int, int]] = []
 
     @property
     def player_ids(self) -> list[int]:
