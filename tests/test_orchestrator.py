@@ -5789,3 +5789,32 @@ def test_a_draft_has_no_line(tmp_path):
     store = Store(cfg.state_dir / "aigaffer.db")
     report = run_pipeline(cfg, make_client(routes), store, "deadline", send=False, save=False)
     assert _still_lines(report) == []
+
+
+def test_recent_minutes_cost_the_run_no_request(tmp_path):
+    # The minutes the rows keep come off the histories the fetch already
+    # asked for: a whole run asks the API what the fetch alone asks — one
+    # element-summary a player — plus only the entry summary the report's
+    # standing line has always read, and its rows still carry them.
+    alone = CountingTransport(pipeline_routes())
+    fetch_inputs(
+        config(state_dir=tmp_path / "fetch" / "state"),
+        FplClient(http=httpx.Client(transport=alone), sleep=lambda _: None),
+    )
+    run = CountingTransport(pipeline_routes())
+    cfg = config(state_dir=tmp_path / "run" / "state")
+    run_pipeline(
+        cfg,
+        FplClient(http=httpx.Client(transport=run), sleep=lambda _: None),
+        Store(cfg.state_dir / "aigaffer.db"),
+        "scout",
+        send=False,
+    )
+
+    summaries = {path: n for path, n in run.counts.items() if "/element-summary/" in path}
+    assert summaries and set(summaries.values()) == {1}
+    extra = run.counts - alone.counts
+    assert set(extra) <= {ENTRY_PATH} and all(n == 1 for n in extra.values())
+    assert all(run.counts[path] == n for path, n in alone.counts.items())
+    [snapshot] = load_snapshots(cfg.state_dir, 2)
+    assert any("rm" in row for row in snapshot["players"].values())
