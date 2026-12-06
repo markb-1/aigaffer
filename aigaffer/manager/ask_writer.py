@@ -50,6 +50,7 @@ within the cache's few minutes reads it from the cache.
 import json
 import re
 import unicodedata
+from datetime import UTC, datetime
 from typing import Any
 
 import anthropic
@@ -62,6 +63,7 @@ from aigaffer.inbox import normalise
 from aigaffer.manager.agent import EFFORT, FALLBACK, MAX_RESUMPTIONS, MAX_TOKENS, _cached, _result, _rolling, _text
 from aigaffer.manager.facts import ASK_FACTS
 from aigaffer.manager.tools import MARKUP, ToolError
+from aigaffer.recent import dropped, dropped_text
 from aigaffer.recording import MODE_NAMES
 from aigaffer.report.render import price
 
@@ -80,6 +82,9 @@ ANSWER_WORDS = 120
 WORD_LIMIT = 150
 
 NOT_PROJECTED = "not projected this week"
+# A snapshot written before the rows kept their recent minutes: true, and not
+# "I can't see minutes", which the gaffer would pass on as "check FPL".
+NOT_KEPT = "not kept for this run"
 
 SYSTEM_PROMPT = (
     "You are the gaffer of a Fantasy Premier League team, answering the"
@@ -90,7 +95,12 @@ SYSTEM_PROMPT = (
     " gives one player's fixtures and numbers by name or id, and plan gives"
     " one of the plans you weighed by its id. Quote the fixtures and the"
     " numbers that decided it — opponents, points, minutes, prices. The numbers"
-    " are yours: never hide behind \"the projection\" or \"the model\". If the"
+    " are yours: never hide behind \"the projection\" or \"the model\". The"
+    " report's Last 5 column and the player lookup's recent_minutes are each"
+    " player's minutes in his last five matches, from FPL, as of the run that"
+    " wrote the report: a 0 is a match his club played without him, and a"
+    " blank gameweek has no entry. You do know who played and for how long, so"
+    " quote them; never tell him to check FPL for minutes you have. If the"
     " owner makes a fair point, say so plainly and say what would change your"
     " mind. You have no news beyond what the report says and cannot search:"
     " when the answer turns on fresh news — an injury, a press conference, a"
@@ -125,7 +135,9 @@ TOOLS = [
             "One player's row from this week's projections: club, position,"
             " price, status and news, expected minutes, each window gameweek's"
             " fixtures (h home, a away; a blank has none, a double two) and"
-            " xP, the window total, and his place in the squad. By his name as"
+            " xP, the window total, his minutes in each of his last five matches"
+            " (with a flag when he is listed fit but played 0 in the last after"
+            " playing regularly), and his place in the squad. By his name as"
             " FPL spells it (a unique start of it will do) or his id. Several"
             " names that fit come back as a list to choose from by id; a player"
             f" outside the projected pool is \"{NOT_PROJECTED}\"."
@@ -254,8 +266,22 @@ def _row(snapshot: dict, pid: int) -> dict:
         },
         "xp": {f"GW{gw}": x for gw, x in sorted(row["x"].items())},
         "window_xp": row["t"],
+        **_minutes(row),
         "role": _role(snapshot, pid),
     }
+
+
+def _minutes(row: dict) -> dict:
+    """His last five matches as the row kept them, oldest first, and the flag
+    when he is listed fit but sat out the last after playing regularly; for a
+    row written before the minutes were kept, :data:`NOT_KEPT`."""
+    if "rm" not in row:
+        return {"recent_minutes": NOT_KEPT}
+    matches = row["rm"] or []
+    out: dict[str, Any] = {"recent_minutes": [{"gw": gw, "minutes": minutes} for gw, minutes in matches]}
+    if dropped(matches, row.get("st", "")):
+        out["minutes_flag"] = dropped_text(row["n"], matches)
+    return out
 
 
 def _role(snapshot: dict, pid: int) -> str:
@@ -411,8 +437,11 @@ def ask_briefing(snapshot: dict, report_md: str, previous: dict | None = None) -
     return "\n".join(lines)
 
 
-def question_block(snapshot: dict, thread: list[dict], question: str) -> str:
-    """The earlier questions this gameweek, oldest first, then this one.
+def question_block(
+    snapshot: dict, thread: list[dict], question: str, sent_at: datetime | None = None,
+) -> str:
+    """The earlier questions this gameweek, oldest first, then when this one
+    was sent against the deadline (:func:`timing_line`), then the question.
 
     When the plan the last answer was given on is not the plan now — a run
     since has changed the moves — the gaffer is told, so he does not defend
@@ -430,8 +459,80 @@ def question_block(snapshot: dict, thread: list[dict], question: str) -> str:
                 " different moves. Answer on the plan in the report.",
                 "",
             ]
+    timing = timing_line(snapshot, sent_at)
+    if timing:
+        lines.append(timing)
     lines.append(f"His question now: {question}")
     return "\n".join(lines)
+
+
+SENT_FORMAT = "%a %d %b %H:%M UTC"
+
+
+def timing_line(snapshot: dict, sent_at: datetime | None) -> str:
+    """When he asked, against the gameweek's deadline, and how far the
+    report's minutes reach.
+
+    "Didn't play last week" sent on a Friday means the gameweek just done; on
+    a Sunday it can mean the one under way, which no snapshot has yet. The
+    run is named by the snapshot's own mode and time — the newest can be any
+    run, a deadline run that failed leaves the scout's — and the last
+    gameweek the minutes reach is the highest round any row kept, not the
+    gameweek before this one. A snapshot with no ``deadline_at`` (written
+    before it was kept), a time that will not parse, or no sent time gives
+    the plain line; anything else wrong gives no line. Never raises: it is
+    context for an answer, never the answer.
+    """
+    try:
+        gw = snapshot["gw"]
+        run = f"{MODE_NAMES.get(snapshot['mode'], snapshot['mode'])} run ({snapshot['ts']})"
+    except Exception:
+        return ""
+    plain = f"The report is GW{gw}'s, from its {run}; its minutes stop there."
+    try:
+        if sent_at is None or not snapshot.get("deadline_at"):
+            return plain
+        deadline_at = _utc(datetime.fromisoformat(snapshot["deadline_at"]))
+        sent = _utc(sent_at)
+        last = _last_round(snapshot)
+        reach = "" if last is None else f" and run to GW{last}"
+        said = f"Timing: he sent this on {sent.strftime(SENT_FORMAT)}"
+        deadline = f"the GW{gw} deadline ({snapshot.get('deadline') or deadline_at.strftime(SENT_FORMAT)})"
+        if sent < deadline_at:
+            line = (
+                f"{said}, before {deadline}, so GW{gw} has not started."
+                f" The report's minutes come from its {run}{reach}."
+            )
+            if last is not None:
+                line += (
+                    f" Read 'this week', 'last week' or 'didn't play' as GW{last}"
+                    " unless he names a gameweek."
+                )
+            return line
+        return (
+            f"{said}, after {deadline}: GW{gw}'s matches are under way or done."
+            f" The report's minutes come from its {run}{reach}, so they include"
+            " no match played since."
+        )
+    except Exception:
+        return plain
+
+
+def _utc(moment: datetime) -> datetime:
+    """A time in UTC; a naive one is taken to be UTC already."""
+    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+
+
+def _last_round(snapshot: dict) -> int | None:
+    """The highest round any row's recent minutes reach, or None when no row
+    kept them. A row whose ``rm`` will not read is skipped."""
+    rounds = []
+    for row in (snapshot.get("players") or {}).values():
+        try:
+            rounds += [int(pair[0]) for pair in row.get("rm") or []]
+        except Exception:
+            continue
+    return max(rounds) if rounds else None
 
 
 def plan_moves(snapshot: dict) -> dict:
@@ -454,7 +555,7 @@ def _changed(snapshot: dict, thread: list[dict]) -> bool:
 
 def answer(
     cfg: Config, snapshot: dict, report_md: str, thread: list[dict], question: str, client: Any,
-    max_words: int = WORD_LIMIT, previous: dict | None = None,
+    max_words: int = WORD_LIMIT, previous: dict | None = None, sent_at: datetime | None = None,
 ) -> str:
     """The gaffer's answer to ``question``, or AskUnavailable.
 
@@ -462,8 +563,12 @@ def answer(
     handler; ``client`` is the handler's, built lazily there.
     ``max_words`` is the answer's exclusive word limit, lower than :data:`WORD_LIMIT` when the
     handler will add a prefix. ``previous`` is the run before this one.
+    ``sent_at`` is when he sent it, for the timing line (:func:`timing_line`);
+    without it the line is the plain one.
     """
-    conversation = _Conversation(client, cfg, snapshot, report_md, thread, question, max_words, previous)
+    conversation = _Conversation(
+        client, cfg, snapshot, report_md, thread, question, max_words, previous, sent_at
+    )
     try:
         return conversation.run()
     except anthropic.AnthropicError as error:
@@ -477,7 +582,7 @@ class _Conversation:
     def __init__(
         self, client: Any, cfg: Config, snapshot: dict, report_md: str,
         thread: list[dict], question: str, max_words: int = WORD_LIMIT,
-        previous: dict | None = None,
+        previous: dict | None = None, sent_at: datetime | None = None,
     ) -> None:
         self.max_words = max_words
         self.client = client
@@ -487,7 +592,7 @@ class _Conversation:
             "role": "user",
             "content": [
                 _cached(ask_briefing(snapshot, report_md, previous)),
-                _text(question_block(snapshot, thread, question)),
+                _text(question_block(snapshot, thread, question, sent_at)),
             ],
         }]
         self.requests = 0

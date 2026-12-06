@@ -229,7 +229,9 @@ def _handle(
     text = None
     for _ in range(ATTEMPTS):
         try:
-            text = ask_writer.answer(cfg, snapshot, report_md, thread, raw, budget, max_words, previous)
+            text = ask_writer.answer(
+                cfg, snapshot, report_md, thread, raw, budget, max_words, previous, sent_at=sent_at
+            )
             break
         except Exception as error:  # an API error, an invalid answer, a fault: retried once
             reason = str(error) if isinstance(error, AskUnavailable) else type(error).__name__
