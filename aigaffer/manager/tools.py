@@ -477,6 +477,10 @@ class Finalized:
     chip: str
     chip_justification: str
     rationale: str
+    # What arrived in chip_justification beside a 'none', unchecked: a decline
+    # of the chip the plan was built for is argued there (the loop decides
+    # whether this finalize is one), and anything else is dropped.
+    offered_justification: str = ""
 
 
 def validate_adjustments(
@@ -564,11 +568,12 @@ def validate_finalize(
     # on it. A chip that is played has to be argued for, in this field, in
     # prose, and that check reads the field as sent.
     justification = ""
+    offered = ""
     if chip != NO_CHIP:
         justification = _text(args.get("chip_justification"))
         _check_chip(chip, justification)
-    elif _text(args.get("chip_justification")).strip():
-        print(CHIP_FIELD_DROPPED)
+    else:
+        offered = _text(args.get("chip_justification"))
 
     rationale = _words(args.get("rationale"), "rationale")
     _check_rationale(rationale)
@@ -584,6 +589,7 @@ def validate_finalize(
         chip=chip,
         chip_justification=justification,
         rationale=rationale,
+        offered_justification=offered,
     )
 
 
@@ -756,6 +762,22 @@ def _words(value: object, field: str) -> str:
     if not text:
         raise ToolError(f"{field} cannot be empty — say it in your own words.")
     return text
+
+
+# The short forms a manager writes for each chip, whole words only.
+ABBREVIATIONS = {
+    "bench_boost": "bb", "triple_captain": "tc", "free_hit": "fh", "wildcard": "wc",
+}
+
+
+def names_chip(text: str, chip: str) -> bool:
+    """Whether ``text`` names ``chip``: any spelling of it, "wild card" for
+    the wildcard, or its usual abbreviation (FH, TC, WC, BB) as a word."""
+    spoken = _spoken(text)
+    if _spoken(chip) in spoken or (chip == "wildcard" and "wild card" in spoken):
+        return True
+    short = ABBREVIATIONS.get(chip)
+    return short is not None and re.search(rf"\b{short}\b", spoken) is not None
 
 
 def _spoken(text: str) -> str:

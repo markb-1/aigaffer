@@ -41,22 +41,28 @@ from aigaffer.chips import FREE_HIT
 from aigaffer.config import Config
 from aigaffer.continuity import Call, Continuity, clean_reason, fielded
 from aigaffer.executed import NO_CHIP as NOTHING_ENTERED
-from aigaffer.manager.briefing import format_plans, initial_plan_ids, resolved_lineup
+from aigaffer.manager.briefing import _safe, format_plans, initial_plan_ids, resolved_lineup
 from aigaffer.manager.keep_call import check_call
 from aigaffer.manager.search_health import call_pending, examine
 from aigaffer.manager.tools import (
+    CHIP_FIELD_DROPPED,
+    MARKUP,
     MAX_SEARCHES,
+    MIN_JUSTIFICATION,
     NO_CHIP,
     SYSTEM_PROMPT,
     TOOLS,
     Finalized,
     ToolError,
+    names_chip,
     validate_adjustments,
     validate_finalize,
 )
 from aigaffer.model.xp import PlayerProjection
 from aigaffer.solver.lineup import Lineup, attacking_evs, pick_lineup
+from aigaffer.solver.multiweek import PlannedPath
 from aigaffer.solver.optimizer import Plan
+from aigaffer.solver.plans import SWEEP_TIME_LIMIT
 
 if TYPE_CHECKING:  # the orchestrator imports the manager, so never the reverse
     from aigaffer.orchestrator import PipelineInputs, SolveResult
@@ -211,6 +217,20 @@ Resolver = Callable[
     [dict[int, float]], tuple["SolveResult", dict[int, PlayerProjection]]
 ]
 
+# One more window solve on a board with the week-1 chip pinned: what the
+# orchestrator builds over plans.solve_window. (board, (chip, True)) in, the
+# plan and its path out, or None for no answer.
+Replanner = Callable[[dict, tuple[str, bool]], "tuple[Plan, PlannedPath] | None"]
+
+# A plan whose net and path assume a chip this week that is not the chip he
+# finalized is re-planned once, in the conversation when there is time: one
+# window solve with the week-1 chip pinned to his. The two outcomes the record
+# keeps, and the lines the log keeps.
+REPLANNED = "replanned"
+NOT_REPLANNED = "not_replanned"
+REPLAN_FAILED = "re-plan failed: {reason}"
+DECLINE_UNARGUED = "chip declined without news: decline unargued, accepted ({chips})"
+
 
 @dataclass
 class ManagerDecision:
@@ -272,6 +292,17 @@ class ManagerDecision:
     # Why it is not the earlier call, as the report prints it after "because".
     # None for a week that keeps it, has none, or is the solver's.
     change_reason: str | None = None
+    # The re-plan of a plan whose week-1 chip he overruled, when there was
+    # one (see _Conversation._replanned): status, pin, the id offered, how it
+    # was adopted, and whether the solve proved. None when no chip was
+    # overruled, or the conversation left the re-plan to the orchestrator.
+    replan: dict | None = None
+    # Whether this run's one re-plan solve has been spent, so the orchestrator
+    # never spends a second.
+    replan_spent: bool = False
+    # The board the projections in force were solved on (plans.Sweep.board):
+    # the orchestrator's re-plan asks it when the conversation could not.
+    board: dict | None = None
 
 
 def run_manager(
@@ -285,6 +316,7 @@ def run_manager(
     *,
     today: date | None = None,
     continuity: Continuity | None = None,
+    replanner: Replanner | None = None,
 ) -> ManagerDecision:
     """Put the week to the manager and come back with a decision, always.
 
@@ -313,6 +345,11 @@ def run_manager(
     ``continuity`` is the call made earlier this gameweek, which a decision is
     held to unless something is new (:mod:`aigaffer.manager.keep_call`). None,
     the default, holds it to nothing.
+
+    ``replanner`` is one window solve with the week-1 chip pinned, spent at
+    most once a conversation on a decision that overrules the chip its plan
+    was built for (:meth:`_Conversation._replanned`). None leaves any such
+    decision to the orchestrator's own re-plan.
     """
     conversation = None
     try:
@@ -326,6 +363,7 @@ def run_manager(
             resolver,
             today or datetime.now(UTC).date(),
             continuity,
+            replanner,
         )
         return conversation.run()
     except (
@@ -407,8 +445,27 @@ class _Conversation:
         resolver: Resolver,
         today: date,
         continuity: Continuity | None = None,
+        replanner: Replanner | None = None,
     ) -> None:
         self.today = today
+        self.replanner = replanner
+        # The board of the projections in force: the briefing's solve's, then
+        # each re-solve's. A re-plan is asked on it, so its plan is costed on
+        # the numbers the decision is.
+        self.board: dict | None = solve0.board
+        # Each solve's own pick, by solve index: a plan finalized off a solve
+        # whose pick played a chip this week declines that chip too.
+        self.choices: dict[int, Plan] = {0: solve0.choice}
+        # The one re-plan a conversation may spend, the record of it, and the
+        # id of the plan it offered.
+        self.replan_spent = False
+        self.replan: dict | None = None
+        self.offered: int | None = None
+        # The argument for declining the plan's chip, once made, carried to a
+        # later finalize that has none; and whether a missing one has already
+        # been sent back (once only).
+        self.declined_why = ""
+        self.decline_refused = False
         self.continuity = continuity
         # A legal decision sent back for changing the earlier call, the latest
         # of them, and how many there have been.
@@ -797,7 +854,10 @@ class _Conversation:
         first = len(self.registry)
         fresh = [(first + offset, plan) for offset, plan in enumerate(solved.plans)]
         self.registry.update(fresh)
-        self.solve_of.update(dict.fromkeys(dict(fresh), max(self.solve_of.values(), default=0) + 1))
+        index = max(self.solve_of.values(), default=0) + 1
+        self.solve_of.update(dict.fromkeys(dict(fresh), index))
+        self.choices[index] = solved.choice
+        self.board = solved.board
         pick = next((pid for pid, plan in fresh if plan is solved.choice), None)
         # The pick's eleven and bench, on the projections now in force: the
         # very lineup _decide would build if he finalized it.
@@ -834,10 +894,17 @@ class _Conversation:
         with — :func:`pick_lineup` on the chosen plan's squad, on the
         projections now in force — so a captain who passes the check is a
         captain who is in the team we enter.
+
+        Then, in this order: a chip he overrules has to be argued
+        (:meth:`_declined`), the earlier call is held (:meth:`_kept`), and a
+        plan whose net assumed a chip he is not playing is re-planned
+        (:meth:`_replanned`) — last, so the one re-plan solve is spent only on
+        a decision that would otherwise be entered.
         """
         final = validate_finalize(
             args, self.registry, lambda plan: self._lineup(plan).xi
         )
+        justification = self._declined(final)
         lineup = self._lineup(final.plan)
         applied, unapplied = self._split()
         decision = ManagerDecision(
@@ -846,7 +913,7 @@ class _Conversation:
             captain=final.captain,
             vice=final.vice,
             chip=final.chip,
-            chip_justification=final.chip_justification,
+            chip_justification=justification,
             rationale=final.rationale,
             adjustments=applied,
             unapplied=unapplied,
@@ -859,8 +926,213 @@ class _Conversation:
             projections=self.projections,
             # A copy: the ids he chose among, frozen at the moment he chose.
             registry=dict(self.registry),
+            replan_spent=self.replan_spent,
+            board=self.board,
         )
-        return replace(decision, change_reason=self._kept(args, final, decision))
+        decision = replace(decision, change_reason=self._kept(args, final, decision))
+        return self._replanned(final, decision)
+
+    def _entered(self) -> str:
+        executed = self.inputs.executed
+        return executed.chip if executed is not None else NOTHING_ENTERED
+
+    def _overruled(self, final: Finalized) -> list[str]:
+        """The chips this finalize declines: the plan's own week-1 chip, and
+        the week-1 chip of the pick of the solve the plan came from — choosing
+        another plan off that board declines the pick's chip as surely as
+        finalizing 'none' on it. None once the owner has entered a chip: the
+        week's is his."""
+        if self._entered() != NOTHING_ENTERED:
+            return []
+        pick = self.choices.get(self.solve_of.get(final.plan_id, -1))
+        chips = {_week1(final.plan), *([_week1(pick)] if pick is not None else [])}
+        return sorted(chip for chip in chips if chip not in (NO_CHIP, final.chip))
+
+    def _declined(self, final: Finalized) -> str:
+        """The chip_justification this decision keeps — and, when it declines
+        a chip the solver planned for this week, the check that it says why.
+
+        A decline is argued in chip_justification, naming the chip and the
+        news (the playbook's rule). Missing, it is sent back once, while there
+        is room to ask again; a second miss, or one with no room left, is
+        accepted and logged, because a decision that could be entered is
+        never worth the week. An argument made once is carried to a later
+        finalize — the re-planned plan he takes after it — that has none."""
+        declined = self._overruled(final)
+        if final.chip != NO_CHIP:
+            text = final.chip_justification
+        elif declined:
+            text = final.offered_justification
+        else:
+            if final.offered_justification.strip():
+                print(CHIP_FIELD_DROPPED)
+            return ""
+        if not declined:
+            return text
+        if not text.strip() and self.declined_why:
+            text = self.declined_why
+        problem = _decline_problem(text, declined, final.chip)
+        if problem is None:
+            self.declined_why = text
+            return text
+        if not self.decline_refused and self._may_insist():
+            self.decline_refused = True
+            raise ToolError(problem)
+        print(DECLINE_UNARGUED.format(chips=", ".join(declined)))
+        return "" if MARKUP.search(text) else text
+
+    def _room_to_replan(self) -> bool:
+        """Time for one window solve and a turn to read its answer in."""
+        return (
+            monotonic() - self.started
+            < TIME_BUDGET_SECONDS - INSIST_FLOOR_SECONDS - SWEEP_TIME_LIMIT
+        )
+
+    def _replanned(self, final: Finalized, decision: ManagerDecision) -> ManagerDecision:
+        """The decision, with a plan whose net and path assume the chip he
+        finalized — or the correction that shows him that plan first.
+
+        A plan off the window carries the chip it was built for this week
+        (``path.week1_chip``); its net counts that chip and its later weeks
+        plan around it. Finalized with another chip, both describe a week
+        nobody is playing. So the window is asked once more, the week-1 chip
+        pinned to his (``("none", True)`` for no chip), on the board of the
+        projections in force:
+
+        - the same opening — the same transfers, and the same fifteen fielded
+          this week — is adopted at once: the instruction is unchanged and
+          only the numbers behind it are now his week's;
+        - a different opening is put to him under a new id, his decision held
+          meanwhile, because the moves he would send are his to choose;
+        - no answer, a failure, or no time to put it to him leaves his plan
+          as he finalized it, marked not re-planned, and the report then
+          prints neither its net nor its road.
+
+        Once a conversation: finalized again over the same mismatch, it is
+        accepted as not re-planned and the window is not asked twice. A
+        decision that leaves no time for the solve is left unmarked, for the
+        orchestrator's own re-plan to try.
+        """
+        plan, chip = final.plan, decision.chip
+        consistent = (
+            plan.path is None
+            or self._entered() != NOTHING_ENTERED
+            or plan.path.week1_chip == chip
+        )
+        if consistent:
+            if self.replan is None:
+                return decision
+            adopted = "taken" if final.plan_id == self.offered else "other"
+            record = {**self.replan, "status": REPLANNED, "adopted": adopted, "reason": None}
+            return replace(decision, replan=record, replan_spent=True)
+        if self.replan_spent:
+            record = {
+                **(self.replan or {}),
+                "status": NOT_REPLANNED,
+                "adopted": None,
+                "reason": "finalized again over the chip after the re-plan",
+            }
+            return replace(decision, replan=record, replan_spent=True)
+        if self.replanner is None or self.board is None or not self._room_to_replan():
+            return decision
+
+        pin = (chip, True)
+        self.replan_spent = True
+        self.replan = {
+            "status": NOT_REPLANNED, "where": "conversation", "pin": list(pin),
+            "offered": None, "adopted": None, "proven": None, "objective": None,
+            "reason": None,
+        }
+        try:
+            answer = self.replanner(self.board, pin)
+        except Exception as error:  # the re-plan, not the week
+            print(REPLAN_FAILED.format(reason=type(error).__name__))
+            answer = None
+            self.replan["reason"] = f"the re-plan failed ({type(error).__name__})"
+        if answer is None:
+            self.replan["reason"] = self.replan["reason"] or "the re-plan reached no plan"
+            return replace(decision, replan=dict(self.replan), replan_spent=True)
+
+        fresh = answer[0]
+        self.replan.update(
+            proven=fresh.path.proven if fresh.path is not None else None,
+            objective=fresh.objective,
+        )
+        if same_opening(fresh, plan, chip):
+            record = {**self.replan, "status": REPLANNED, "adopted": "same_moves"}
+            self.replan = record
+            return replace(decision, plan=fresh, replan=record, replan_spent=True)
+        if not self._may_insist():
+            self.replan["reason"] = "no time to offer the re-planned plan"
+            return replace(decision, replan=dict(self.replan), replan_spent=True)
+
+        offered = len(self.registry)
+        self.registry[offered] = fresh
+        # Solved on the board in force, so it belongs with the latest solve:
+        # its net compares with that solve's plans, and the earlier call's
+        # plan there is the one that keeps it.
+        self.solve_of[offered] = max(self.solve_of.values(), default=0)
+        self.offered = offered
+        self.replan["offered"] = offered
+        self.held = replace(
+            decision,
+            replan={
+                **self.replan,
+                "reason": "the conversation ended after the re-plan was offered",
+            },
+            replan_spent=True,
+        )
+        raise ToolError(self._offer(final, chip, offered, fresh))
+
+    def _offer(self, final: Finalized, chip: str, offered: int, fresh: Plan) -> str:
+        """The re-planned plan put to him: why, its line and its eleven, and
+        what each finalize from here does."""
+        built = _week1(final.plan)
+        was = f"the {_said(built)} this week" if built != NO_CHIP else "no chip this week"
+        played = "no chip" if chip == NO_CHIP else f"the {_said(chip)}"
+        now = (
+            f"without the {_said(built)} this week"
+            if chip == NO_CHIP
+            else f"with the {_said(chip)} this week"
+        )
+        rough = (
+            " It is rough: the solver stopped on its time limit before proving it."
+            if fresh.path is not None and not fresh.path.proven
+            else ""
+        )
+        event = self.inputs.event.id
+        parts = [
+            f"Not sent yet. You finalized {played} on plan {final.plan_id}, which"
+            f" was built for {was}: its net and its road ahead assume a week you"
+            " are not playing. The solver re-planned the window"
+            f" {now}, as plan {offered}.{rough}",
+            format_plans(
+                [(offered, fresh)], self.inputs.players, self.clubs, self.projections, offered
+            ),
+            resolved_lineup(self._lineup(fresh), self.inputs.players, event, offered),
+        ]
+        if chip == FREE_HIT and fresh.path is not None and fresh.path.week1_freehit_xi:
+            parts.append(
+                "The free hit's eleven this week: "
+                + ", ".join(
+                    _safe(self.inputs.players[pid].web_name)
+                    for pid in fresh.path.week1_freehit_xi
+                    if pid in self.inputs.players
+                )
+                + "."
+            )
+        if self.continuity is not None and fielded(fresh, chip) != self.continuity.earlier.squad:
+            parts.append(
+                f"Plan {offered} changes the call made earlier this gameweek: if you"
+                " take it, give change_reason in the same finalize (and"
+                " change_player_id for the news behind it)."
+            )
+        parts.append(
+            f"Finalize plan {offered} with chip '{chip}' to send it. If you finalize"
+            f" plan {final.plan_id} again, its net and road ahead will be reported"
+            " as not re-planned."
+        )
+        return "\n\n".join(parts)
 
     def _kept(self, args: dict, final: Finalized, decision: ManagerDecision) -> str | None:
         """The reason this decision changes the earlier call, if it does; or
@@ -1135,3 +1407,48 @@ def _earlier(first: int) -> str:
     if first == 1:
         return "Plan 0 is"
     return f"Plans numbered 0-{first - 1} are"
+
+
+def _week1(plan: Plan) -> str:
+    """The chip a plan plays this week: its path's, none without a path."""
+    return plan.path.week1_chip if plan.path is not None else NO_CHIP
+
+
+def _said(chip: str) -> str:
+    return chip.replace("_", " ")
+
+
+def same_opening(fresh: Plan, plan: Plan, chip: str) -> bool:
+    """Whether ``fresh`` sends exactly what ``plan`` sends with ``chip``
+    played: the same transfers, and the same fifteen fielded this week — a
+    free hit's temporary team included, which the transfers alone never
+    show."""
+    return (
+        set(fresh.transfers_in) == set(plan.transfers_in)
+        and set(fresh.transfers_out) == set(plan.transfers_out)
+        and fielded(fresh, chip) == fielded(plan, chip)
+    )
+
+
+def _decline_problem(text: str, declined: list[str], chip: str) -> str | None:
+    """What is wrong with the argument for declining ``declined``, or None.
+
+    The same crude tests the argument for playing a chip gets: long enough to
+    be one, plain prose, and about the chip — here each chip declined, by any
+    of its names."""
+    named = all(names_chip(text, kind) for kind in declined)
+    if (
+        not MARKUP.search(text)
+        and len(text.strip()) >= MIN_JUSTIFICATION
+        and named
+    ):
+        return None
+    chips = " and the ".join(_said(kind) for kind in declined)
+    keep = declined[0]
+    return (
+        f"The solver planned the {chips} for this week, and declining it takes"
+        " team news: say in chip_justification which chip you decline and the"
+        " news that makes its week a dud, in plain prose"
+        f" ({MIN_JUSTIFICATION} characters at least). Or finalize the plan with"
+        f" chip '{keep}'."
+    )
