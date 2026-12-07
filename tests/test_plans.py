@@ -743,3 +743,84 @@ def test_the_sweep_limit_is_long_enough_to_find_the_plan_a_proof_finds():
     # plan and with its chips in other weeks; forty-five found the proven
     # plan. A cut below that is a cut in the plan, not only in the proof.
     assert SWEEP_TIME_LIMIT >= 45
+
+
+# --- The board a later solve re-asks the window on --------------------------
+
+
+def test_a_windowed_sweep_hands_back_the_board_it_solved_on(monkeypatch):
+    # One more question about the same window — a chip pinned, a count given a
+    # longer limit — must be asked on the very board the sweep answered, the
+    # hoisted free-hit prices included, or the two answers are not comparable.
+    prices = {1: (99.0, list(range(16, 31)), list(range(16, 27)))}
+    calls = stub_optimize_path(monkeypatch, windows(range(4)))
+    stub_free_hit_prices(monkeypatch, prices)
+
+    sweep = plans_module.sweep_plans(
+        PLAYERS, XP, SQUAD, bank=25, free_transfers=1,
+        projections_events=EVENTS, decay=0.9, held_chips=whole_season(FREE_HIT),
+        selling_prices={1: 45}, bars={"free_hit@38": {10: 3.0}},
+    )
+
+    board = sweep.board
+    assert board is not None
+    assert board["freehit_prices"] is prices
+    assert board["events"] is EVENTS and board["decay"] == 0.9
+    assert board["bank"] == 25 and board["free_transfers"] == 1
+    assert board["selling_prices"] == {1: 45}
+    assert board["bars"] == {"free_hit@38": {10: 3.0}}
+    assert board["held_chips"] == whole_season(FREE_HIT)
+    # Everything a sweep solve was handed but its count and its limit.
+    first = dict(calls[0])
+    for key in ("forced_first_transfers", "time_limit"):
+        first.pop(key)
+    assert {key: board[key] for key in first} == first
+
+
+def test_a_sweep_the_window_did_not_answer_hands_back_no_board(monkeypatch):
+    stub_optimize_path(monkeypatch, dict.fromkeys(range(4)))
+    stub_optimize(monkeypatch, {n: canned(n, 90.0 + n) for n in range(4)})
+
+    sweep = plans_module.sweep_plans(
+        PLAYERS, XP, SQUAD, bank=0, free_transfers=1, projections_events=EVENTS,
+    )
+
+    assert sweep.board is None
+
+
+def test_solve_window_asks_the_board_once_with_the_pin_and_limit_given(monkeypatch):
+    seen: list[dict] = []
+
+    def fake(**kwargs):
+        seen.append(kwargs)
+        plan = canned_path(2, 50.0)[0]
+        return plan, plan.path
+
+    monkeypatch.setattr(plans_module, "optimize_path", fake)
+    board = {"players": PLAYERS, "projections": XP, "events": EVENTS}
+
+    answer = plans_module.solve_window(board, pin_chip=(FREE_HIT, False))
+
+    assert answer is not None and answer[0].objective == 50.0
+    assert seen == [
+        {
+            **board,
+            "forced_first_transfers": None,
+            "time_limit": SWEEP_TIME_LIMIT,
+            "pin_chip": (FREE_HIT, False),
+        }
+    ]
+
+
+def test_solve_window_without_a_pin_sends_none(monkeypatch):
+    # The sweep's own stubs and older callers take no pin_chip at all.
+    seen: list[dict] = []
+
+    def fake(**kwargs):
+        seen.append(kwargs)
+        return None
+
+    monkeypatch.setattr(plans_module, "optimize_path", fake)
+
+    assert plans_module.solve_window({"events": EVENTS}, count=2, time_limit=180) is None
+    assert seen == [{"events": EVENTS, "forced_first_transfers": 2, "time_limit": 180}]

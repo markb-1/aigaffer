@@ -254,6 +254,11 @@ def build_snapshot(
                 if decision.get("change_reason")
                 else {}
             ),
+            # Whether the solve behind the plan proved it, and the longer
+            # solve spent on proving it; absent on records from before either
+            # was kept, which the long read then says nothing about.
+            **({"proven": decision["proven"]} if "proven" in decision else {}),
+            **({"proof": dict(decision["proof"])} if decision.get("proof") else {}),
         },
         "chip_evs": dict(chip_evs),
         # The wildcard row's record; absent on snapshots written before the

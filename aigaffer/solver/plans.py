@@ -29,7 +29,7 @@ to label a report reads that.
 
 import sys
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import monotonic
 
 from aigaffer.chips import HeldChip, playable_in
@@ -61,6 +61,32 @@ from aigaffer.solver.optimizer import MAX_TRANSFERS, Plan, Week1Lock, optimize
 # and the budget it has to fit is set out in the manager (agent.py). The test
 # in tests/test_plans.py holds a full sweep to six minutes.
 SWEEP_TIME_LIMIT = 45
+
+# One solve at a longer limit, spent on the plan the sweep recommends (the
+# proof, :class:`Proof`). On the box that runs the reports — one slow core —
+# the sweep's forty-five seconds prove almost nothing, and an unproven
+# incumbent can sit a point or three below its count's optimum, more than the
+# margins the chip weeks and the ranking are decided on. Measured there on a
+# GW15 board with three chips to place: the free solve proved in 162 s, counts
+# 0, 2 and 3 in 80–110 s, and count 1 was still unproven at 180 s but 2.8
+# points better than its 45 s answer. A hundred and eighty is the round limit
+# that covers the slowest that proved. The margin is the model's build and
+# CBC's start on top of the limit (180.5 s wall was measured at 180), so a
+# proof that may start is one that will finish by the caller's deadline.
+PROOF_TIME_LIMIT = 180
+PROOF_MARGIN = 15
+
+# What became of the proof (Proof.status).
+PROOF_PROVEN = "proven"
+PROOF_UNPROVEN = "unproven"
+PROOF_ALREADY = "already_proven"
+PROOF_NO_TIME = "no_time"
+PROOF_NO_ANSWER = "no_answer"
+PROOF_WORSE = "worse"
+PROOF_ERROR = "error"
+# How much better an answer must be to count as better, and how much worse
+# before a proven one is a contradiction rather than rounding.
+PROOF_EPSILON = 1e-6
 
 
 # What the wildcard row says when it has a number, and each reason it does
@@ -148,11 +174,73 @@ def unavailable(status: str, events: Iterable[int] = ()) -> WildcardNow:
 
 
 @dataclass(frozen=True)
+class Proof:
+    """The longer solve spent on the sweep's recommendation, and what came of it.
+
+    ``count`` is the opening count the recommendation was solved at, None for
+    the sweep's unpinned (free) solve — which, unpinned, can come back with a
+    different number of moves (``moves_before`` / ``moves_after``). ``before``
+    is the sweep's objective and ``after`` the proof's, when it answered.
+
+    It is adopted when it is strictly better, or proven and no worse: proof is
+    worth having even at the same number. An answer no better and no surer is
+    not adopted, since a different chip week at an equal objective is the
+    run-to-run churn the proof exists to stop. ``changed`` says the adopted
+    plan differs from the sweep's: another fifteen, or other chip weeks.
+
+    ``plan`` is the plan this speaks for — the adopted answer, or the sweep's
+    own when it was kept — so a reader can tell whether the plan it is about
+    to send is the one that was proven (identity, not equality: a re-plan or
+    the gaffer's own pick is a different plan). ``proven`` is that plan's.
+    """
+
+    status: str
+    count: int | None = None
+    limit: int = PROOF_TIME_LIMIT
+    seconds: float = 0.0
+    before: float | None = None
+    after: float | None = None
+    adopted: bool = False
+    changed: bool = False
+    moves_before: int | None = None
+    moves_after: int | None = None
+    proven: bool = False
+    plan: Plan | None = field(default=None, compare=False, repr=False)
+
+    def record(self) -> dict:
+        """The decision record's ``proof``."""
+        return {
+            "status": self.status,
+            "count": self.count,
+            "limit": self.limit,
+            "seconds": round(self.seconds, 1),
+            "before": self.before,
+            "after": self.after,
+            "adopted": self.adopted,
+            "changed": self.changed,
+            "moves_before": self.moves_before,
+            "moves_after": self.moves_after,
+            "proven": self.proven,
+        }
+
+
+@dataclass(frozen=True)
 class Sweep:
-    """The shortlist, and the wildcard row priced off the same board."""
+    """The shortlist, and the wildcard row priced off the same board.
+
+    ``board`` is every argument the window's solves were handed but the
+    opening count and the time limit — the hoisted free-hit prices included —
+    so a later question about the same window (:func:`solve_window`) is asked
+    on the board this sweep answered. None when the window did not answer and
+    the shortlist is the single-week solver's.
+    """
 
     plans: list[Plan]
     wildcard: WildcardNow
+    board: dict | None = None
+    # The proof spent on the recommendation (:class:`Proof`): None when no
+    # deadline was given, and when the window did not answer.
+    proof: Proof | None = None
 
 
 def _logged_path(
@@ -174,6 +262,27 @@ def _logged_path(
         state = "proven" if answer[1].proven else "unproven"
     print(f"solver: window {label}: {took:.1f}s, {state}", file=sys.stderr)
     return answer
+
+
+def solve_window(
+    board: dict,
+    *,
+    count: int | None = None,
+    pin_chip: tuple[str, bool] | None = None,
+    time_limit: int = SWEEP_TIME_LIMIT,
+    label: str | None = None,
+) -> tuple[Plan, PlannedPath] | None:
+    """One more window solve on a sweep's ``board`` (:attr:`Sweep.board`).
+
+    ``count`` pins the opening moves (None leaves them free, under the usual
+    cap), ``pin_chip`` fixes one chip's week-1 decision as
+    :func:`~aigaffer.solver.multiweek.optimize_path` reads it, and the solve
+    is logged like every sweep solve. A None ``pin_chip`` is not sent at all.
+    Raises whatever the solver raises: the caller decides what a failed extra
+    solve costs, and it is never the week.
+    """
+    extra = {} if pin_chip is None else {"pin_chip": pin_chip}
+    return _logged_path(count, label=label, time_limit=time_limit, **board, **extra)
 
 
 def transfer_counts(free_transfers: int) -> tuple[int, ...]:
@@ -225,6 +334,7 @@ def sweep_plans(
     selling_prices: dict[int, int] | None = None,
     lock: Week1Lock | None = None,
     price_wildcard: bool = False,
+    prove_by: float | None = None,
 ) -> Sweep:
     """Candidate plans, best objective first, and — with ``price_wildcard`` —
     the wildcard row (:class:`WildcardNow`) priced off the same board.
@@ -271,6 +381,13 @@ def sweep_plans(
     one more solve per engine that is not pinned to a count, since pinning a
     count keeps the cap a wildcard lifts.
 
+    ``prove_by`` is a :func:`time.monotonic` deadline for the proof
+    (:class:`Proof`): once the window has a recommendation, the solve that
+    produced it is asked again at :data:`PROOF_TIME_LIMIT`, if that can finish
+    by then, and a better or proven answer takes its place before the shortlist
+    is drawn and the wildcard row priced. None — the default, and every caller
+    but the report's — asks nothing more, and the sweep is what it always was.
+
     A transfer count the budget or the pool cannot support comes back from
     the optimizer as None and is simply left out — infeasible is an answer,
     and a squad with nothing worth buying should say so by offering fewer
@@ -312,30 +429,32 @@ def sweep_plans(
             else None
         )
         if not fh_playable or freehit_prices is not None:
+            # Everything every window solve below is handed but its count and
+            # its limit: the board a later question re-asks (solve_window).
+            board = dict(
+                players=players,
+                projections=xp,
+                current_squad=current_squad,
+                bank=bank,
+                free_transfers=free_transfers,
+                events=projections_events,
+                decay=decay,
+                held_chips=held_chips,
+                freehit_prices=freehit_prices,
+                selling_prices=selling_prices,
+                bars=bars,
+                lock=lock,
+            )
             # The window reads a free-transfer bank as five at the most, so a
             # sixth forced opening move is a question about a board it does not
             # believe in. Below that the counts are the single-week solver's own.
             opened: list[Plan | None] = []
-            for count in (
+            asked = list(
                 (0,) if hold
                 else transfer_counts(min(free_transfers, MAX_FREE_TRANSFERS))
-            ):
-                answer = _logged_path(
-                    count,
-                    players=players,
-                    projections=xp,
-                    current_squad=current_squad,
-                    bank=bank,
-                    free_transfers=free_transfers,
-                    events=projections_events,
-                    decay=decay,
-                    time_limit=SWEEP_TIME_LIMIT,
-                    held_chips=held_chips,
-                    freehit_prices=freehit_prices,
-                    selling_prices=selling_prices,
-                    bars=bars,
-                    lock=lock,
-                )
+            )
+            for count in asked:
+                answer = _logged_path(count, time_limit=SWEEP_TIME_LIMIT, **board)
                 # The path comes back beside the plan and is already on it, so
                 # the second half of the pair is nothing the shortlist carries.
                 opened.append(answer[0] if answer is not None else None)
@@ -361,26 +480,19 @@ def sweep_plans(
                     for chip in playable_in(held_chips, projections_events[:1])
                 )
             ):
-                solve_kwargs = dict(
-                    players=players,
-                    projections=xp,
-                    current_squad=current_squad,
-                    bank=bank,
-                    free_transfers=free_transfers,
-                    events=projections_events,
-                    decay=decay,
-                    time_limit=SWEEP_TIME_LIMIT,
-                    held_chips=held_chips,
-                    freehit_prices=freehit_prices,
-                    selling_prices=selling_prices,
-                    bars=bars,
-                    lock=lock,
-                )
+                solve_kwargs = dict(board, time_limit=SWEEP_TIME_LIMIT)
                 answer = _logged_path(None, **solve_kwargs)
                 free_answer = answer
                 opened.append(answer[0] if answer is not None else None)
+                asked.append(None)
 
             planned = _shortlist(opened)
+            proof = None
+            if planned and prove_by is not None:
+                proof, free_answer = _prove(
+                    opened, asked, recommend(planned), board, prove_by, free_answer
+                )
+                planned = _shortlist(opened)
             if planned:
                 wildcard = (
                     _priced_wildcard(
@@ -390,7 +502,7 @@ def sweep_plans(
                     if price_wildcard
                     else unavailable(NOT_ASKED, projections_events)
                 )
-                return Sweep(planned, wildcard)
+                return Sweep(planned, wildcard, board, proof)
 
     counts = (0,) if hold else transfer_counts(free_transfers)
     solved = [
@@ -414,6 +526,85 @@ def sweep_plans(
     # against; the single-week solver plays no chips.
     status = _unwindowed_status(held_chips, projections_events, lock) if price_wildcard else NOT_ASKED
     return Sweep(_shortlist(solved), unavailable(status, projections_events or ()))
+
+
+def _prove(
+    opened: list[Plan | None],
+    asked: list[int | None],
+    choice: Plan,
+    board: dict,
+    prove_by: float,
+    free_answer: tuple[Plan, PlannedPath] | None,
+) -> tuple[Proof, tuple[Plan, PlannedPath] | None]:
+    """The proof of ``choice``, never raising, and the free answer as it now
+    stands.
+
+    ``opened`` is the sweep's slots and ``asked`` the opening count each was
+    solved at (None for the free solve); an adopted answer is written into
+    ``choice``'s slot in place, any other slot holding the same fifteen
+    dropped so the shortlist cannot keep a worse copy of it. Only that slot
+    can go up, so the recommendation stays on it. When the slot is the free
+    solve's, the free answer handed back is the proof's, for the wildcard row
+    to price its covering side on.
+    """
+    slot = next(index for index, plan in enumerate(opened) if plan is choice)
+    count = asked[slot]
+    moves = len(choice.transfers_in)
+    kept = dict(count=count, before=choice.objective, moves_before=moves, plan=choice)
+    if choice.path.proven:
+        return Proof(PROOF_ALREADY, proven=True, limit=0, **kept), free_answer
+    if monotonic() + PROOF_TIME_LIMIT + PROOF_MARGIN > prove_by:
+        return Proof(PROOF_NO_TIME, limit=0, **kept), free_answer
+
+    label = f"proof {'free' if count is None else count}"
+    started = monotonic()
+    try:
+        answer = solve_window(board, count=count, time_limit=PROOF_TIME_LIMIT, label=label)
+    except Exception as error:  # the proof, never the sweep
+        print(f"solver: {label} skipped: {type(error).__name__}", file=sys.stderr)
+        return Proof(PROOF_ERROR, seconds=monotonic() - started, **kept), free_answer
+    seconds = monotonic() - started
+    if answer is None:
+        return Proof(PROOF_NO_ANSWER, seconds=seconds, **kept), free_answer
+
+    plan, path = answer
+    after = plan.objective
+    common = dict(
+        count=count, seconds=seconds, before=choice.objective, after=after,
+        moves_before=moves,
+    )
+    better = after > choice.objective + PROOF_EPSILON
+    no_worse = after >= choice.objective - PROOF_EPSILON
+    if not (better or (path.proven and no_worse)):
+        status = PROOF_WORSE if not no_worse else PROOF_UNPROVEN
+        return Proof(status, moves_after=len(plan.transfers_in), plan=choice, **common), free_answer
+
+    squad = sorted(plan.squad)
+    for index, other in enumerate(opened):
+        if index != slot and other is not None and sorted(other.squad) == squad:
+            opened[index] = None
+    opened[slot] = plan
+    changed = sorted(choice.squad) != squad or _chip_weeks(choice) != _chip_weeks(plan)
+    return (
+        Proof(
+            PROOF_PROVEN if path.proven else PROOF_UNPROVEN,
+            adopted=True,
+            changed=changed,
+            moves_after=len(plan.transfers_in),
+            proven=path.proven,
+            plan=plan,
+            **common,
+        ),
+        answer if count is None else free_answer,
+    )
+
+
+def _chip_weeks(plan: Plan) -> tuple:
+    path = plan.path
+    return (
+        path.week1_chip,
+        tuple((move.event, move.chip) for move in path.moves if move.chip != "none"),
+    )
 
 
 def _unwindowed_status(

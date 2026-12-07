@@ -652,3 +652,19 @@ def test_the_table_reads_back_as_it_was_built(tmp_path):
     write_snapshot(tmp_path, 8, "early", built)
 
     assert latest_snapshot(tmp_path)["table"] == TABLE
+
+
+def test_whether_the_plan_was_proven_is_kept_with_its_proof():
+    proof = {"status": "proven", "count": 0, "limit": 180, "seconds": 81.2,
+             "before": 268.07, "after": 268.446, "adopted": True, "changed": True,
+             "moves_before": 0, "moves_after": 0, "proven": True}
+    kept = snapshot(decision={**DECISION, "proven": True, "proof": proof})["decision"]
+
+    assert kept["proven"] is True
+    assert kept["proof"] == proof and kept["proof"] is not proof
+
+
+def test_a_record_from_before_proofs_keeps_neither():
+    kept = snapshot()["decision"]
+
+    assert "proven" not in kept and "proof" not in kept

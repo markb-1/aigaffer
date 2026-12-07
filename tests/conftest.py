@@ -24,6 +24,16 @@ def no_anthropic_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def no_scheduler_role(monkeypatch):
+    """Run every test as neither scheduler. CI runs under GITHUB_ACTIONS=true,
+    which is the backup's role: a CLI test there would fetch the real
+    repository's run claim and could stand down on it. The VM's tick label is
+    the primary's, which pushes one. A test that wants a role sets it."""
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("AIGAFFER_TICK_LABEL", raising=False)
+
+
 class AnthropicUnreachable(Exception):
     """What the detailed writer's client raises in a test that did not script one."""
 
