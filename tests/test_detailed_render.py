@@ -822,3 +822,44 @@ def test_the_column_is_the_current_snapshots_alone():
     assert "Last 5" not in old_last and "Minutes check" not in old_last
     for heading in ("Transfers", "Your squad"):
         assert _section(old_last, heading) == _section(alone, heading)
+
+
+# --- whether the solver proved the plan --------------------------------------
+
+
+def _proved(**decision):
+    return _section(
+        render_detailed([snap(decision={**snap()["decision"], **decision})], "d"), "The plan"
+    )
+
+
+PROOF = {"status": "proven", "count": 0, "limit": 180, "seconds": 81.2,
+         "before": 268.07, "after": 268.446, "adopted": True, "changed": False,
+         "moves_before": 0, "moves_after": 0, "proven": True}
+
+
+def test_a_proven_plan_says_so_with_its_confirmation_solve():
+    assert (
+        "Solver: proven the best plan from its opening moves (confirmation solve: 81 s)."
+        in _proved(proven=True, proof=PROOF)
+    )
+
+
+def test_a_plan_the_sweep_proved_needs_no_confirmation_to_say_so():
+    section = _proved(proven=True)
+
+    assert "Solver: proven the best plan from its opening moves." in section
+
+
+def test_an_unproven_plan_is_marked_rough():
+    timed_out = {**PROOF, "status": "unproven", "seconds": 180.4, "proven": False}
+
+    assert (
+        "Solver: rough — the solve stopped on its time limit, even at 180 s."
+        in _proved(proven=False, proof=timed_out)
+    )
+    assert "Solver: rough — the solve stopped on its time limit." in _proved(proven=False)
+
+
+def test_a_snapshot_from_before_proofs_says_nothing_about_them():
+    assert "Solver:" not in _proved()

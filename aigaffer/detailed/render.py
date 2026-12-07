@@ -233,7 +233,25 @@ def _plan_section(cur: dict) -> list[str]:
         f" net {plan['net']:.2f} (after hits and charges, plus the credit for"
         f" free transfers kept); {plural(plan['hits'], 'hit')}; bank {price(cur['bank'])}.",
     ]
-    return out + _minutes_notes(cur) + _provenance(cur)
+    return out + _solver_note(cur) + _minutes_notes(cur) + _provenance(cur)
+
+
+def _solver_note(cur: dict) -> list[str]:
+    """Whether the solver proved the plan or stopped on its time limit, which
+    is what "rough" means anywhere in this report. Nothing on a snapshot from
+    before it was kept, or a plan off the single-week solver (no window, no
+    time limit to stop on)."""
+    decision = cur["decision"]
+    if "proven" not in decision:
+        return []
+    proof = decision.get("proof") or {}
+    if decision["proven"]:
+        seconds = proof.get("seconds") if proof.get("status") == "proven" else None
+        detail = "" if seconds is None else f" (confirmation solve: {seconds:.0f} s)"
+        return ["", f"Solver: proven the best plan from its opening moves{detail}."]
+    limit = proof.get("limit") if proof.get("status") in ("unproven", "worse") else None
+    detail = "" if not limit else f", even at {limit} s"
+    return ["", f"Solver: rough — the solve stopped on its time limit{detail}."]
 
 
 def _minutes_notes(cur: dict) -> list[str]:

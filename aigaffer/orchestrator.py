@@ -70,6 +70,7 @@ says what squad it is working from.
 """
 
 import os
+from time import monotonic
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
@@ -197,7 +198,7 @@ from aigaffer.solver.optimizer import (
     candidate_pool,
     optimize,
 )
-from aigaffer.solver.plans import WildcardNow, recommend, sweep_plans
+from aigaffer.solver.plans import Proof, WildcardNow, recommend, sweep_plans
 from aigaffer.store import Store
 
 if TYPE_CHECKING:  # imported inside _consult and nowhere else at module scope
@@ -275,6 +276,14 @@ LINE_SKIPPED = "earlier call: the report's line was skipped ({reason})"
 # Said when the ledger could not be judged at all; the run goes on without it.
 LEDGER_UNREADABLE = "news ledger: could not be judged ({reason}) — running without it"
 BUDGET_EXCEEDED = " — search budget exceeded ({spent}/{budget})"
+
+# The latest a run's own solve may finish its proof (plans.Proof), counted from
+# the top of the run. The first sweep's proof starts four to six minutes in, so
+# on any ordinary week this never binds; it is the guard for the week the
+# fetch or the sweep ran long, where a manager and a phone are still to come
+# inside the forty minutes both schedulers give a tick. The gaffer's re-solves
+# are bounded by his own budget instead (_consult).
+PROOF_RUN_CUTOFF_SECONDS = 15 * 60
 # And that the week was not written down over it: the next tick asks again.
 WITHHELD = "the report was withheld for the next tick"
 # And the early scout's own ending: written down, out of retries, and not
@@ -452,6 +461,9 @@ class SolveResult:
     # question about the same window; None for a draft, a single-week answer
     # and results built by hand.
     board: dict | None = None
+    # The longer solve spent on ``choice`` (plans.Proof), or None when no
+    # deadline was given for one, or the window did not answer.
+    proof: Proof | None = None
 
 
 def decide_mode(
@@ -616,6 +628,9 @@ def run_pipeline(
             cfg, client, store, send=send, save=save, overtaken=overtaken
         )
 
+    # The run's own clock, for the deadlines its longer solves must keep.
+    run_started = monotonic()
+
     # The week every run opens with (prepare_week): the API's inputs for the
     # ledger, the recorded week laid over them for everything else, the
     # sales priced, the strengths fitted once, the coming week projected and
@@ -644,7 +659,10 @@ def run_pipeline(
     except Exception as error:
         print(LEDGER_UNREADABLE.format(reason=type(error).__name__))
         news = LedgerView({})
-    solved = solve(effective, projections, cfg, prices, calendar)
+    solved = solve(
+        effective, projections, cfg, prices, calendar,
+        prove_by=run_started + PROOF_RUN_CUTOFF_SECONDS,
+    )
     # In a week the owner has already played a chip in, the belt inside
     # _consult refuses any chip the gaffer finalizes — held_by_rules on the
     # effective chip history holds none for this gameweek — and passes his
@@ -656,11 +674,14 @@ def run_pipeline(
     earlier = _continuity(
         cfg, store, effective, solved, projections, xmins, prices, news, clock
     )
+    # The proofs of every solve the gaffer asks for, beside the first: the
+    # decision's plan is proven by whichever of them produced it, if any.
+    proofs: list[Proof] = []
     gaffer = _consult(
         cfg, effective, solved, projections, xmins, prices, strengths=strengths,
         mode=mode, today=clock.date(), news=news,
         last_week=review_lessons(store, effective.event.id),
-        table=table, continuity=earlier,
+        table=table, continuity=earlier, proofs=proofs,
     )
 
     # From here down the week is his, if there was a him: the plan he chose and
@@ -858,6 +879,15 @@ def run_pipeline(
     # report's job and would age worse than the ids do.
     if choice.path is not None:
         decision["path"] = [_planned(move) for move in choice.path.moves]
+        # Whether the solve behind the plan going out proved it: the plan's
+        # own word, so a plan the gaffer picked off the shortlist, or one put
+        # together after him, says what is true of it and not of another.
+        decision["proven"] = choice.path.proven
+    # And the longer solve that proved (or tried to prove) it, when the plan
+    # going out is the very plan that solve spoke for.
+    proof = _proof_of(choice, [solved.proof, *proofs])
+    if proof is not None:
+        decision["proof"] = proof.record()
     if gaffer is not None:
         # Both halves of the record go in, superseded entries and all: the ones
         # a re-solve spent, and the ones he only wrote down. This is what
@@ -1137,12 +1167,16 @@ def _run_reminder(
     # are the manager's to read, and the reminder never asks him, so they go
     # unread here; the lineup tables' rows are built on the model's own
     # (``week.xmins``), which they never print.
+    run_started = monotonic()
     week = prepare_week(cfg, client, store)
     inputs, ledger, effective, executed = (
         week.inputs, week.ledger, week.effective, week.executed
     )
     prices, projections, calendar = week.prices, week.projections, week.calendar
-    solved = solve(effective, projections, cfg, prices, calendar)
+    solved = solve(
+        effective, projections, cfg, prices, calendar,
+        prove_by=run_started + PROOF_RUN_CUTOFF_SECONDS,
+    )
     event = effective.event
 
     if executed is None:
@@ -2075,6 +2109,7 @@ def solve(
     cfg: Config,
     selling_prices: dict[int, int] | None = None,
     calendar: ChipCalendar | None = None,
+    prove_by: float | None = None,
 ) -> SolveResult:
     """The shortlist, the plan to recommend, the eleven and the chip panel.
 
@@ -2103,10 +2138,13 @@ def solve(
     solve before it. Its bars are what each held chip must beat in each week
     of the window. None — no chip held, or a caller with no calendar — leaves
     the window its fallback bars.
+
+    ``prove_by`` is the :func:`time.monotonic` deadline for the proof of the
+    recommendation (:class:`~aigaffer.solver.plans.Proof`); None asks for none.
     """
     held = _held(cfg, inputs)
     bars = calendar.bars if calendar is not None else None
-    plans, choice, wildcard, board = _plans(
+    plans, choice, wildcard, board, proof = _plans(
         inputs.players,
         projections,
         inputs.squad,
@@ -2116,6 +2154,7 @@ def solve(
         bars,
         selling_prices,
         _week1_lock(inputs),
+        prove_by=prove_by,
     )
     positions = {pid: player.element_type for pid, player in inputs.players.items()}
     gw_xp = {
@@ -2154,6 +2193,7 @@ def solve(
         calendar=calendar,
         wildcard=wildcard,
         board=board,
+        proof=proof,
     )
 
 
@@ -2172,6 +2212,7 @@ def _consult(
     last_week: LastWeek | None = None,
     table: list[TeamRow] | None = None,
     continuity: Continuity | None = None,
+    proofs: list[Proof] | None = None,
 ) -> "ManagerDecision | None":
     """Put the week to the manager, and come back with the week to enter.
 
@@ -2205,6 +2246,12 @@ def _consult(
     news ledger the briefing lays out under "What we already know".
     ``continuity`` is the call made earlier this gameweek: its section goes in
     the briefing and the loop holds him to it. None is neither.
+
+    Each re-solve proves its recommendation as the first solve did, but only
+    when the proof can finish inside his budget: a re-solve he asks for late
+    is the sweep alone, so the proof can never lengthen his worst case. The
+    proofs go into ``proofs``, when given, for the record to find the one
+    behind the plan he finalizes.
     """
     if solved.draft_mode or not cfg.manager_enabled:
         return None
@@ -2226,6 +2273,7 @@ def _consult(
             FALLBACK,
             MANAGER,
             NO_VIEW,
+            TIME_BUDGET_SECONDS,
             ManagerDecision,
             run_manager,
         )
@@ -2262,7 +2310,13 @@ def _consult(
         _, adjusted = build_projections(
             inputs, cfg, overrides, strengths=strengths
         )
-        return solve(inputs, adjusted, cfg, selling_prices, solved.calendar), adjusted
+        again = solve(
+            inputs, adjusted, cfg, selling_prices, solved.calendar,
+            prove_by=budget_end,
+        )
+        if proofs is not None and again.proof is not None:
+            proofs.append(again.proof)
+        return again, adjusted
 
     budget = SEARCH_BUDGET.get(mode) if mode is not None else None
     try:
@@ -2272,6 +2326,9 @@ def _consult(
         from aigaffer.manager.briefing import build_briefing
         from aigaffer.manager.client import build_client
 
+        # The end of his budget, as the re-solves' proofs must keep it: read
+        # here, a moment before his own clock starts, so it is the earlier.
+        budget_end = monotonic() + TIME_BUDGET_SECONDS
         decision = run_manager(
             # Bounded against the clock; the reasons are in client.py.
             build_client(cfg),
@@ -2923,10 +2980,12 @@ def _plans(
     bars: dict[str, dict[int, float]] | None = None,
     selling_prices: dict[int, int] | None = None,
     lock: Week1Lock | None = None,
-) -> tuple[list[Plan], Plan, WildcardNow | None, dict | None]:
+    prove_by: float | None = None,
+) -> tuple[list[Plan], Plan, WildcardNow | None, dict | None, Proof | None]:
     """The shortlist, the plan to recommend from it, the wildcard row priced
     off the same sweep (None for a draft), and the board the window solved on
-    (None for a draft or a single-week answer).
+    (None for a draft or a single-week answer), and the proof of the
+    recommendation when ``prove_by`` asked for one (None otherwise).
 
     ``free_transfers`` is None exactly when ``squad`` is, and then there is no
     shortlist to draw up: one draft is the whole answer, and it is its own
@@ -2949,7 +3008,7 @@ def _plans(
         )
         if draft is None:
             raise PipelineError("no legal fifteen fits the opening budget")
-        return [draft], draft, None, None
+        return [draft], draft, None, None, None
 
     sweep = sweep_plans(
         players,
@@ -2965,11 +3024,20 @@ def _plans(
         selling_prices=selling_prices,
         lock=lock,
         price_wildcard=True,
+        prove_by=prove_by,
     )
     plans = sweep.plans
     if not plans:
         raise PipelineError("no legal squad is reachable from the current one")
-    return plans, recommend(plans), sweep.wildcard, sweep.board
+    return plans, recommend(plans), sweep.wildcard, sweep.board, sweep.proof
+
+
+def _proof_of(choice: Plan, proofs: list[Proof | None]) -> Proof | None:
+    """The proof that speaks for ``choice`` itself, or None. Identity, not
+    equality: the same fifteen on another path is another plan."""
+    return next(
+        (proof for proof in proofs if proof is not None and proof.plan is choice), None
+    )
 
 
 def _engine(choice: Plan) -> str:

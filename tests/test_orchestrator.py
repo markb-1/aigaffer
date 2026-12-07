@@ -345,6 +345,8 @@ def test_the_window_the_projections_cover_is_the_window_the_planner_plans(
             "lock": None,
             # The run's solve prices the wildcard row off the same sweep.
             "price_wildcard": True,
+            # A solve asked for no proof deadline asks the sweep for no proof.
+            "prove_by": None,
         }
     ]
 
@@ -3370,9 +3372,9 @@ def test_the_reminder_resolves_with_a_fresh_calendar_and_still_diffs_chips(
     given = []
     real = orchestrator.solve
 
-    def triple_captain_now(inputs, projections, cfg, selling_prices=None, calendar=None):
+    def triple_captain_now(inputs, projections, cfg, selling_prices=None, calendar=None, **kw):
         given.append(calendar)
-        solved = real(inputs, projections, cfg, selling_prices, calendar)
+        solved = real(inputs, projections, cfg, selling_prices, calendar, **kw)
         path = replace(solved.choice.path, week1_chip=TRIPLE_CAPTAIN)
         return replace(solved, choice=replace(solved.choice, path=path))
 
@@ -4476,9 +4478,9 @@ def test_the_solve_sells_a_recorded_signing_at_half_his_rise(monkeypatch, tmp_pa
     asked = []
     real = orchestrator.solve
 
-    def spy(inputs, projections, cfg, selling_prices=None, calendar=None):
+    def spy(inputs, projections, cfg, selling_prices=None, calendar=None, **kw):
         asked.append(selling_prices)
-        return real(inputs, projections, cfg, selling_prices, calendar)
+        return real(inputs, projections, cfg, selling_prices, calendar, **kw)
 
     monkeypatch.setattr(orchestrator, "solve", spy)
     store = Store(tmp_path / "aigaffer.db")
