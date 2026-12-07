@@ -149,10 +149,18 @@ def unavailable(status: str, events: Iterable[int] = ()) -> WildcardNow:
 
 @dataclass(frozen=True)
 class Sweep:
-    """The shortlist, and the wildcard row priced off the same board."""
+    """The shortlist, and the wildcard row priced off the same board.
+
+    ``board`` is every argument the window's solves were handed but the
+    opening count and the time limit — the hoisted free-hit prices included —
+    so a later question about the same window (:func:`solve_window`) is asked
+    on the board this sweep answered. None when the window did not answer and
+    the shortlist is the single-week solver's.
+    """
 
     plans: list[Plan]
     wildcard: WildcardNow
+    board: dict | None = None
 
 
 def _logged_path(
@@ -174,6 +182,27 @@ def _logged_path(
         state = "proven" if answer[1].proven else "unproven"
     print(f"solver: window {label}: {took:.1f}s, {state}", file=sys.stderr)
     return answer
+
+
+def solve_window(
+    board: dict,
+    *,
+    count: int | None = None,
+    pin_chip: tuple[str, bool] | None = None,
+    time_limit: int = SWEEP_TIME_LIMIT,
+    label: str | None = None,
+) -> tuple[Plan, PlannedPath] | None:
+    """One more window solve on a sweep's ``board`` (:attr:`Sweep.board`).
+
+    ``count`` pins the opening moves (None leaves them free, under the usual
+    cap), ``pin_chip`` fixes one chip's week-1 decision as
+    :func:`~aigaffer.solver.multiweek.optimize_path` reads it, and the solve
+    is logged like every sweep solve. A None ``pin_chip`` is not sent at all.
+    Raises whatever the solver raises: the caller decides what a failed extra
+    solve costs, and it is never the week.
+    """
+    extra = {} if pin_chip is None else {"pin_chip": pin_chip}
+    return _logged_path(count, label=label, time_limit=time_limit, **board, **extra)
 
 
 def transfer_counts(free_transfers: int) -> tuple[int, ...]:
@@ -312,6 +341,22 @@ def sweep_plans(
             else None
         )
         if not fh_playable or freehit_prices is not None:
+            # Everything every window solve below is handed but its count and
+            # its limit: the board a later question re-asks (solve_window).
+            board = dict(
+                players=players,
+                projections=xp,
+                current_squad=current_squad,
+                bank=bank,
+                free_transfers=free_transfers,
+                events=projections_events,
+                decay=decay,
+                held_chips=held_chips,
+                freehit_prices=freehit_prices,
+                selling_prices=selling_prices,
+                bars=bars,
+                lock=lock,
+            )
             # The window reads a free-transfer bank as five at the most, so a
             # sixth forced opening move is a question about a board it does not
             # believe in. Below that the counts are the single-week solver's own.
@@ -320,22 +365,7 @@ def sweep_plans(
                 (0,) if hold
                 else transfer_counts(min(free_transfers, MAX_FREE_TRANSFERS))
             ):
-                answer = _logged_path(
-                    count,
-                    players=players,
-                    projections=xp,
-                    current_squad=current_squad,
-                    bank=bank,
-                    free_transfers=free_transfers,
-                    events=projections_events,
-                    decay=decay,
-                    time_limit=SWEEP_TIME_LIMIT,
-                    held_chips=held_chips,
-                    freehit_prices=freehit_prices,
-                    selling_prices=selling_prices,
-                    bars=bars,
-                    lock=lock,
-                )
+                answer = _logged_path(count, time_limit=SWEEP_TIME_LIMIT, **board)
                 # The path comes back beside the plan and is already on it, so
                 # the second half of the pair is nothing the shortlist carries.
                 opened.append(answer[0] if answer is not None else None)
@@ -361,21 +391,7 @@ def sweep_plans(
                     for chip in playable_in(held_chips, projections_events[:1])
                 )
             ):
-                solve_kwargs = dict(
-                    players=players,
-                    projections=xp,
-                    current_squad=current_squad,
-                    bank=bank,
-                    free_transfers=free_transfers,
-                    events=projections_events,
-                    decay=decay,
-                    time_limit=SWEEP_TIME_LIMIT,
-                    held_chips=held_chips,
-                    freehit_prices=freehit_prices,
-                    selling_prices=selling_prices,
-                    bars=bars,
-                    lock=lock,
-                )
+                solve_kwargs = dict(board, time_limit=SWEEP_TIME_LIMIT)
                 answer = _logged_path(None, **solve_kwargs)
                 free_answer = answer
                 opened.append(answer[0] if answer is not None else None)
@@ -390,7 +406,7 @@ def sweep_plans(
                     if price_wildcard
                     else unavailable(NOT_ASKED, projections_events)
                 )
-                return Sweep(planned, wildcard)
+                return Sweep(planned, wildcard, board)
 
     counts = (0,) if hold else transfer_counts(free_transfers)
     solved = [

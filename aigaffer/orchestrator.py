@@ -448,6 +448,10 @@ class SolveResult:
     # The wildcard row in full — its figure is ``chips.wildcard`` — or None for
     # a draft and for results built by hand.
     wildcard: WildcardNow | None = None
+    # The board the window's sweep solved on (plans.Sweep.board), for one more
+    # question about the same window; None for a draft, a single-week answer
+    # and results built by hand.
+    board: dict | None = None
 
 
 def decide_mode(
@@ -2102,7 +2106,7 @@ def solve(
     """
     held = _held(cfg, inputs)
     bars = calendar.bars if calendar is not None else None
-    plans, choice, wildcard = _plans(
+    plans, choice, wildcard, board = _plans(
         inputs.players,
         projections,
         inputs.squad,
@@ -2149,6 +2153,7 @@ def solve(
         draft_mode=inputs.squad is None,
         calendar=calendar,
         wildcard=wildcard,
+        board=board,
     )
 
 
@@ -2918,9 +2923,10 @@ def _plans(
     bars: dict[str, dict[int, float]] | None = None,
     selling_prices: dict[int, int] | None = None,
     lock: Week1Lock | None = None,
-) -> tuple[list[Plan], Plan, WildcardNow | None]:
-    """The shortlist, the plan to recommend from it, and the wildcard row
-    priced off the same sweep (None for a draft).
+) -> tuple[list[Plan], Plan, WildcardNow | None, dict | None]:
+    """The shortlist, the plan to recommend from it, the wildcard row priced
+    off the same sweep (None for a draft), and the board the window solved on
+    (None for a draft or a single-week answer).
 
     ``free_transfers`` is None exactly when ``squad`` is, and then there is no
     shortlist to draw up: one draft is the whole answer, and it is its own
@@ -2943,7 +2949,7 @@ def _plans(
         )
         if draft is None:
             raise PipelineError("no legal fifteen fits the opening budget")
-        return [draft], draft, None
+        return [draft], draft, None, None
 
     sweep = sweep_plans(
         players,
@@ -2963,7 +2969,7 @@ def _plans(
     plans = sweep.plans
     if not plans:
         raise PipelineError("no legal squad is reachable from the current one")
-    return plans, recommend(plans), sweep.wildcard
+    return plans, recommend(plans), sweep.wildcard, sweep.board
 
 
 def _engine(choice: Plan) -> str:
