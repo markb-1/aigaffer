@@ -85,8 +85,16 @@ def _git(repo: Path, *args: str, input: bytes | None = None) -> bytes:
 
 def _reason(error: Exception) -> str:
     if isinstance(error, subprocess.CalledProcessError):
-        return f"git {error.cmd[3]} exited {error.returncode}"
+        return f"git {_step(error.cmd[3:])} exited {error.returncode}"
     return type(error).__name__
+
+
+def _step(args: list[str]) -> str:
+    """The git subcommand in ``args``, past any ``-c name=value`` pairs."""
+    rest = list(args)
+    while len(rest) >= 2 and rest[0] == "-c":
+        rest = rest[2:]
+    return rest[0] if rest else "?"
 
 
 # --- the primary's claim on the run it is in the middle of -----------------

@@ -394,3 +394,14 @@ def test_the_claim_carries_nothing_private():
     assert peer.CLAIM_REF.startswith("refs/") and not peer.CLAIM_REF.startswith(
         ("refs/heads/", "refs/tags/")
     ), "a branch or a tag would fire the test workflow on every claim"
+
+
+def test_a_failed_step_is_named_by_its_subcommand():
+    failed = subprocess.CalledProcessError(
+        128, ["git", "-C", "/repo", "-c", "user.name=x", "-c", "user.email=y", "commit-tree", "t"]
+    )
+
+    assert peer._reason(failed) == "git commit-tree exited 128"
+    assert peer._reason(subprocess.CalledProcessError(1, ["git", "-C", "/r", "fetch"])) == (
+        "git fetch exited 1"
+    )
