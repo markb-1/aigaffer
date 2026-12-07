@@ -112,6 +112,10 @@ CHIP_UNITS = (
 # a second recommendation or a rival to his.
 RESOLVED_PICK = "  <- recommended (re-solved on the gaffer's minutes)"
 BEFORE_HIS_CHANGES = "  (same moves, before his changes)"
+# The same two marks when the pick is the plan re-planned for the chip this week
+# actually plays (the orchestrator's _replan, or the gaffer's _replanned).
+REPLANNED_PICK = "  <- recommended (re-planned for this week's chip)"
+AS_FIRST_PLANNED = "  (same moves, as first planned)"
 
 # What the shortlist says when the window was asked and had nothing to say. It
 # is printed only when the better engine was configured on and did not answer:
@@ -399,6 +403,7 @@ def render_report(
             fell_back=engine_expected and choice.path is None,
             chip=chip,
             executed=executed,
+            replanned=_replanned(gaffer),
         ),
         *(
             [_road_ahead(road, players, event.id, chip, _built_for(choice) if stale else None)]
@@ -1857,6 +1862,7 @@ def _candidates(
     fell_back: bool = False,
     chip: str | None = None,
     executed: "Executed | None" = None,
+    replanned: bool = False,
 ) -> str:
     """Every plan the solver came back with, in the order it ranked them.
 
@@ -1895,27 +1901,41 @@ def _candidates(
     net: the number describes a week nobody is playing. Every other row keeps
     its net, which its own "chip now" labels. None is the board as it always
     was: the chip is the chosen plan's own, and nothing is stale.
+
+    ``replanned`` says the pick is the plan re-planned for the chip played,
+    and the two marks say that rather than "his minutes".
     """
     resolved = decided and not any(plan is choice for plan in plans)
     pick = _pick(plans, choice)
     shown = [choice, *plans] if resolved else plans
 
     def stale(plan: Plan) -> bool:
-        return chip is not None and not net_is_current(plan, chip, executed)
+        # The chosen plan only: any other row's net is the net of the chip its
+        # own "chip now" names, which is what it was solved for.
+        return plan is choice and chip is not None and not net_is_current(plan, chip, executed)
 
     lines = ["## Candidate plans", ""]
     if any(carries_a_path(plan) for plan in shown):
         lines += [WINDOW_UNITS, ""]
+    picked, before = (
+        (REPLANNED_PICK, AS_FIRST_PLANNED) if replanned else (RESOLVED_PICK, BEFORE_HIS_CHANGES)
+    )
     if resolved:
-        lines.append(_candidate(choice, stale(choice)) + RESOLVED_PICK)
+        lines.append(_candidate(choice, stale(choice)) + picked)
     for index, plan in enumerate(plans):
         mark = ""
         if index == pick:
-            mark = BEFORE_HIS_CHANGES if resolved else "  <- recommended"
-        lines.append(_candidate(plan, index == pick and stale(plan)) + mark)
+            mark = before if resolved else "  <- recommended"
+        lines.append(_candidate(plan, stale(plan)) + mark)
     if fell_back:
         lines += ["", SINGLE_WEEK]
     return "\n".join(lines)
+
+
+def _replanned(gaffer: "ManagerDecision | None") -> bool:
+    """Whether the decision's plan is the one re-planned for the chip played."""
+    replan = getattr(gaffer, "replan", None) if gaffer is not None else None
+    return bool(replan) and replan.get("status") == "replanned"
 
 
 def _candidate(plan: Plan, stale: bool = False) -> str:

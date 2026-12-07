@@ -88,6 +88,13 @@ PROOF_ERROR = "error"
 # before a proven one is a contradiction rather than rounding.
 PROOF_EPSILON = 1e-6
 
+# The re-plan of a plan whose week-1 chip was overruled: one solve, with the
+# week-1 chip pinned, run after the decision. Pinned to no chip it is a smaller
+# question than the sweep's free solve, and on the production VM the GW15 board
+# proved in 54 s at this limit (unproven, 0.4 short, at 45). Ninety costs at
+# most 45 s more than the sweep's limit, once, and only on an overruled chip.
+REPLAN_TIME_LIMIT = 90
+
 
 # What the wildcard row says when it has a number, and each reason it does
 # not. Only PRICED carries a figure to show; every other status is

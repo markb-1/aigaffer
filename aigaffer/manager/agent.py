@@ -62,7 +62,7 @@ from aigaffer.model.xp import PlayerProjection
 from aigaffer.solver.lineup import Lineup, attacking_evs, pick_lineup
 from aigaffer.solver.multiweek import PlannedPath
 from aigaffer.solver.optimizer import Plan
-from aigaffer.solver.plans import SWEEP_TIME_LIMIT
+from aigaffer.solver.plans import REPLAN_TIME_LIMIT
 
 if TYPE_CHECKING:  # the orchestrator imports the manager, so never the reverse
     from aigaffer.orchestrator import PipelineInputs, SolveResult
@@ -985,7 +985,7 @@ class _Conversation:
         """Time for one window solve and a turn to read its answer in."""
         return (
             monotonic() - self.started
-            < TIME_BUDGET_SECONDS - INSIST_FLOOR_SECONDS - SWEEP_TIME_LIMIT
+            < TIME_BUDGET_SECONDS - INSIST_FLOOR_SECONDS - REPLAN_TIME_LIMIT
         )
 
     def _replanned(self, final: Finalized, decision: ManagerDecision) -> ManagerDecision:
