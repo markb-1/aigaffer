@@ -2981,3 +2981,25 @@ def test_the_prompt_ties_who_starts_to_a_lineup_he_was_shown():
         "Say a player of ours starts or is benched only if you were shown the"
         " lineup of the plan you finalize; otherwise don't say who starts."
     ) in " ".join(SYSTEM_PROMPT.split())
+
+
+def test_the_playbook_plays_the_solvers_chip_when_nothing_later_is_worth_waiting_for():
+    from aigaffer.manager.playbook import CHIP_PLAYBOOK
+
+    # The old free-hit line kept a first-set chip in hand until expiry in a
+    # season with no blank or double before it.
+    assert "Not for an ordinary week" not in CHIP_PLAYBOOK
+    assert "play the chip in the week the solver picks" in CHIP_PLAYBOOK
+    assert "a bar above 0 ahead" in CHIP_PLAYBOOK
+    assert "only for concrete team news" in CHIP_PLAYBOOK
+    assert "chip_justification" in CHIP_PLAYBOOK
+    assert "rarely a reason to decline it" in CHIP_PLAYBOOK
+    # Expiry stays as the backstop, and names the same field.
+    assert "In a chip's final two eligible gameweeks it is free points" in CHIP_PLAYBOOK
+    assert "your rationale must say so" not in CHIP_PLAYBOOK
+
+
+def test_the_prompt_asks_for_news_in_chip_justification_to_decline_a_chip():
+    assert "make the case in your rationale" not in SYSTEM_PROMPT
+    assert "chip_justification must name the chip and the team news" in SYSTEM_PROMPT
+    assert "or finalize the same plan with chip 'none'" not in SYSTEM_PROMPT

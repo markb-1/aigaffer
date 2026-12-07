@@ -127,10 +127,12 @@ what you give up by playing it now. A sentence will be rejected.
 - The solver plans chips. All four — bench_boost, triple_captain, wildcard \
 and free_hit — are yours to finalize, because a plan the solver reached was \
 built for the chip it recommends, and its road ahead shows the later gameweeks \
-it means to play others. Finalize the chip the plan in hand recommends; a chip \
-not held for this gameweek — spent, or the next set's — will be refused \
-whatever you argue. If you would rather leave the chip to the person whose \
-team this is, finalize with chip 'none' and make the case in your rationale.
+it means to play others. Finalize the chip the plan in hand recommends (its \
+line says "chip now: …"); a chip not held for this gameweek — spent, or the \
+next set's — will be refused whatever you argue. To decline it, or to play a \
+different one, chip_justification must name the chip and the team news that \
+makes its week a dud; you may then be shown the plan re-solved without it and \
+asked to finalize that.
 
 Some plans carry a path: what the solver would go on to do in later gameweeks \
 if nothing changed, including the gameweeks it plans to play a chip. Read it as \
@@ -387,8 +389,11 @@ TOOLS: list[dict] = [
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "description": (
                         "Why this chip, this week: what the EV panel says, and"
-                        " what is lost by burning it now. Plain prose in this"
-                        " field alone. null when the chip is 'none'."
+                        " what is lost by burning it now — or, when you decline"
+                        " the chip the plan in hand was built for, the team news"
+                        " that makes you decline it. Plain prose in this field"
+                        " alone. null when the chip is 'none' and the plan has"
+                        " no chip this week."
                     ),
                 },
                 "rationale": {
@@ -595,7 +600,8 @@ def _check_chip(chip: str, justification: str) -> None:
         " gameweek and not another, what the chip EV panel in the briefing says"
         " it is worth, and what you give up by burning it now. Name the chip"
         f" and make the case in full ({MIN_JUSTIFICATION} characters at least),"
-        " or finalize the same plan with chip 'none'."
+        " or finalize the plan with the chip it was built for ('none' when its"
+        " line shows no chip now)."
     )
     if MARKUP.search(justification):
         # The two tests below pass on a rationale that spilled in behind a
