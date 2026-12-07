@@ -2291,6 +2291,20 @@ def planned_chips(choice: Plan, chip: str, event: int) -> dict[str, int]:
     return weeks
 
 
+def plan_weeks(
+    choice: Plan, chip: str, event: int, executed: "Executed | None" = None
+) -> tuple[dict[str, int], Plan | None]:
+    """:func:`planned_chips` and the plan :func:`planned_week` may fall back
+    on — or, for a plan whose path assumed a chip this week does not play
+    (:func:`net_is_current`), the played chip alone and no plan at all: the
+    later chip weeks of a schedule built around a chip nobody plays are not
+    the plan, and naming them is how a chip came to look planned that was not.
+    """
+    if net_is_current(choice, chip, executed):
+        return planned_chips(choice, chip, event), choice
+    return ({chip: event} if chip != NO_CHIP else {}), None
+
+
 def planned_week(
     held: "HeldChip", weeks: dict[str, int], choice: Plan | None
 ) -> int | None:

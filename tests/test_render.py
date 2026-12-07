@@ -2730,3 +2730,24 @@ def test_chip_now_names_a_plans_week1_chip_and_nothing_otherwise():
     assert chip_now(fh) == " | chip now: Free Hit"
     assert chip_now(with_path(ROLL, [])) == ""
     assert chip_now(ROLL) == ""
+
+
+def test_plan_weeks_reads_the_path_only_when_the_plan_is_current():
+    from aigaffer.report.render import plan_weeks
+
+    fh = with_path(ROLL, [])
+    fh = replace(
+        fh,
+        path=replace(
+            fh.path,
+            week1_chip="free_hit",
+            moves=[PlannedMove(event=EVENT.id + 1, transfers_in=[], transfers_out=[], hits=0, chip="triple_captain")],
+        ),
+    )
+
+    assert plan_weeks(fh, "free_hit", EVENT.id) == (
+        {"free_hit": EVENT.id, "triple_captain": EVENT.id + 1}, fh,
+    )
+    # Declined and not re-planned: the TC week was planned around the free hit.
+    assert plan_weeks(fh, "none", EVENT.id) == ({}, None)
+    assert plan_weeks(fh, "wildcard", EVENT.id) == ({"wildcard": EVENT.id}, None)
