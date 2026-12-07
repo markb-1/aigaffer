@@ -1257,6 +1257,36 @@ def played_chip(
     return NO_CHIP
 
 
+def net_is_current(
+    plan: Plan, chip: str, executed: "Executed | None" = None
+) -> bool:
+    """Whether ``plan``'s net, path and planned chip weeks were solved with the
+    chip this week actually plays (C7).
+
+    A window plan's objective and its later weeks assume its own week-1 chip:
+    a free hit counted this week is why no free hit appears later on. Shown
+    beside a different chip, they describe a week nobody is playing. A plan
+    with no path assumes nothing; a chip the owner has entered was in the
+    solve already (the week's lock), so it is current whatever the plan says.
+    One predicate, so every gate on a stale plan and the check that reports
+    one can never disagree.
+    """
+    if plan.path is None:
+        return True
+    if executed is not None and executed.chip != NO_CHIP:
+        return True
+    return plan.path.week1_chip == chip
+
+
+def chip_now(plan: Plan) -> str:
+    """`` | chip now: Free Hit`` — the chip a plan's net includes this week —
+    or nothing. A plan line that shows the later weeks' chips and not this
+    one's is how a net with a free hit in it got read as a plain roll."""
+    if plan.path is None or plan.path.week1_chip == NO_CHIP:
+        return ""
+    return f" | chip now: {chip_label(plan.path.week1_chip)}"
+
+
 def _header(
     mode: str,
     event: Event,

@@ -2698,3 +2698,35 @@ def test_a_long_line_keeps_the_armbands_on_the_first_screen():
         standing=STANDING, free_transfers=1, still=long_line,
     )
     assert buzz.index("CAPTAIN") < 600
+
+
+# --- C7: a net printed beside a plan is the chip-played net ------------------
+
+
+def test_a_plan_net_is_current_only_when_its_week1_chip_is_the_one_played():
+    from aigaffer.report.render import net_is_current
+
+    fh = with_path(ROLL, [])
+    fh = replace(fh, path=replace(fh.path, week1_chip="free_hit"))
+    none = with_path(ROLL, [])
+
+    assert net_is_current(ROLL, "none"), "no path: a single-week net, nothing assumed"
+    assert net_is_current(ROLL, "free_hit"), "no path, nothing to be stale"
+    assert net_is_current(fh, "free_hit")
+    assert not net_is_current(fh, "none"), "built for a free hit nobody plays"
+    assert not net_is_current(none, "wildcard"), "a chip the plan never counted"
+    assert net_is_current(none, "none")
+    # A chip the owner entered was in the solve's lock: the week's, whatever.
+    assert net_is_current(fh, "wildcard", entered(chip="wildcard"))
+    assert not net_is_current(fh, "none", entered())
+
+
+def test_chip_now_names_a_plans_week1_chip_and_nothing_otherwise():
+    from aigaffer.report.render import chip_now
+
+    fh = with_path(ROLL, [])
+    fh = replace(fh, path=replace(fh.path, week1_chip="free_hit"))
+
+    assert chip_now(fh) == " | chip now: Free Hit"
+    assert chip_now(with_path(ROLL, [])) == ""
+    assert chip_now(ROLL) == ""
