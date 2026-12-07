@@ -54,13 +54,14 @@ from aigaffer.report.render import (
     POSITIONS,
     carries_a_path,
     chip_label,
+    chip_now,
     deadline,
     hits_taken,
     horizon_of,
     plural,
     price,
     played_chip,
-    planned_chips,
+    plan_weeks,
     render_chip_calendar,
     wildcard_ev,
     working_from,
@@ -254,13 +255,19 @@ PATH_GUARD = (
     " gameweek's transfers are ever entered, and the path is planned again from"
     " scratch every run. resolve re-plans it with your adjustments in it."
 )
+# A plan's net includes its own chip this week ("chip now" on its line), so a
+# chip he declines is not a word in his rationale but a case he must make in
+# chip_justification: the plan he finalized was costed on a week he is not
+# playing, and it may come back re-solved without the chip for him to finalize.
 PLANNED_GUARD = (
     "The solver plans chip weeks now, so all four chips can be finalized: a"
-    " plan that carries a chip in its path was built for that chip, and the"
-    " gameweek it means to play each one shows on the path. Finalize the chip"
-    f" the plan in hand recommends; a chip marked{NOT_HELD_MARK} above is"
-    " refused whatever you argue. To leave the chip to the person whose team"
-    " this is, finalize with chip 'none' and argue for it in your rationale."
+    ' plan whose line says "chip now" was built for playing that chip this'
+    " week, and its net includes it; a chip on the path is planned for that"
+    " later gameweek. Finalize the chip the plan in hand recommends; a chip"
+    f" marked{NOT_HELD_MARK} above is refused whatever you argue. To decline"
+    " it, or to play a different one, chip_justification must name the chip"
+    " and the team news that makes its week a dud; you may then be shown the"
+    " plan re-solved without it and asked to finalize that."
 )
 
 # The league table's heading and what it is for. Fixed text: nothing off the
@@ -519,6 +526,7 @@ def format_plans(
             f" | {against}"
             f"{_bench_buys(plan, board)}"
             f"{_ft_kept(plan)}"
+            f"{chip_now(plan)}"
             f"{_path(plan, board)}"
             f"{PICK_MARKER if plan_id == recommended else ''}"
         )
@@ -1038,10 +1046,14 @@ def _chips(
     executed = inputs.executed
     if executed is not None and executed.chip in CHIP_ORDER:
         panel += "\n\n" + CHIP_ALREADY_PLAYED.format(chip=chip_label(executed.chip))
-    calendar = render_chip_calendar(
-        solve.calendar, event, planned_chips(solve.choice, played_chip(solve.choice, None, executed), event),
-        solve.choice,
+    # The solver's own choice with no gaffer yet: its chip is the path's own,
+    # so the plan is current by construction and this is planned_chips. It
+    # goes through plan_weeks all the same, so no calendar anywhere can name
+    # the later chip weeks of a plan built around a chip nobody plays.
+    weeks, plan = plan_weeks(
+        solve.choice, played_chip(solve.choice, None, executed), event, executed
     )
+    calendar = render_chip_calendar(solve.calendar, event, weeks, plan)
     return [panel] if calendar is None else [panel, calendar]
 
 

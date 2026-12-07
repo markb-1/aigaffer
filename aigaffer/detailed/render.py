@@ -30,7 +30,9 @@ from aigaffer.report.render import (
     HIT_POINTS,
     NO_CHIP,
     NOT_APPLIED,
+    NOT_REPLANNED,
     OVERRULED,
+    built_for,
     chip_label,
     noted,
     plural,
@@ -223,17 +225,35 @@ def _minutes(value: float) -> str:
 # --- Sections ---------------------------------------------------------------
 
 
+def stale(plan: dict) -> bool:
+    """Whether this plan's net and path were solved for a different chip this
+    week from the one played, and nobody re-planned it. Only the chosen plan
+    is ever marked; a snapshot from before the mark reads as current."""
+    return bool(plan.get("stale"))
+
+
+def _not_replanned(plan: dict) -> str:
+    """What a stale plan says in its net's place: the chip it was built for,
+    or "a chip" on a record that never kept which."""
+    return f"net not re-planned (built for {built_for(plan.get('week1_chip'))} this week)"
+
+
 def _plan_section(cur: dict) -> list[str]:
     plan = cur["plans"][cur["chosen"]]
     decision = cur["decision"]
+    net = (
+        _not_replanned(plan)
+        if stale(plan)
+        else f"net {plan['net']:.2f} (after hits and charges, plus the credit for"
+        " free transfers kept)"
+    )
     out = [
         _prose(decision.get("rationale")) or _fallback(cur),
         "",
         f"Expected points over the window: {plan['xp']:.2f} xP;"
-        f" net {plan['net']:.2f} (after hits and charges, plus the credit for"
-        f" free transfers kept); {plural(plan['hits'], 'hit')}; bank {price(cur['bank'])}.",
+        f" {net}; {plural(plan['hits'], 'hit')}; bank {price(cur['bank'])}.",
     ]
-    return out + _solver_note(cur) + _minutes_notes(cur) + _provenance(cur)
+    return out + _solver_note(cur) + _minutes_notes(cur) + _provenance(cur) + _checks(cur)
 
 
 def _solver_note(cur: dict) -> list[str]:
@@ -252,6 +272,16 @@ def _solver_note(cur: dict) -> list[str]:
     limit = proof.get("limit") if proof.get("status") in ("unproven", "worse") else None
     detail = "" if not limit else f", even at {limit} s"
     return ["", f"Solver: rough — the solve stopped on its time limit{detail}."]
+
+
+def _checks(cur: dict) -> list[str]:
+    """The week's checks, a bullet each, after the rest of the plan. Each is
+    ``{"id", "text"}`` and the text already starts "Check:". A snapshot with
+    none — every one written before they were kept — prints nothing."""
+    checks = cur["decision"].get("checks") or []
+    if not checks:
+        return []
+    return ["", *(f"- {_clean(check['text'])}" for check in checks)]
 
 
 def _minutes_notes(cur: dict) -> list[str]:
@@ -305,11 +335,23 @@ def _road_ahead(cur: dict) -> list[str]:
     same advisory. A player on the path with no row is named by his id and
     given no price; a move without ``hits`` (a snapshot from before they were
     kept) leaves the spend clause off rather than guess it.
+
+    The chip played this week opens the road, ``GW8: Free Hit (this week)``,
+    read off the decision as every snapshot keeps it. A chosen plan marked
+    stale shows none of its later weeks: they were planned around a chip this
+    week that is not the one played, and one sentence says so instead.
     """
-    path = cur["plans"][cur["chosen"]].get("path") or []
+    chosen = cur["plans"][cur["chosen"]]
+    path = chosen.get("path") or []
+    played = chip(cur)
+    now = [f"- GW{cur['gw']}: {chip_label(played)} (this week)"] if played != NO_CHIP else []
     if not path:
-        return ["No moves planned after this week."]
-    return [*(f"- GW{move['gw']}: {planned(cur, move)}" for move in path), "", ADVISORY]
+        return [*now, *([""] if now else []), "No moves planned after this week."]
+    if stale(chosen):
+        sentence = NOT_REPLANNED.format(built_for=built_for(chosen.get("week1_chip")))
+        return [*now, *([""] if now else []), sentence]
+    road = [f"- GW{move['gw']}: {planned(cur, move)}" for move in path]
+    return [*now, *road, "", ADVISORY]
 
 
 def planned(cur: dict, move: dict) -> str:
@@ -534,9 +576,11 @@ def _options(cur: dict) -> list[str]:
             marks.append("chosen")
         if plan.get("resolved"):
             marks.append("re-solved")
+        # A stale plan's net was solved for a week nobody is playing.
+        net = "not re-planned" if stale(plan) else f"{plan['net']:.2f}"
         out.append(
             f"| {pid} | {_names(cur, plan['in'])} | {_names(cur, plan['out'])}"
-            f" | {plan['hits']} | {plan['xp']:.2f} | {plan['net']:.2f} | {', '.join(marks)} |"
+            f" | {plan['hits']} | {plan['xp']:.2f} | {net} | {', '.join(marks)} |"
         )
     return [*out, "", _prose(_reasons(cur).get("plan")) or _fallback(cur)]
 

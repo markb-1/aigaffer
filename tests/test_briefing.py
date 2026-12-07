@@ -531,6 +531,31 @@ def test_a_window_that_plans_nothing_further_says_nothing():
     assert "path:" not in format_plans([(0, with_path(ONE, []))], PLAYERS, CLUBS, XP)
 
 
+def test_a_plan_built_for_a_chip_this_week_says_so_before_its_path():
+    # Its net has the chip in it: a free hit counted this week is why no free
+    # hit appears on the path, and a line that shows the later weeks' chips
+    # but not this one's reads like a plain roll.
+    hitting = replace(AHEAD, path=replace(AHEAD.path, week1_chip="free_hit"))
+    line = format_plans([(0, hitting)], PLAYERS, CLUBS, XP, 0).splitlines()[0]
+
+    assert line.endswith(
+        " | chip now: Free Hit"
+        " | path: GW3 +Quinn -Fenn, GW4 +Pike +Tovey -Byrne -Lang (1 hit)"
+        "  <- solver pick"
+    )
+
+
+def test_a_plan_with_no_chip_this_week_or_no_path_prints_no_chip_now():
+    # Byte for byte the lines of before: chip "none", and no path at all.
+    lines = format_plans([(0, AHEAD), (1, ONE)], PLAYERS, CLUBS, XP, 0)
+
+    assert "chip now" not in lines
+    assert lines.splitlines()[0].endswith(
+        " | path: GW3 +Quinn -Fenn, GW4 +Pike +Tovey -Byrne -Lang (1 hit)"
+        "  <- solver pick"
+    )
+
+
 def test_the_briefing_shows_the_paths_and_says_what_they_are():
     text = briefing(solve=solved(plans=[AHEAD, TWO, ROLL], choice=AHEAD))
     section_lines = section(text, "Candidate plans")
@@ -655,7 +680,24 @@ def test_the_panel_says_the_solver_now_plans_the_chips():
 
     assert "Only bench_boost and triple_captain can be finalized" not in panel
     assert "all four chips can be finalized" in panel
-    assert "argue for it in your rationale" in panel
+    assert "argue for it in your rationale" not in panel
+
+
+def test_the_chip_guard_says_what_chip_now_means_and_how_to_decline_it():
+    # A plan whose net includes this week's chip is labelled "chip now", and
+    # declining the chip is a case made in chip_justification, not in prose:
+    # the plan may come back re-solved without it.
+    assert PLANNED_GUARD == (
+        "The solver plans chip weeks now, so all four chips can be finalized:"
+        ' a plan whose line says "chip now" was built for playing that chip'
+        " this week, and its net includes it; a chip on the path is planned"
+        " for that later gameweek. Finalize the chip the plan in hand"
+        f" recommends; a chip marked{NOT_HELD_MARK} above is refused whatever"
+        " you argue. To decline it, or to play a different one,"
+        " chip_justification must name the chip and the team news that makes"
+        " its week a dud; you may then be shown the plan re-solved without it"
+        " and asked to finalize that."
+    )
 
 
 def test_the_briefing_carries_the_chip_calendar_after_the_chip_panel():

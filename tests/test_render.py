@@ -2698,3 +2698,279 @@ def test_a_long_line_keeps_the_armbands_on_the_first_screen():
         standing=STANDING, free_transfers=1, still=long_line,
     )
     assert buzz.index("CAPTAIN") < 600
+
+
+# --- C7: a net printed beside a plan is the chip-played net ------------------
+
+
+def test_a_plan_net_is_current_only_when_its_week1_chip_is_the_one_played():
+    from aigaffer.report.render import net_is_current
+
+    fh = with_path(ROLL, [])
+    fh = replace(fh, path=replace(fh.path, week1_chip="free_hit"))
+    none = with_path(ROLL, [])
+
+    assert net_is_current(ROLL, "none"), "no path: a single-week net, nothing assumed"
+    assert net_is_current(ROLL, "free_hit"), "no path, nothing to be stale"
+    assert net_is_current(fh, "free_hit")
+    assert not net_is_current(fh, "none"), "built for a free hit nobody plays"
+    assert not net_is_current(none, "wildcard"), "a chip the plan never counted"
+    assert net_is_current(none, "none")
+    # A chip the owner entered was in the solve's lock: the week's, whatever.
+    assert net_is_current(fh, "wildcard", entered(chip="wildcard"))
+    assert not net_is_current(fh, "none", entered())
+
+
+def test_chip_now_names_a_plans_week1_chip_and_nothing_otherwise():
+    from aigaffer.report.render import chip_now
+
+    fh = with_path(ROLL, [])
+    fh = replace(fh, path=replace(fh.path, week1_chip="free_hit"))
+
+    assert chip_now(fh) == " | chip now: Free Hit"
+    assert chip_now(with_path(ROLL, [])) == ""
+    assert chip_now(ROLL) == ""
+
+
+def test_plan_weeks_reads_the_path_only_when_the_plan_is_current():
+    from aigaffer.report.render import plan_weeks
+
+    fh = with_path(ROLL, [])
+    fh = replace(
+        fh,
+        path=replace(
+            fh.path,
+            week1_chip="free_hit",
+            moves=[PlannedMove(event=EVENT.id + 1, transfers_in=[], transfers_out=[], hits=0, chip="triple_captain")],
+        ),
+    )
+
+    assert plan_weeks(fh, "free_hit", EVENT.id) == (
+        {"free_hit": EVENT.id, "triple_captain": EVENT.id + 1}, fh,
+    )
+    # Declined and not re-planned: the TC week was planned around the free hit.
+    assert plan_weeks(fh, "none", EVENT.id) == ({}, None)
+    assert plan_weeks(fh, "wildcard", EVENT.id) == ({"wildcard": EVENT.id}, None)
+
+
+# --- the week-1 chip on the report, and a plan whose net is stale ------------
+#
+# A window plan's net and its later weeks include its own chip this week. The
+# candidate rows say which chip that is ("chip now"); the road ahead opens
+# with the chip actually played; and when the gaffer plays a different chip
+# from the one the chosen plan was built for, and nobody re-planned it, the
+# old net and road are never printed: they describe a week nobody is playing.
+
+TC_LATER = PlannedMove(event=5, transfers_in=[], transfers_out=[], hits=0, chip="triple_captain")
+
+
+def free_hitting(moves: list[PlannedMove] | None = None) -> Plan:
+    """The recommended plan built for a free hit this week, with a free move
+    in GW3 and the triple captain planned for GW5 after it."""
+    plan = with_path(ONE, [FIRST, TC_LATER] if moves is None else moves)
+    return replace(plan, path=replace(plan.path, week1_chip="free_hit"))
+
+
+FH_AHEAD = free_hitting()
+FH_BOARD = [FH_AHEAD, TWO, ROLL]
+NOT_REPLANNED = (
+    "Not re-planned: the later weeks were planned around a Free Hit this week,"
+    " so they are not shown."
+)
+
+
+def stale_report(chip: str = "none", **kwargs) -> str:
+    """The free-hit plan finalized with ``chip`` instead, and not re-planned."""
+    view = replace(gaffer(chip=chip), plan=FH_AHEAD)
+    return render_report(
+        "scout", EVENT, FH_BOARD, FH_AHEAD, LINEUP, CHIPS, BOOTSTRAP, XP, view,
+        free_transfers=1, wildcard=WILDCARD_ROW, **kwargs,
+    )
+
+
+def test_a_candidate_row_names_the_chip_its_net_includes():
+    rows = bullets(report(choice=FH_AHEAD, plans=FH_BOARD), "Candidate plans")
+
+    assert rows[0] == (
+        "- 1 transfer | 0 hits | 255.5 xP | 255.5 net | chip now: Free Hit"
+        "  <- recommended"
+    )
+    # A row with no chip this week, or no path at all, is the row it was.
+    assert rows[1:] == [
+        "- 2 transfers | 1 hit | 259.0 xP | 255.0 net",
+        "- 0 transfers | 0 hits | 252.0 xP | 252.0 net",
+    ]
+
+
+def test_a_stale_chosen_row_never_prints_its_net():
+    rows = bullets(stale_report(), "Candidate plans")
+
+    assert rows[0] == (
+        "- 1 transfer | 0 hits | 255.5 xP"
+        " | net not re-planned (built for a Free Hit this week)"
+        " | chip now: Free Hit (not played)  <- recommended"
+    )
+    assert "255.5 net" not in "\n".join(rows)
+    # The other rows keep their nets: each says which chip is in it.
+    assert rows[1] == "- 2 transfers | 1 hit | 259.0 xP | 255.0 net"
+
+
+def test_a_stale_re_solved_pick_never_prints_its_net_either():
+    view = replace(gaffer(), plan=FH_AHEAD)
+    text = render_report(
+        "scout", EVENT, PLANS, FH_AHEAD, LINEUP, CHIPS, BOOTSTRAP, XP, view,
+        free_transfers=1, wildcard=WILDCARD_ROW,
+    )
+    rows = bullets(text, "Candidate plans")
+
+    assert rows[0] == (
+        "- 1 transfer | 0 hits | 255.5 xP"
+        " | net not re-planned (built for a Free Hit this week)"
+        " | chip now: Free Hit (not played)" + RESOLVED_MARK
+    )
+
+
+def test_a_chip_the_owner_entered_keeps_the_plan_current():
+    # His entered chip was the week's lock in the solve: whatever the plan
+    # says, its net was solved with the chip he played.
+    view = replace(gaffer(), plan=FH_AHEAD)
+    text = render_report(
+        "deadline", EVENT, FH_BOARD, FH_AHEAD, LINEUP, CHIPS, BOOTSTRAP, XP, view,
+        free_transfers=0, executed=entered(chip="bench_boost"), wildcard=WILDCARD_ROW,
+    )
+
+    assert "not re-planned" not in text.lower()
+    assert "255.5 net" in "\n".join(bullets(text, "Candidate plans"))
+
+
+def test_the_road_ahead_opens_with_the_chip_played_this_week():
+    assert section(report(choice=FH_AHEAD, plans=FH_BOARD), "The road ahead") == [
+        "- GW2: Free Hit (this week)",
+        "- GW3: out Fenn (£4.5m), in Quinn (£5.5m) — 1 FT, no hit",
+        "- GW5: Triple Captain",
+        ADVISORY,
+    ]
+
+
+def test_a_chip_played_on_an_empty_road_still_gets_the_section():
+    # A path with no later moves used to print no road at all; the week's
+    # chip is still a week of the road.
+    text = report(choice=planning("bench_boost"))
+
+    assert section(text, "The road ahead") == ["- GW2: Bench Boost (this week)"]
+    headings = [line for line in text.splitlines() if line.startswith("## ")]
+    assert headings.index("## The road ahead") == headings.index("## Candidate plans") + 1
+
+
+def test_a_stale_road_ahead_is_not_shown():
+    road = section(stale_report(), "The road ahead")
+
+    assert road == [NOT_REPLANNED]
+    assert "Triple Captain" not in "\n".join(road)
+
+
+def test_a_stale_road_ahead_still_opens_with_the_chip_played():
+    assert section(stale_report(chip="bench_boost"), "The road ahead") == [
+        "- GW2: Bench Boost (this week)",
+        NOT_REPLANNED,
+    ]
+
+
+def test_a_plan_built_for_no_chip_but_played_with_one_says_so():
+    # The gaffer boosts on a plan solved without a chip this week: its net and
+    # road assume no chip, which is just as stale.
+    view = replace(gaffer(chip="bench_boost"), plan=AHEAD)
+    text = render_report(
+        "scout", EVENT, [AHEAD, TWO, ROLL], AHEAD, LINEUP, CHIPS, BOOTSTRAP, XP, view,
+        free_transfers=1, wildcard=WILDCARD_ROW,
+    )
+
+    assert bullets(text, "Candidate plans")[0] == (
+        "- 1 transfer | 0 hits now, 1 over the window | 255.5 xP"
+        " | net not re-planned (built for no chip this week)  <- recommended"
+    )
+    assert section(text, "The road ahead") == [
+        "- GW2: Bench Boost (this week)",
+        "Not re-planned: the later weeks were planned around no chip this week,"
+        " so they are not shown.",
+    ]
+
+
+def test_a_stale_plans_later_chip_weeks_are_not_the_calendars():
+    # Built free-hit-this-week with the triple captain in GW5; finalized with no
+    # chip. The GW5 week was planned around the free hit, so the calendar and
+    # the phone's line fall back on the week the chip is saved for.
+    text = stale_report(calendar=CAL)
+    current = render_report(
+        "scout", EVENT, FH_BOARD, FH_AHEAD, LINEUP, CHIPS, BOOTSTRAP, XP,
+        free_transfers=1, calendar=CAL, wildcard=WILDCARD_ROW,
+    )
+
+    assert "- Triple Captain (GW1–19): planned for GW5" in "\n".join(
+        section(current, "Chip calendar")
+    )
+    assert "- Triple Captain (GW1–19): saved for GW15, worth +10.0 there" in (
+        section(text, "Chip calendar")
+    )
+    assert "GW5" not in "\n".join(section(text, "Chip calendar"))
+
+    view = replace(gaffer(), plan=FH_AHEAD)
+    stale_line = render_digest(
+        "scout", EVENT, FH_AHEAD, LINEUP, BOOTSTRAP, view, calendar=CAL,
+    ).splitlines()
+    fresh_line = render_digest(
+        "scout", EVENT, FH_AHEAD, LINEUP, BOOTSTRAP, calendar=CAL,
+    ).splitlines()
+    assert any(line.startswith("Chips: TC GW5 ") for line in fresh_line)
+    assert any(line.startswith("Chips: TC GW15 ") for line in stale_line)
+
+
+def test_chip_line_takes_the_entered_chip_as_current():
+    # Built for a free hit, the free hit entered: the path's TC week stands.
+    assert chip_line(CAL, FH_AHEAD, "free_hit", 6).startswith("Chips: TC GW5")
+    assert chip_line(CAL, FH_AHEAD, "none", 6).startswith("Chips: TC GW15")
+    assert chip_line(
+        CAL, FH_AHEAD, "bench_boost", 6, executed=entered(chip="bench_boost")
+    ).startswith("Chips: TC GW5")
+
+
+def test_the_checks_follow_the_gaffers_view():
+    checks = ["Check: one thing.", "Check: another."]
+    text = render_report(
+        "scout", EVENT, PLANS, ONE, LINEUP, CHIPS, BOOTSTRAP, XP, gaffer(),
+        free_transfers=1, wildcard=WILDCARD_ROW, checks=checks,
+    )
+    headings = [line for line in text.splitlines() if line.startswith("## ")]
+
+    assert headings.index("## Checks") == headings.index("## The Gaffer's view") + 1
+    assert "## Checks\n\n- Check: one thing.\n- Check: another.\n\n" in text
+
+
+def test_the_checks_sit_where_the_gaffers_view_would_without_him():
+    text = render_report(
+        "scout", EVENT, PLANS, ONE, LINEUP, CHIPS, BOOTSTRAP, XP,
+        free_transfers=1, wildcard=WILDCARD_ROW, checks=["Check: one thing."],
+    )
+    headings = [line for line in text.splitlines() if line.startswith("## ")]
+
+    assert headings.index("## Checks") == headings.index("## Recommendation") + 1
+
+
+def test_no_checks_is_the_report_it_was():
+    for checks in (None, []):
+        assert render_report(
+            "scout", EVENT, PLANS, ONE, LINEUP, CHIPS, BOOTSTRAP, XP, gaffer(),
+            free_transfers=1, wildcard=WILDCARD_ROW, checks=checks,
+        ) == report(view=gaffer())
+
+
+def test_a_row_whose_net_includes_a_chip_not_played_says_so():
+    from aigaffer.report.render import _candidate
+
+    fh = with_path(ROLL, [])
+    fh = replace(fh, path=replace(fh.path, week1_chip="free_hit"))
+
+    assert _candidate(fh, played="none").endswith("chip now: Free Hit (not played)")
+    assert _candidate(fh, played="free_hit").endswith("chip now: Free Hit")
+    assert _candidate(fh).endswith("chip now: Free Hit")
+    assert "(not played)" not in _candidate(with_path(ROLL, []), played="wildcard")

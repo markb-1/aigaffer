@@ -127,10 +127,12 @@ what you give up by playing it now. A sentence will be rejected.
 - The solver plans chips. All four — bench_boost, triple_captain, wildcard \
 and free_hit — are yours to finalize, because a plan the solver reached was \
 built for the chip it recommends, and its road ahead shows the later gameweeks \
-it means to play others. Finalize the chip the plan in hand recommends; a chip \
-not held for this gameweek — spent, or the next set's — will be refused \
-whatever you argue. If you would rather leave the chip to the person whose \
-team this is, finalize with chip 'none' and make the case in your rationale.
+it means to play others. Finalize the chip the plan in hand recommends (its \
+line says "chip now: …"); a chip not held for this gameweek — spent, or the \
+next set's — will be refused whatever you argue. To decline it, or to play a \
+different one, chip_justification must name the chip and the team news that \
+makes its week a dud; you may then be shown the plan re-solved without it and \
+asked to finalize that.
 
 Some plans carry a path: what the solver would go on to do in later gameweeks \
 if nothing changed, including the gameweeks it plans to play a chip. Read it as \
@@ -387,8 +389,11 @@ TOOLS: list[dict] = [
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "description": (
                         "Why this chip, this week: what the EV panel says, and"
-                        " what is lost by burning it now. Plain prose in this"
-                        " field alone. null when the chip is 'none'."
+                        " what is lost by burning it now — or, when you decline"
+                        " the chip the plan in hand was built for, the team news"
+                        " that makes you decline it. Plain prose in this field"
+                        " alone. null when the chip is 'none' and the plan has"
+                        " no chip this week."
                     ),
                 },
                 "rationale": {
@@ -472,6 +477,10 @@ class Finalized:
     chip: str
     chip_justification: str
     rationale: str
+    # What arrived in chip_justification beside a 'none', unchecked: a decline
+    # of the chip the plan was built for is argued there (the loop decides
+    # whether this finalize is one), and anything else is dropped.
+    offered_justification: str = ""
 
 
 def validate_adjustments(
@@ -559,11 +568,12 @@ def validate_finalize(
     # on it. A chip that is played has to be argued for, in this field, in
     # prose, and that check reads the field as sent.
     justification = ""
+    offered = ""
     if chip != NO_CHIP:
         justification = _text(args.get("chip_justification"))
         _check_chip(chip, justification)
-    elif _text(args.get("chip_justification")).strip():
-        print(CHIP_FIELD_DROPPED)
+    else:
+        offered = _text(args.get("chip_justification"))
 
     rationale = _words(args.get("rationale"), "rationale")
     _check_rationale(rationale)
@@ -579,6 +589,7 @@ def validate_finalize(
         chip=chip,
         chip_justification=justification,
         rationale=rationale,
+        offered_justification=offered,
     )
 
 
@@ -595,7 +606,8 @@ def _check_chip(chip: str, justification: str) -> None:
         " gameweek and not another, what the chip EV panel in the briefing says"
         " it is worth, and what you give up by burning it now. Name the chip"
         f" and make the case in full ({MIN_JUSTIFICATION} characters at least),"
-        " or finalize the same plan with chip 'none'."
+        " or finalize the plan with the chip it was built for ('none' when its"
+        " line shows no chip now)."
     )
     if MARKUP.search(justification):
         # The two tests below pass on a rationale that spilled in behind a
@@ -750,6 +762,22 @@ def _words(value: object, field: str) -> str:
     if not text:
         raise ToolError(f"{field} cannot be empty — say it in your own words.")
     return text
+
+
+# The short forms a manager writes for each chip, whole words only.
+ABBREVIATIONS = {
+    "bench_boost": "bb", "triple_captain": "tc", "free_hit": "fh", "wildcard": "wc",
+}
+
+
+def names_chip(text: str, chip: str) -> bool:
+    """Whether ``text`` names ``chip``: any spelling of it, "wild card" for
+    the wildcard, or its usual abbreviation (FH, TC, WC, BB) as a word."""
+    spoken = _spoken(text)
+    if _spoken(chip) in spoken or (chip == "wildcard" and "wild card" in spoken):
+        return True
+    short = ABBREVIATIONS.get(chip)
+    return short is not None and re.search(rf"\b{short}\b", spoken) is not None
 
 
 def _spoken(text: str) -> str:

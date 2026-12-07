@@ -73,7 +73,7 @@ import os
 from time import monotonic
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from pathlib import Path
@@ -159,7 +159,8 @@ from aigaffer.report.render import (
     NO_CHIP,
     deadline as deadline_text,
     formation,
-    planned_chips,
+    net_is_current,
+    plan_weeks,
     played_chip,
     render_chip_calendar,
     render_digest,
@@ -198,7 +199,14 @@ from aigaffer.solver.optimizer import (
     candidate_pool,
     optimize,
 )
-from aigaffer.solver.plans import Proof, WildcardNow, recommend, sweep_plans
+from aigaffer.solver.plans import (
+    REPLAN_TIME_LIMIT,
+    Proof,
+    WildcardNow,
+    recommend,
+    solve_window,
+    sweep_plans,
+)
 from aigaffer.store import Store
 
 if TYPE_CHECKING:  # imported inside _consult and nowhere else at module scope
@@ -627,8 +635,8 @@ def run_pipeline(
         return _run_reminder(
             cfg, client, store, send=send, save=save, overtaken=overtaken
         )
-
-    # The run's own clock, for the deadlines its longer solves must keep.
+    # The run's own clock, for the deadlines its longer solves must keep:
+    # the proofs, and the re-plan after the decision (_replan).
     run_started = monotonic()
 
     # The week every run opens with (prepare_week): the API's inputs for the
@@ -683,6 +691,9 @@ def run_pipeline(
         last_week=review_lessons(store, effective.event.id),
         table=table, continuity=earlier, proofs=proofs,
     )
+    # A decision whose plan was built for a chip this week it does not play
+    # is re-planned, once, if the conversation could not (C2/C7).
+    gaffer = _replan(gaffer, solved, effective, projections, run_started)
 
     # From here down the week is his, if there was a him: the plan he chose and
     # the eleven that goes with it, in every place the solver's own would have
@@ -704,6 +715,15 @@ def run_pipeline(
     chip = played_chip(choice, gaffer, executed)
     lineup = _fielded_lineup(
         chip, choice, lineup, effective.players, costed, event.id, executed
+    )
+    # C7: the net printed beside the plan is the net of the chip played. The
+    # re-plan above makes it so or marks it, and every renderer gates on the
+    # same predicate; this line is the trace when it did not.
+    if not net_is_current(choice, chip, executed):
+        print(NOT_CURRENT)
+    checks = _checks(
+        event.id, costed, choice, chip, executed, solved, gaffer, lineup,
+        effective.players, calendar,
     )
     # The player rows, built once, here, on the projections the decision was
     # costed on, and handed to the report, the digest and the snapshot alike:
@@ -787,6 +807,7 @@ def run_pipeline(
         continuity=said,
         wildcard=solved.wildcard.record() if solved.wildcard is not None else None,
         still=still,
+        checks=[check.text for check in checks],
     )
     # Asked for, and not there at all. Not the same as the kill switch, no key
     # or a draft — those are choices, and the invariant is that they render
@@ -883,11 +904,18 @@ def run_pipeline(
         # own word, so a plan the gaffer picked off the shortlist, or one put
         # together after him, says what is true of it and not of another.
         decision["proven"] = choice.path.proven
+        # The chip the recommended plan's net includes this week — the week
+        # the path above starts after. Equal to "chip" unless not re-planned.
+        decision["week1_chip"] = choice.path.week1_chip
     # And the longer solve that proved (or tried to prove) it, when the plan
     # going out is the very plan that solve spoke for.
     proof = _proof_of(choice, [solved.proof, *proofs])
     if proof is not None:
         decision["proof"] = proof.record()
+    if gaffer is not None and gaffer.replan is not None:
+        decision["replan"] = gaffer.replan
+    if checks:
+        decision["checks"] = [check.record() for check in checks]
     if gaffer is not None:
         # Both halves of the record go in, superseded entries and all: the ones
         # a re-solve spent, and the ones he only wrote down. This is what
@@ -2295,6 +2323,7 @@ def _consult(
             adjustments=[],
             searches=searches,
             source=f"{FALLBACK}: {reason}",
+            board=solved.board,
         )
 
     def resolver(
@@ -2345,6 +2374,12 @@ def _consult(
             resolver,
             today=today,
             continuity=continuity,
+            # One window solve with the week-1 chip pinned to his, spent at
+            # most once on a decision that overrules the chip its plan was
+            # built for (the agent's _replanned).
+            replanner=lambda board, pin: solve_window(
+                board, pin_chip=pin, time_limit=REPLAN_TIME_LIMIT, label="re-plan"
+            ),
         )
     except Exception as error:  # the gaffer is a luxury; the report is not
         decision = solver_view(f"unexpected {type(error).__name__}")
@@ -3075,6 +3110,161 @@ def _planned(move: PlannedMove) -> dict:
     }
 
 
+# The re-plan after the decision (``_replan``) must finish well inside the
+# run's forty minutes, with the rendering and the push after it: it starts
+# only with REPLAN_BY_SECONDS of the run not yet gone, less the solve itself.
+REPLAN_BY_SECONDS = 30 * 60
+REPLAN_SKIPPED = "re-plan skipped: {reason}"
+NOT_CURRENT = "replan: the printed plan's week-1 chip differs from the chip played"
+CHECKS_SKIPPED = "checks skipped: {reason}"
+
+
+def _replan(
+    gaffer: "ManagerDecision | None",
+    solved: SolveResult,
+    inputs: PipelineInputs,
+    projections: dict[int, PlayerProjection],
+    run_started: float,
+) -> "ManagerDecision | None":
+    """The decision, re-planned when its plan assumes a chip this week it
+    does not play and the conversation spent no re-plan of its own.
+
+    That is two decisions in practice. A labelled fallback, which leaves the
+    chip to the owner (``none``) on the solver's own pick: the solver is asked
+    its week again with no chip this week, and that answer — moves, path, net
+    and eleven — is the fallback's, since there is no gaffer whose moves it
+    could overrule. And a gaffer's decision made too late in his budget for
+    the conversation to re-plan: his moves stand, and the answer is adopted
+    only when it sends exactly them (:func:`~aigaffer.manager.agent.
+    same_opening`). Anything else — no board, no time, no answer, a failure —
+    is the decision marked not re-planned, and the report prints neither its
+    net nor its road. One window solve at most, never after
+    :data:`REPLAN_BY_SECONDS` of the run, and never raising.
+    """
+    if gaffer is None or gaffer.replan_spent:
+        return gaffer
+    plan, chip = gaffer.plan, gaffer.chip
+    if net_is_current(plan, chip, inputs.executed):
+        return gaffer
+    from aigaffer.manager.agent import REPLANNED, NOT_REPLANNED, same_opening
+    from aigaffer.manager.briefing import initial_plan_ids
+
+    fallback = gaffer.source != BY_MANAGER
+    board = gaffer.board if gaffer.board is not None else solved.board
+    record = {
+        "status": NOT_REPLANNED, "where": "after", "pin": [chip, True],
+        "offered": None, "adopted": None, "proven": None, "objective": None,
+        "reason": None,
+    }
+    done = replace(gaffer, replan_spent=True)
+    if board is None:
+        record["reason"] = "no window board to re-plan on"
+        return replace(done, replan=record)
+    if monotonic() + REPLAN_TIME_LIMIT > run_started + REPLAN_BY_SECONDS:
+        record["reason"] = "out of run time"
+        print(REPLAN_SKIPPED.format(reason="out of run time"))
+        return replace(done, replan=record)
+    try:
+        answer = solve_window(
+            board, pin_chip=(chip, True), time_limit=REPLAN_TIME_LIMIT, label="re-plan"
+        )
+    except Exception as error:  # the re-plan, not the week
+        print(REPLAN_SKIPPED.format(reason=type(error).__name__))
+        record["reason"] = f"the re-plan failed ({type(error).__name__})"
+        return replace(done, replan=record)
+    if answer is None:
+        record["reason"] = "the re-plan reached no plan"
+        return replace(done, replan=record)
+    fresh = answer[0]
+    record.update(
+        proven=fresh.path.proven if fresh.path is not None else None,
+        objective=fresh.objective,
+    )
+    # An adopted plan is filed under an id of its own beside the plans the
+    # decision was chosen from, so the snapshot finds it by identity rather
+    # than by squad — which would find the plan it replaces.
+    registry = dict(gaffer.registry or initial_plan_ids(solved))
+    filed = max(registry, default=-1) + 1
+    if fallback:
+        lineup = _solver_lineup(inputs, gaffer.projections or projections, fresh)
+        record.update(status=REPLANNED, adopted="fallback", offered=filed)
+        return replace(
+            done, plan=fresh, lineup=lineup, captain=lineup.captain,
+            vice=lineup.vice, replan=record, registry={**registry, filed: fresh},
+        )
+    if same_opening(fresh, plan, chip):
+        record.update(status=REPLANNED, adopted="same_moves", offered=filed)
+        return replace(done, plan=fresh, replan=record, registry={**registry, filed: fresh})
+    record["reason"] = "the re-planned opening is not the gaffer's"
+    return replace(done, replan=record)
+
+
+def _solver_lineup(
+    inputs: PipelineInputs, projections: dict[int, PlayerProjection], plan: Plan
+) -> Lineup:
+    """The eleven, bench and armbands the solver picks for ``plan``, exactly
+    as :func:`solve` picks its own choice's."""
+    positions = {pid: player.element_type for pid, player in inputs.players.items()}
+    gw_xp = {
+        pid: projection.per_gw.get(inputs.event.id, 0.0)
+        for pid, projection in projections.items()
+    }
+    attacking = attacking_evs(projections, inputs.event.id)
+    return pick_lineup(plan.squad, positions, gw_xp, attacking)
+
+
+def _checks(
+    event: int,
+    projections: dict[int, PlayerProjection],
+    choice: Plan,
+    chip: str,
+    executed: Executed | None,
+    solved: SolveResult,
+    gaffer: "ManagerDecision | None",
+    lineup: Lineup,
+    players: dict[int, Player],
+    calendar: ChipCalendar | None,
+) -> list:
+    """The plan-sanity checks (:mod:`aigaffer.checks`) on the week about to
+    be sent. The gaffer's reasons are only checked when there are some of his
+    to check — a fallback's words are ours. Never raises: a check that cannot
+    run is a line on the log and no check."""
+    if solved.draft_mode:
+        return []
+    try:
+        from aigaffer.checks import run_checks
+
+        decided = gaffer is not None and gaffer.source == BY_MANAGER
+        replan = gaffer.replan if gaffer is not None else None
+        found = run_checks(
+            event=event,
+            window_end=max(projected_events(projections), default=event),
+            choice=choice,
+            chip=chip,
+            executed=executed,
+            solver_choice=solved.choice,
+            solver_chip=played_chip(solved.choice, None, executed),
+            calendar=calendar,
+            chips=solved.chips,
+            wildcard_raw=solved.wildcard.raw if solved.wildcard is not None else None,
+            rationale=gaffer.rationale if decided else "",
+            chip_justification=gaffer.chip_justification if decided else "",
+            lineup=lineup,
+            names={pid: player.web_name for pid, player in players.items()},
+            squad=[*choice.squad, *lineup.xi, *lineup.bench],
+            fallback_replanned=(
+                gaffer is not None
+                and not decided
+                and replan is not None
+                and replan.get("adopted") == "fallback"
+            ),
+        )
+        return [check for check in found if decided or check.id != "C6"]
+    except Exception as error:  # a warning, never the week
+        print(CHECKS_SKIPPED.format(reason=type(error).__name__))
+        return []
+
+
 def _chip_baseline(plans: list[Plan], choice: Plan) -> Plan:
     """The plan the chip numbers are measured against.
 
@@ -3175,7 +3365,12 @@ def _run_snapshot(
         decision=decision,
         chip_evs=asdict(solved.chips),
         wildcard_ev=solved.wildcard.record() if solved.wildcard is not None else None,
-        calendar_lines=_calendar_lines(calendar, choice, chip, event.id),
+        calendar_lines=_calendar_lines(
+            calendar, choice, chip, event.id, effective.executed
+        ),
+        # The chosen plan's net and path assume a chip not played, and were
+        # not re-planned: the detailed report prints neither.
+        stale=not net_is_current(choice, chip, effective.executed),
         freehit=freehit,
         bank=effective.squad.bank,
         # How many ids the briefing printed: every id at or above it is a
@@ -3230,14 +3425,19 @@ def _costed_minutes(
 
 
 def _calendar_lines(
-    calendar: ChipCalendar | None, choice: Plan, chip: str, event_id: int
+    calendar: ChipCalendar | None,
+    choice: Plan,
+    chip: str,
+    event_id: int,
+    executed: Executed | None = None,
 ) -> list[str]:
     """The chip calendar's lines as the GW report prints them, without the
     heading or the bullets: the detailed report lays them out itself, and
-    two renderings of one calendar must never name different weeks."""
-    section = render_chip_calendar(
-        calendar, event_id, planned_chips(choice, chip, event_id), choice
-    )
+    two renderings of one calendar must never name different weeks. A plan
+    not re-planned after its chip was overruled names no week off its path
+    (:func:`~aigaffer.report.render.plan_weeks`)."""
+    weeks, fallback = plan_weeks(choice, chip, event_id, executed)
+    section = render_chip_calendar(calendar, event_id, weeks, fallback)
     if section is None:
         return []
     return [

@@ -112,6 +112,10 @@ CHIP_UNITS = (
 # a second recommendation or a rival to his.
 RESOLVED_PICK = "  <- recommended (re-solved on the gaffer's minutes)"
 BEFORE_HIS_CHANGES = "  (same moves, before his changes)"
+# The same two marks when the pick is the plan re-planned for the chip this week
+# actually plays (the orchestrator's _replan, or the gaffer's _replanned).
+REPLANNED_PICK = "  <- recommended (re-planned for this week's chip)"
+AS_FIRST_PLANNED = "  (same moves, as first planned)"
 
 # What the shortlist says when the window was asked and had nothing to say. It
 # is printed only when the better engine was configured on and did not answer:
@@ -189,6 +193,14 @@ CHIP_PLAYED_BANNER = "## ✅ {chip} PLAYED — you entered it"
 # reader must not do is hold a move back this week because a plan he read a
 # fortnight ago says it belongs in the next.
 ADVISORY = "Advisory — re-planned every run; only this week's moves are ever made."
+# The road ahead of a plan built for a different chip this week from the one
+# played, and not re-planned: its later weeks describe a week nobody is
+# playing, so they are replaced by this. Shared with the detailed report and
+# the weekplan, so the three say it in the same words.
+NOT_REPLANNED = (
+    "Not re-planned: the later weeks were planned around {built_for} this week,"
+    " so they are not shown."
+)
 
 # The reminder's four fixed sentences. The calm one closes the ordinary
 # reminder; the loud one opens the rare one, and it is deliberately the only
@@ -294,6 +306,7 @@ def render_report(
     continuity: str | None = None,
     wildcard: dict | None = None,
     still: str | None = None,
+    checks: list[str] | None = None,
 ) -> str:
     """The whole report as one markdown string. Pure; no I/O.
 
@@ -345,6 +358,16 @@ def render_report(
     (:func:`aigaffer.continuity.report_line`). None prints nothing.
     ``wildcard`` is the wildcard row's record (``WildcardNow.record()``) for
     the chip panel's wildcard line; None reads as a record that predates it.
+
+    ``checks`` is the week's printed checks, each line already worded by the
+    caller and starting "Check:". They are a section of their own right after
+    the gaffer's view — or where it would be, with no gaffer — because they
+    are read against the decision just explained. None or empty adds nothing.
+
+    A chosen plan whose net and path assumed a different chip this week from
+    the one played (:func:`net_is_current`) never shows them: its candidate
+    row says the net was not re-planned, the road ahead says the same of the
+    later weeks, and the chip calendar ignores the path's later chip weeks.
     """
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
@@ -354,9 +377,9 @@ def render_report(
     # a different thing about the same decision.
     chip = played_chip(choice, gaffer, executed)
     free_hit = _free_hitting(choice, chip, executed)
-    chip_section = render_chip_calendar(
-        calendar, event.id, planned_chips(choice, chip, event.id), choice
-    )
+    weeks, planned = plan_weeks(choice, chip, event.id, executed)
+    chip_section = render_chip_calendar(calendar, event.id, weeks, planned)
+    stale = not net_is_current(choice, chip, executed)
     # The banner, the "working from" block and the checklist are the action
     # block, built once by the function the detailed report also calls.
     action = action_block(
@@ -371,14 +394,22 @@ def render_report(
         *([] if action.do_this is None else [action.do_this]),
         _recommendation(choice, players, clubs, cards=cards, chip=chip),
         *([] if gaffer is None else [_gaffer(gaffer, players)]),
+        *([_checks(checks)] if checks else []),
         _team_sheet(lineup, players, projections, free_hit),
         _candidates(
             plans,
             choice,
             decided=gaffer is not None,
             fell_back=engine_expected and choice.path is None,
+            chip=chip,
+            executed=executed,
+            replanned=_replanned(gaffer),
         ),
-        *([_road_ahead(road, players)] if road else []),
+        *(
+            [_road_ahead(road, players, event.id, chip, _built_for(choice) if stale else None)]
+            if road or chip != NO_CHIP
+            else []
+        ),
         _chip_panel(chips, horizon_of(projections), chip, wildcard),
         *([] if chip_section is None else [chip_section]),
         _watchlist(choice.squad, players, clubs, projections),
@@ -616,7 +647,7 @@ def render_digest(
 
     sections = [_header(mode, event, standing, free_transfers, banner)]
     # A draft holds no chips, so its calendar is None and there is no line.
-    line = chip_line(calendar, choice, chip, event.id)
+    line = chip_line(calendar, choice, chip, event.id, executed=executed)
     if line is not None:
         sections[0] += "\n\n" + line
     if executed is not None:
@@ -1257,6 +1288,36 @@ def played_chip(
     return NO_CHIP
 
 
+def net_is_current(
+    plan: Plan, chip: str, executed: "Executed | None" = None
+) -> bool:
+    """Whether ``plan``'s net, path and planned chip weeks were solved with the
+    chip this week actually plays (C7).
+
+    A window plan's objective and its later weeks assume its own week-1 chip:
+    a free hit counted this week is why no free hit appears later on. Shown
+    beside a different chip, they describe a week nobody is playing. A plan
+    with no path assumes nothing; a chip the owner has entered was in the
+    solve already (the week's lock), so it is current whatever the plan says.
+    One predicate, so every gate on a stale plan and the check that reports
+    one can never disagree.
+    """
+    if plan.path is None:
+        return True
+    if executed is not None and executed.chip != NO_CHIP:
+        return True
+    return plan.path.week1_chip == chip
+
+
+def chip_now(plan: Plan) -> str:
+    """`` | chip now: Free Hit`` — the chip a plan's net includes this week —
+    or nothing. A plan line that shows the later weeks' chips and not this
+    one's is how a net with a free hit in it got read as a plain roll."""
+    if plan.path is None or plan.path.week1_chip == NO_CHIP:
+        return ""
+    return f" | chip now: {chip_label(plan.path.week1_chip)}"
+
+
 def _header(
     mode: str,
     event: Event,
@@ -1795,7 +1856,13 @@ def _team_sheet(
 
 
 def _candidates(
-    plans: list[Plan], choice: Plan, decided: bool = False, fell_back: bool = False
+    plans: list[Plan],
+    choice: Plan,
+    decided: bool = False,
+    fell_back: bool = False,
+    chip: str | None = None,
+    executed: "Executed | None" = None,
+    replanned: bool = False,
 ) -> str:
     """Every plan the solver came back with, in the order it ranked them.
 
@@ -1826,33 +1893,104 @@ def _candidates(
     ``fell_back`` says the window was asked and had nothing to say about the
     plan being recommended — the caller reads it off that plan — and it goes
     under the list.
+
+    ``chip`` is the chip the week plays (:func:`played_chip`) and ``executed``
+    what the owner entered. A marked row — the pick, and the same moves before
+    his changes — whose net was solved for a different chip this week
+    (:func:`net_is_current`) prints that it was not re-planned instead of the
+    net: the number describes a week nobody is playing. Every other row keeps
+    its net, which its own "chip now" labels. None is the board as it always
+    was: the chip is the chosen plan's own, and nothing is stale.
+
+    ``replanned`` says the pick is the plan re-planned for the chip played,
+    and the two marks say that rather than "his minutes".
     """
     resolved = decided and not any(plan is choice for plan in plans)
     pick = _pick(plans, choice)
     shown = [choice, *plans] if resolved else plans
+
+    def stale(plan: Plan) -> bool:
+        # The chosen plan only: any other row's net is the net of the chip its
+        # own "chip now" names, which is what it was solved for.
+        return plan is choice and chip is not None and not net_is_current(plan, chip, executed)
+
     lines = ["## Candidate plans", ""]
     if any(carries_a_path(plan) for plan in shown):
         lines += [WINDOW_UNITS, ""]
+    picked, before = (
+        (REPLANNED_PICK, AS_FIRST_PLANNED) if replanned else (RESOLVED_PICK, BEFORE_HIS_CHANGES)
+    )
+    # The week's chip, for the "(not played)" mark — none when the owner has
+    # entered one, which every plan on the board was solved under.
+    played = None if executed is not None and executed.chip != NO_CHIP else chip
     if resolved:
-        lines.append(_candidate(choice) + RESOLVED_PICK)
+        lines.append(_candidate(choice, stale(choice), played) + picked)
     for index, plan in enumerate(plans):
         mark = ""
         if index == pick:
-            mark = BEFORE_HIS_CHANGES if resolved else "  <- recommended"
-        lines.append(_candidate(plan) + mark)
+            mark = before if resolved else "  <- recommended"
+        lines.append(_candidate(plan, stale(plan), played) + mark)
     if fell_back:
         lines += ["", SINGLE_WEEK]
     return "\n".join(lines)
 
 
-def _candidate(plan: Plan) -> str:
-    """One row of the shortlist, unmarked: moves, hits, xP and net."""
+def _replanned(gaffer: "ManagerDecision | None") -> bool:
+    """Whether the decision's plan is the one re-planned for the chip played."""
+    replan = getattr(gaffer, "replan", None) if gaffer is not None else None
+    return bool(replan) and replan.get("status") == "replanned"
+
+
+def _candidate(plan: Plan, stale: bool = False, played: str | None = None) -> str:
+    """One row of the shortlist, unmarked: moves, hits, xP and net, and the
+    chip the net includes this week (:func:`chip_now`) when there is one.
+
+    ``stale`` is a chosen row whose net assumed a chip this week that is not
+    the one played: it says so in the net's place, naming the chip it was
+    built for, and never prints the number. ``played`` is the week's chip:
+    a row whose net includes another says "(not played)", so a higher net
+    beside the recommendation never reads as a better plan passed over."""
+    net = (
+        f"net not re-planned (built for {_built_for(plan)} this week)"
+        if stale
+        else f"{plan.objective:.1f} net"
+    )
     return (
         f"- {plural(len(plan.transfers_in), 'transfer')}"
         f" | {hits_taken(plan)}"
         f" | {plan.xp_total:.1f} xP"
-        f" | {plan.objective:.1f} net"
+        f" | {net}"
+        f"{chip_now(plan)}"
+        f"{_not_played(plan, played)}"
     )
+
+
+def _not_played(plan: Plan, played: str | None) -> str:
+    if played is None or plan.path is None or plan.path.week1_chip in (NO_CHIP, played):
+        return ""
+    return " (not played)"
+
+
+def built_for(chip: str | None) -> str:
+    """The chip a window plan was solved for this week, as a phrase: ``a Free
+    Hit``, ``no chip``, or ``a chip`` when the record never kept which (a
+    snapshot from before ``week1_chip``). What a stale net and road say they
+    assumed. Public because the detailed report and the weekplan say it of a
+    snapshot's plan in the same words."""
+    if chip is None:
+        return "a chip"
+    return "no chip" if chip == NO_CHIP else f"a {chip_label(chip)}"
+
+
+def _built_for(plan: Plan) -> str:
+    """:func:`built_for` of a plan's own week-1 chip."""
+    return built_for(plan.path.week1_chip if plan.path is not None else NO_CHIP)
+
+
+def _checks(checks: list[str]) -> str:
+    """The week's checks as a section, one bullet each, printed as given: the
+    caller words them, and each already starts "Check:"."""
+    return "\n".join(["## Checks", "", *(f"- {check}" for check in checks)])
 
 
 def hits_taken(plan: Plan) -> str:
@@ -1914,7 +2052,13 @@ def _pick(plans: list[Plan], choice: Plan) -> int | None:
     return None
 
 
-def _road_ahead(moves: list["PlannedMove"], players: dict[int, Player]) -> str:
+def _road_ahead(
+    moves: list["PlannedMove"],
+    players: dict[int, Player],
+    event: int | None = None,
+    chip: str = NO_CHIP,
+    stale: str | None = None,
+) -> str:
     """The gameweeks after this one, as the window means to play them.
 
     A gameweek to a line, and only the gameweeks it means to move in: a plan
@@ -1925,13 +2069,27 @@ def _road_ahead(moves: list["PlannedMove"], players: dict[int, Player]) -> str:
     making an argument about this week's move that the reader is entitled to
     weigh.
 
-    The section exists only when there is a path with moves on it, and it
-    closes with :data:`ADVISORY` every time. Nothing here is ever entered: the
-    week above it is the decision, and this is what the decision is for.
+    The section exists when there is a path with moves on it, and it closes
+    with :data:`ADVISORY` whenever it shows them. Nothing here is ever entered:
+    the week above it is the decision, and this is what the decision is for.
+
+    ``chip`` is the chip this week (``event``) actually plays, and when there
+    is one it opens the road — a week with only a chip in it is still a week
+    of the road, so the section then appears even with no moves after it.
+    ``stale`` is the phrase for the chip the plan was built for this week
+    (:func:`_built_for`) when that is not the one played: the later weeks
+    were planned around it, so they are not shown, and one sentence says why.
     """
     lines = ["## The road ahead", ""]
-    lines += [f"- GW{move.event}: {_planned(move, players)}" for move in moves]
-    lines += ["", ADVISORY]
+    if chip != NO_CHIP:
+        lines.append(f"- GW{event}: {chip_label(chip)} (this week)")
+    if moves and stale is not None:
+        if chip != NO_CHIP:
+            lines.append("")
+        lines.append(NOT_REPLANNED.format(built_for=stale))
+    elif moves:
+        lines += [f"- GW{move.event}: {_planned(move, players)}" for move in moves]
+        lines += ["", ADVISORY]
     return "\n".join(lines)
 
 
@@ -2261,6 +2419,20 @@ def planned_chips(choice: Plan, chip: str, event: int) -> dict[str, int]:
     return weeks
 
 
+def plan_weeks(
+    choice: Plan, chip: str, event: int, executed: "Executed | None" = None
+) -> tuple[dict[str, int], Plan | None]:
+    """:func:`planned_chips` and the plan :func:`planned_week` may fall back
+    on — or, for a plan whose path assumed a chip this week does not play
+    (:func:`net_is_current`), the played chip alone and no plan at all: the
+    later chip weeks of a schedule built around a chip nobody plays are not
+    the plan, and naming them is how a chip came to look planned that was not.
+    """
+    if net_is_current(choice, chip, executed):
+        return planned_chips(choice, chip, event), choice
+    return ({chip: event} if chip != NO_CHIP else {}), None
+
+
 def planned_week(
     held: "HeldChip", weeks: dict[str, int], choice: Plan | None
 ) -> int | None:
@@ -2277,7 +2449,14 @@ def planned_week(
     return None
 
 
-def chip_line(calendar: "ChipCalendar | None", choice: Plan, chip: str, event: int) -> str | None:
+def chip_line(
+    calendar: "ChipCalendar | None",
+    choice: Plan,
+    chip: str,
+    event: int,
+    *,
+    executed: "Executed | None" = None,
+) -> str | None:
     """The chip calendar in one line a phone shows whole.
 
     This gameweek's chip is the one the week actually plays — the gaffer's, if
@@ -2285,12 +2464,16 @@ def chip_line(calendar: "ChipCalendar | None", choice: Plan, chip: str, event: i
     above it. A chip the chosen plan's path plays later in the window shows
     that week; otherwise the week it is saved for; otherwise a dash. The last
     item names the nearest expiry. None when no chip is held.
+
+    A plan whose path assumed a different chip this week (:func:`plan_weeks`,
+    ``executed`` the owner's entered week) lends the line none of its later
+    chip weeks: they were planned around a week nobody is playing.
     """
     if calendar is None or not calendar.entries:
         return None
     if calendar.fell_back:
         return "Chips: calendar unavailable"
-    weeks = planned_chips(choice, chip, event)
+    weeks, choice = plan_weeks(choice, chip, event, executed)
     entries = sorted(
         calendar.entries,
         key=lambda entry: (entry.held.stop_event, _LINE_ORDER.index(entry.held.chip)),

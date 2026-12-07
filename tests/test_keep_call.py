@@ -261,7 +261,14 @@ def path(chip: str) -> PlannedPath:
 def test_a_plan_that_plays_a_chip_is_not_measured_against_one_that_does_not(monkeypatch):
     boosted = replace(CLOSE, path=path("bench_boost"))
     monkeypatch.setattr(loop, "SOLVE0", replace(SOLVE0, plans=[SWAP, boosted]))
-    client, _ = decide(done(**ROLLS))
+    # Declining the plan's bench boost is argued in its own field (the chip
+    # rule), so that is not what this measures.
+    declined = (
+        "No bench boost this week: Byrne is a doubt and two of the bench have"
+        " away fixtures at the top three, so the boost would field a bench that"
+        " scores little; the plan can keep it for a better week, when all four start at home."
+    )
+    client, _ = decide(done(**ROLLS, justification=declined))
     assert len(client.requests) == 1
 
 
