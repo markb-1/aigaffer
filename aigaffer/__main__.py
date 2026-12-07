@@ -84,7 +84,7 @@ from aigaffer.orchestrator import (
     run_pipeline,
     scout_release,
 )
-from aigaffer.peer import peer_has_run
+from aigaffer.peer import claim_run, peer_has_run, peer_running, release_run
 from aigaffer.recording import transfers_made
 from aigaffer.replay import (
     BASELINE,
@@ -184,6 +184,35 @@ def main(argv: list[str] | None = None) -> int:
     except httpx.HTTPError as error:
         return _failed(alert_to, error, event_id=None, stage=SCHEDULE_STAGE)
 
+    # The schedulers' claim on a run in progress (aigaffer.peer): only a
+    # scheduled tick with a report to run takes part — a forced, dry or named
+    # run is a person at the keyboard, who gets what they asked for. The
+    # backup stands down before paying for anything when the primary is mid
+    # run, or has just recorded this very report; the primary claims the run
+    # and releases it however the run ends. Each step fails open.
+    repo = cfg.state_dir.parent
+    claim = None
+    role = _scheduler_role() if (
+        args.command == AUTO and not args.force and not args.dry_run and mode is not None
+    ) else None
+    if role == BACKUP:
+        if peer_running(repo, event_id, datetime.now(UTC)) is not None:
+            return 0
+        if peer_has_run(repo, event_id, mode):
+            print(f"aigaffer: the peer scheduler has recorded GW{event_id} {mode} — standing down")
+            return 0
+    elif role == PRIMARY:
+        claim = claim_run(repo, event_id, mode, os.environ[TICK_LABEL], datetime.now(UTC))
+    try:
+        return _run(args, cfg, client, ticking, store, mode, event_id, alert_to)
+    finally:
+        if claim is not None:
+            release_run(repo, claim)
+
+
+def _run(args, cfg, client, ticking, store, mode, event_id, alert_to) -> int:
+    """The tick, once the schedulers have had their say: the review on the
+    quiet ticks, then the report."""
     # The week just finished, looked back on (aigaffer.review) — on the ticks
     # with time to spare: one that stands down, or the early scout's, which
     # then reads the lessons. A scout, deadline or reminder tick keeps its hour
@@ -227,6 +256,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print(report)
     return 0
+
+
+# Which scheduler this tick is, read off the environment each one already has.
+# The primary's ticks carry a label (scripts/run-tick.sh exports the box's
+# .env, which sets it); GitHub sets GITHUB_ACTIONS on every job, which makes it
+# the backup whatever else is set. A person's shell is neither.
+TICK_LABEL = "AIGAFFER_TICK_LABEL"
+PRIMARY = "primary"
+BACKUP = "backup"
+
+
+def _scheduler_role() -> str | None:
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return BACKUP
+    if os.environ.get(TICK_LABEL):
+        return PRIMARY
+    return None
 
 
 def _manager_notice(cfg: Config) -> None:
