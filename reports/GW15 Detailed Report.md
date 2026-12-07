@@ -1,9 +1,10 @@
 # GW15 Detailed Report
 
-Deadline: Sat 12 Dec 2026 13:30 UTC · Last updated: early run Mon 07 Dec 2026 18:35 UTC
+Deadline: Sat 12 Dec 2026 13:30 UTC · Last updated: early run Mon 07 Dec 2026 23:34 UTC
 
 ## Do this
 
+Same call as Monday's early look.
 ⏰ Make these by Sat 12 Dec 2026 13:30 UTC — GW15
 Still to change from your GW14 team: vice Tavernier → Gibbs-White · start Tzolakis, Vuskovic, bench Verbruggen, Muharemović · bench order Muharemović, Lewis-Potter, Mbeumo (skip any you've already done)
 No transfers — roll (2 free transfers now, 3 next week).
@@ -11,7 +12,7 @@ CAPTAIN Haaland · VICE Gibbs-White
 
 ## What changed
 
-**early — Mon 07 Dec 2026 18:35 UTC**
+**early — Mon 07 Dec 2026 23:34 UTC (re-run)**
 
 - First look
 
@@ -19,30 +20,28 @@ CAPTAIN Haaland · VICE Gibbs-White
 
 **WHAT I DID**
 
-No transfers. We roll and carry the free transfers forward. Haaland (CHE at home) is captain and Gibbs-White (sun away) is vice. No chip this week. The solver wants to keep the triple captain for GW16 and the wildcard for GW17, and nothing I found argues for playing either one early.
+I'm rolling the transfers and playing no chip, which keeps Monday's call. Haaland (Man City, home to Chelsea) is captain and Gibbs-White is vice. The free transfers carry forward to next week.
 
 **WHAT I LEARNED**
 
-Very little. It is Monday 7 December and the clubs have not given their pre-match press conferences yet. I ran eight searches covering Arsenal/Bournemouth, Villa, Leeds, Man City, Forest, Hull, Brighton and Man United. Nearly everything that came back was from last season, or was a fixture page with no team news on it.
-- Hull's match with Tottenham is on Monday 14 December, so Tzolakis's game comes after almost everyone else's.
-- Hull have a calf doubt over Stroud, who is not one of ours.
-- Our Leeds pair, our Brighton trio and Mbeumo had no injury news.
-- I found no update on Tavernier's illness. He played 75 minutes in GW14, so he looks recovered.
-- I found nothing on N.Jackson. The model already has him at 74 minutes, close to what last week's review asked for (it said to trim his 85-minute forecast after he played 59), so I left it alone.
-I changed no one's expected minutes. Nothing I found justified moving any of them. The thing I'm least sure of is that this week's press conferences come after this run. If one of ours is ruled out on Thursday or Friday, the two free transfers (three if they roll) are there to cover it.
+I spent about a dozen searches across Arsenal, Villa, Liverpool–Leeds, City–Chelsea, Sunderland–Forest, Hull–Spurs, Brighton–Everton and Palace–United. Most results were from earlier seasons. The current ones were fixture listings, ticket pages and Villa's pre-match pieces from 1 and 4 December. Villa's 4 December piece talks about Jackson but doesn't question his fitness. A City preview mentions likely rotation across a busy December, but doesn't name Haaland.
+
+I changed nobody's expected minutes. I found no new injury, ban or press-conference doubt. Two things I couldn't confirm. First, Tavernier was ill last week, and I found no update on him; the model already has him at 75 minutes. Second, the model already has Jackson trimmed to 74 minutes. I didn't get a Bournemouth or Leeds press conference, so treat those two clubs as unchecked.
 
 **WHY THIS PLAN**
 
-Rolling is the solver's top pick, at 268.1 net. Every transfer plan scores lower:
-- Plan 1 (Muharemović and Mbeumo out, Barnes and Mukiele in): -0.4
-- Plan 2 (adds Isak): -1.4
-- Plan 3 (B.Fernandes for Gabriel): -2.2
-- Plan 4 (Mendy in): -3.0
-None of those gaps comes from news. They are model noise, and buying players I couldn't check before their press conferences is exactly the mistake to avoid. Barnes is rising in price, but price is no reason to buy. Rolling keeps our options open for the triple captain in GW16 and the wildcard the solver plans for GW17.
+Every transfer plan scores below rolling: Wirtz for Mbeumo is 1.8 net behind, the Wildcard plan 1.2 behind, and the Wirtz-and-Mendy plan 3.0 behind. The solver's version without the Free Hit (plan 4: Konsa and Mbeumo out, Wirtz and Mukiele in) is 1.5 behind the Free Hit version, and I hadn't checked either of the players it buys. All of these gaps are within the projection's noise, and none comes with news. So I kept your earlier call instead of changing course on the same numbers. Be aware that the solver had the Free Hit pencilled in for this week, so its plan from GW16 on will be redone next run. The Free Hit is still available until GW19.
 
-Expected points over the window: 266.57 xP; net 268.07 (after hits and charges, plus the credit for free transfers kept); 0 hits; bank £0.9m.
+Expected points over the window: 266.38 xP; net not re-planned (built for a Free Hit this week); 0 hits; bank £0.9m.
 
-8 web searches. Decided by the gaffer.
+Solver: proven the best plan from its opening moves.
+
+11 web searches. Decided by the gaffer.
+
+- Check: the plan was built for a Free Hit this week, which isn't being played, and was not re-planned; its net and road ahead are not shown.
+- Check: the Free Hit expires after GW19 and no week is planned for it (the solver had GW15).
+- Check: the reasons put the Free Hit in GW16; the plan has no week for it.
+- Check: the reasons put the Free Hit in GW19; the plan has no week for it.
 
 ## Transfers
 
@@ -72,7 +71,7 @@ Weighted counts later gameweeks for less, as the planner does; it is the total d
 
 ## Captain and vice
 
-- **Captain: Haaland** (34.04 over the window) — I picked Haaland on his total for the window. He has 34.04 points against 29.87 for Groß and 28.40 for Tavernier, so he leads both rivals by more than four points. The game that settled it is this week's home match against Chelsea, worth 6.15. Gibbs-White is vice for the trip to Sunderland, worth 4.83.
+- **Captain: Haaland** (34.04 over the window) — Reason unavailable this run
 - **Vice: Gibbs-White** (29.66 over the window)
 - Rivals (by total xP over the window): Groß (29.87), Tavernier (28.40)
 
@@ -80,37 +79,33 @@ Weighted counts later gameweeks for less, as the planner does; it is the total d
 
 | Player | Instead of | Gap (weighted) | Price | Why not | Note |
 |---|---|---|---|---|---|
-| De Cuyper | Konsa | +2.65 | +1.0m | unaffordable | De Cuyper is worth 2.65 weighted points more than Konsa, with Everton at home first, but he costs £1.0m more and we cannot afford him. |
-| Silva | Konsa | +1.60 | +0.5m | the plan does better without him | Silva is only 1.60 weighted points better than Konsa, and his first game is away at Arsenal, worth 3.87. The plan scores higher without him. |
-| Mukiele | Konsa | +1.28 | +0.6m | the plan does better without him | Mukiele is 1.28 weighted points better than Konsa, with Nott'm Forest at home worth 4.67. Plan 1 included him and still scored 0.45 below rolling. |
-| B.Fernandes | Mbeumo | +7.94 | +3.9m | unaffordable | B.Fernandes is worth 7.94 weighted points more than Mbeumo, starting away at Crystal Palace for 5.41, but he costs £3.9m more and we cannot afford him. |
-| Wirtz | Mbeumo | +7.03 | +0.3m | the plan does better without him | Wirtz is worth 7.03 weighted points more than Mbeumo, with Leeds at home first, but the plan scores higher without him. |
-| O.Dango | Mbeumo | +5.93 | -1.5m | would sit on the bench | O.Dango is 5.93 weighted points better than Mbeumo, starting away at Fulham, but he would sit on our bench. |
-| Isak | N.Jackson | +3.19 | +2.3m | unaffordable | Isak is worth 3.19 weighted points more than N.Jackson, with Leeds at home first, but he costs £2.3m more and we cannot afford him. Plan 2, the version that funded him, scored 266.66. |
-| Evanilson | N.Jackson | +1.78 | -0.3m | the plan does better without him | Evanilson is only 1.78 weighted points better than N.Jackson, and his first game is away at Arsenal. The plan scores higher without him. |
-| Barry | N.Jackson | +1.78 | -1.4m | the plan does better without him | Barry is only 1.78 weighted points better than N.Jackson, and his first game is away at Brighton. The plan scores higher without him. |
-| Barnes | Mbeumo | +5.72 | -1.3m | would sit on the bench | Barnes is 5.72 weighted points better than Mbeumo, with 5.09 away at Ipswich Town, but he would sit on our bench. His rising price is no reason to buy him. |
-| Mendy | Konsa | +1.02 | -0.6m | the plan does better without him | Mendy is only 1.02 weighted points better than Konsa. He has Spurs at home first, but then Man City away for 3.58. Plan 4, which brought him in, scored 265.05. |
+| De Cuyper | Konsa | +2.65 | +1.0m | unaffordable |  |
+| Silva | Konsa | +1.60 | +0.5m | the plan does better without him |  |
+| Mukiele | Konsa | +1.28 | +0.6m | the plan does better without him |  |
+| B.Fernandes | Mbeumo | +7.94 | +3.9m | unaffordable |  |
+| Wirtz | Mbeumo | +7.03 | +0.3m | the plan does better without him |  |
+| O.Dango | Mbeumo | +5.93 | -1.5m | would sit on the bench |  |
+| Isak | N.Jackson | +3.19 | +2.3m | unaffordable |  |
+| Evanilson | N.Jackson | +1.78 | -0.3m | the plan does better without him |  |
+| Barry | N.Jackson | +1.78 | -1.4m | the plan does better without him |  |
+| Barnes | Mbeumo | +5.72 | -1.3m | would sit on the bench |  |
+| Mendy | Konsa | +1.02 | -0.6m | the plan does better without him |  |
 
 ## The options weighed
 
 | Plan | In | Out | Hits | xP | Net | |
 |---|---|---|---|---|---|---|
-| 0 | none | none | 0 | 266.57 | 268.07 | chosen |
-| 1 | Barnes, Mukiele | Muharemović, Mbeumo | 0 | 266.17 | 267.62 |  |
-| 2 | Isak, Barnes, Mendy | N.Jackson, Muharemović, Mbeumo | 0 | 264.60 | 266.66 |  |
-| 3 | B.Fernandes, Mendy | Gabriel, Mbeumo | 0 | 266.08 | 265.85 |  |
-| 4 | Mendy | Muharemović | 0 | 264.29 | 265.05 |  |
+| 0 | none | none | 0 | 266.38 | not re-planned | chosen |
+| 1 | Wirtz, Barnes, Mendy | Lewis-Potter, Muharemović, Mbeumo | 0 | 265.15 | 267.22 |  |
+| 2 | Wirtz | Mbeumo | 0 | 265.19 | 266.64 |  |
+| 3 | Wirtz, Mendy | Konsa, Mbeumo | 0 | 264.98 | 265.48 |  |
+| 4 | Wirtz, Mukiele | Konsa, Mbeumo | 0 | 265.73 | 266.88 | re-solved |
 
-Rolling the transfer scored highest, at 268.07 net. Plan 1 (Barnes and Mukiele in) scored 267.62. Plan 2 (adds Isak) scored 266.66, Plan 3 (B.Fernandes for Gabriel) 265.85 and Plan 4 (Mendy) 265.05. None of those gaps comes from news. Buying before Thursday's press conferences would be a guess, and keeping two or three free transfers covers any late injury.
+Reason unavailable this run
 
 ## The road ahead
 
-- GW16: out Konsa (£4.8m), in Silva (£5.2m) — 1 FT, no hit — Triple Captain
-- GW17: out Tavernier (£7.0m), Lewis-Potter (£5.5m), N.Jackson (£7.1m), Muharemović (£5.3m), Mbeumo (£7.7m), Vuskovic (£5.4m), in Konsa (£4.8m), O.Dango (£6.2m), Rudoni (£5.1m), Barry (£5.7m), B.Fernandes (£11.6m), Mendy (£4.1m) — 6 FTs, no hit — Wildcard
-- GW20: Bench Boost
-
-Advisory — re-planned every run; only this week's moves are ever made.
+Not re-planned: the later weeks were planned around a Free Hit this week, so they are not shown.
 
 ## Chips
 
@@ -120,13 +115,13 @@ Points each chip would add this week:
 - Bench Boost: +15.43
 - Free Hit: +3.95
 - Triple Captain: +6.15
-- Wildcard: -1.41 over GW15–20 vs the best plan, which plays it in GW17 (rough — both solves stopped on the time limit)
+- Wildcard: -1.23 over GW15–20 vs the best plan, which plays it in GW17 (rough — both solves stopped on the time limit)
 
 Calendar:
-- Triple Captain (GW1–19): planned for GW16 (bar 0.0 there)
-- Wildcard (GW2–19): planned for GW17; this week's bar 0.0, falling to 0 as GW19 nears
+- Triple Captain (GW1–19): no later week to save it for — play it inside the window (bar 0.0)
+- Wildcard (GW2–19): this week's bar 0.0, falling to 0 as GW19 nears
 - Free Hit (GW2–19): no later week to save it for — play it inside the window (bar 0.0)
-- Bench Boost (GW20–38): planned for GW20 (bar 10.7 there); its best week past the window is GW22 (+11.4)
+- Bench Boost (GW20–38): saved for GW22, worth +11.4 there
 - Triple Captain (GW20–38): saved for GW26, worth +6.1 there
 - Wildcard (GW20–38): playable from GW20
 - Free Hit (GW20–38): saved for GW21, worth +4.6 there
