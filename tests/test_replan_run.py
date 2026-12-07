@@ -46,7 +46,13 @@ def fh_pick(monkeypatch):
 
 
 def no_chip_twin(plan, objective=REPLANNED_NET):
-    path = replace(plan.path, week1_chip="none", proven=True)
+    from aigaffer.solver.multiweek import PlannedMove
+
+    # Its own road: the free hit it did not play now, later on.
+    path = replace(
+        plan.path, week1_chip="none", proven=True,
+        moves=[PlannedMove(event=4, transfers_in=[], transfers_out=[], hits=0, chip="free_hit")],
+    )
     twin = replace(plan, objective=objective, path=path)
     return twin, path
 
@@ -98,7 +104,7 @@ def test_a_fallback_over_a_free_hit_pick_is_re_planned_without_the_chip(fh_pick,
     assert record["solver_actions"]["chip"] == "free_hit"
     assert "not re-planned" not in report
     assert f"{REPLANNED_NET:.1f} net  <- recommended (re-planned for this week's chip)" in report
-    assert "chip now: Free Hit  (same moves, as first planned)" in report
+    assert "chip now: Free Hit (not played)  (same moves, as first planned)" in report
     # The fallback leaves the chip to the owner, and says the solver wanted it.
     assert any("the solver's plan played the Free Hit" in check["text"] for check in record["checks"])
     assert "## Checks" in report
@@ -215,3 +221,38 @@ def test_an_ordinary_week_keeps_its_record_shape(monkeypatch, tmp_path):
     assert "replan" not in record and "checks" not in record
     assert record.get("week1_chip") in (None, "none")
     assert "## Checks" not in report
+
+
+# --- the plan adopted is the plan the snapshot calls chosen ------------------------
+
+
+def snapshot(tmp_path):
+    from aigaffer.detailed.snapshot import load_snapshots
+
+    (snap,) = load_snapshots(tmp_path / "state", 2)
+    return snap
+
+
+def chosen(snap):
+    return snap["plans"][snap["chosen"]]
+
+
+@pytest.mark.parametrize("decide", [unavailable, declines])
+def test_an_adopted_re_plan_is_the_snapshots_chosen_plan(fh_pick, monkeypatch, tmp_path, decide):
+    report, record, calls = run(tmp_path, monkeypatch, decide, roll_twin)
+
+    plan = chosen(snapshot(tmp_path))
+    assert record["replan"]["status"] == REPLANNED
+    assert plan["net"] == REPLANNED_NET
+    assert plan["week1_chip"] == "none"
+    assert not plan.get("stale")
+    assert plan["resolved"] is True
+
+
+def test_the_phones_road_ahead_reads_the_adopted_re_plan(fh_pick, monkeypatch, tmp_path):
+    from aigaffer import weekplan
+
+    run(tmp_path, monkeypatch, unavailable, roll_twin)
+
+    text = weekplan._road_and_chips(snapshot(tmp_path))
+    assert "GW4: Free Hit" in text

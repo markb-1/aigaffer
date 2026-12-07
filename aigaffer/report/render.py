@@ -1920,13 +1920,16 @@ def _candidates(
     picked, before = (
         (REPLANNED_PICK, AS_FIRST_PLANNED) if replanned else (RESOLVED_PICK, BEFORE_HIS_CHANGES)
     )
+    # The week's chip, for the "(not played)" mark — none when the owner has
+    # entered one, which every plan on the board was solved under.
+    played = None if executed is not None and executed.chip != NO_CHIP else chip
     if resolved:
-        lines.append(_candidate(choice, stale(choice)) + picked)
+        lines.append(_candidate(choice, stale(choice), played) + picked)
     for index, plan in enumerate(plans):
         mark = ""
         if index == pick:
             mark = before if resolved else "  <- recommended"
-        lines.append(_candidate(plan, stale(plan)) + mark)
+        lines.append(_candidate(plan, stale(plan), played) + mark)
     if fell_back:
         lines += ["", SINGLE_WEEK]
     return "\n".join(lines)
@@ -1938,13 +1941,15 @@ def _replanned(gaffer: "ManagerDecision | None") -> bool:
     return bool(replan) and replan.get("status") == "replanned"
 
 
-def _candidate(plan: Plan, stale: bool = False) -> str:
+def _candidate(plan: Plan, stale: bool = False, played: str | None = None) -> str:
     """One row of the shortlist, unmarked: moves, hits, xP and net, and the
     chip the net includes this week (:func:`chip_now`) when there is one.
 
     ``stale`` is a chosen row whose net assumed a chip this week that is not
     the one played: it says so in the net's place, naming the chip it was
-    built for, and never prints the number."""
+    built for, and never prints the number. ``played`` is the week's chip:
+    a row whose net includes another says "(not played)", so a higher net
+    beside the recommendation never reads as a better plan passed over."""
     net = (
         f"net not re-planned (built for {_built_for(plan)} this week)"
         if stale
@@ -1956,7 +1961,14 @@ def _candidate(plan: Plan, stale: bool = False) -> str:
         f" | {plan.xp_total:.1f} xP"
         f" | {net}"
         f"{chip_now(plan)}"
+        f"{_not_played(plan, played)}"
     )
+
+
+def _not_played(plan: Plan, played: str | None) -> str:
+    if played is None or plan.path is None or plan.path.week1_chip in (NO_CHIP, played):
+        return ""
+    return " (not played)"
 
 
 def built_for(chip: str | None) -> str:

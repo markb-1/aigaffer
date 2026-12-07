@@ -2808,7 +2808,7 @@ def test_a_stale_chosen_row_never_prints_its_net():
     assert rows[0] == (
         "- 1 transfer | 0 hits | 255.5 xP"
         " | net not re-planned (built for a Free Hit this week)"
-        " | chip now: Free Hit  <- recommended"
+        " | chip now: Free Hit (not played)  <- recommended"
     )
     assert "255.5 net" not in "\n".join(rows)
     # The other rows keep their nets: each says which chip is in it.
@@ -2826,7 +2826,7 @@ def test_a_stale_re_solved_pick_never_prints_its_net_either():
     assert rows[0] == (
         "- 1 transfer | 0 hits | 255.5 xP"
         " | net not re-planned (built for a Free Hit this week)"
-        " | chip now: Free Hit" + RESOLVED_MARK
+        " | chip now: Free Hit (not played)" + RESOLVED_MARK
     )
 
 
@@ -2962,3 +2962,15 @@ def test_no_checks_is_the_report_it_was():
             "scout", EVENT, PLANS, ONE, LINEUP, CHIPS, BOOTSTRAP, XP, gaffer(),
             free_transfers=1, wildcard=WILDCARD_ROW, checks=checks,
         ) == report(view=gaffer())
+
+
+def test_a_row_whose_net_includes_a_chip_not_played_says_so():
+    from aigaffer.report.render import _candidate
+
+    fh = with_path(ROLL, [])
+    fh = replace(fh, path=replace(fh.path, week1_chip="free_hit"))
+
+    assert _candidate(fh, played="none").endswith("chip now: Free Hit (not played)")
+    assert _candidate(fh, played="free_hit").endswith("chip now: Free Hit")
+    assert _candidate(fh).endswith("chip now: Free Hit")
+    assert "(not played)" not in _candidate(with_path(ROLL, []), played="wildcard")

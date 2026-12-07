@@ -3147,6 +3147,7 @@ def _replan(
     if net_is_current(plan, chip, inputs.executed):
         return gaffer
     from aigaffer.manager.agent import REPLANNED, NOT_REPLANNED, same_opening
+    from aigaffer.manager.briefing import initial_plan_ids
 
     fallback = gaffer.source != BY_MANAGER
     board = gaffer.board if gaffer.board is not None else solved.board
@@ -3179,16 +3180,21 @@ def _replan(
         proven=fresh.path.proven if fresh.path is not None else None,
         objective=fresh.objective,
     )
+    # An adopted plan is filed under an id of its own beside the plans the
+    # decision was chosen from, so the snapshot finds it by identity rather
+    # than by squad — which would find the plan it replaces.
+    registry = dict(gaffer.registry or initial_plan_ids(solved))
+    filed = max(registry, default=-1) + 1
     if fallback:
         lineup = _solver_lineup(inputs, gaffer.projections or projections, fresh)
-        record.update(status=REPLANNED, adopted="fallback")
+        record.update(status=REPLANNED, adopted="fallback", offered=filed)
         return replace(
             done, plan=fresh, lineup=lineup, captain=lineup.captain,
-            vice=lineup.vice, replan=record,
+            vice=lineup.vice, replan=record, registry={**registry, filed: fresh},
         )
     if same_opening(fresh, plan, chip):
-        record.update(status=REPLANNED, adopted="same_moves")
-        return replace(done, plan=fresh, replan=record)
+        record.update(status=REPLANNED, adopted="same_moves", offered=filed)
+        return replace(done, plan=fresh, replan=record, registry={**registry, filed: fresh})
     record["reason"] = "the re-planned opening is not the gaffer's"
     return replace(done, replan=record)
 

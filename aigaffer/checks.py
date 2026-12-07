@@ -142,10 +142,18 @@ def _c1(
     window = range(event, window_end + 1)
     weeks, fallback = plan_weeks(choice, chip, event, executed)
     solver_weeks, solver_fallback = plan_weeks(solver_choice, solver_chip, event, executed)
+    # A plan not re-planned after its chip was overruled names no later week
+    # for any chip (plan_weeks), and C2 already says so: only the chip it was
+    # built for, which nothing now plays, is still worth a line of its own.
+    stale_for = (
+        None if net_is_current(choice, chip, executed) else choice.path.week1_chip
+    )
     lines = []
     for entry in calendar.entries:
         held = entry.held
         if held.stop_event > window_end or not any(held.allows(w) for w in window):
+            continue
+        if stale_for is not None and held.chip != stale_for:
             continue
         if planned_week(held, weeks, fallback) is not None:
             continue

@@ -1059,19 +1059,21 @@ class _Conversation:
             objective=fresh.objective,
         )
         if same_opening(fresh, plan, chip):
-            record = {**self.replan, "status": REPLANNED, "adopted": "same_moves"}
+            # Filed like an offer, under an id of its own in the latest solve,
+            # so everything that finds the chosen plan by identity — the
+            # snapshot's options, its road ahead — finds this one.
+            filed = self._file(fresh)
+            record = {**self.replan, "status": REPLANNED, "adopted": "same_moves", "offered": filed}
             self.replan = record
-            return replace(decision, plan=fresh, replan=record, replan_spent=True)
+            return replace(
+                decision, plan=fresh, replan=record, replan_spent=True,
+                registry=dict(self.registry),
+            )
         if not self._may_insist():
             self.replan["reason"] = "no time to offer the re-planned plan"
             return replace(decision, replan=dict(self.replan), replan_spent=True)
 
-        offered = len(self.registry)
-        self.registry[offered] = fresh
-        # Solved on the board in force, so it belongs with the latest solve:
-        # its net compares with that solve's plans, and the earlier call's
-        # plan there is the one that keeps it.
-        self.solve_of[offered] = max(self.solve_of.values(), default=0)
+        offered = self._file(fresh)
         self.offered = offered
         self.replan["offered"] = offered
         self.held = replace(
@@ -1083,6 +1085,16 @@ class _Conversation:
             replan_spent=True,
         )
         raise ToolError(self._offer(final, chip, offered, fresh))
+
+    def _file(self, fresh: Plan) -> int:
+        """Register a re-planned plan under the next id. Solved on the board in
+        force, so it belongs with the latest solve: its net compares with that
+        solve's plans, and the earlier call's plan there is the one that keeps
+        it."""
+        pid = len(self.registry)
+        self.registry[pid] = fresh
+        self.solve_of[pid] = max(self.solve_of.values(), default=0)
+        return pid
 
     def _offer(self, final: Finalized, chip: str, offered: int, fresh: Plan) -> str:
         """The re-planned plan put to him: why, its line and its eleven, and

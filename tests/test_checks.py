@@ -319,3 +319,18 @@ def test_a_check_that_raises_is_skipped_and_the_rest_still_run(monkeypatch, caps
     )
     assert [check.id for check in found] == ["C2", "C6", "C6"]
     assert "checks: C1 skipped: RuntimeError" in capsys.readouterr().out
+
+
+def test_c1_in_a_week_not_re_planned_speaks_only_for_the_chip_it_was_built_for():
+    # A stale plan names no later week for any chip, so without this every
+    # expiring chip would say "no week planned" beside C2, which already says
+    # the road was not re-planned. The wildcard had GW17; only the free hit,
+    # which nothing now plays, keeps its line.
+    wc = CalendarEntry(HeldChip(WILDCARD, 2, 19), None, None, {w: 0.0 for w in range(EVENT, 20)})
+    found = run(
+        choice=PRE_FIX, solver_choice=PRE_FIX, solver_chip=FREE_HIT,
+        calendar=calendar(free_hit_entry(), wc), rationale=DECLINED,
+    )
+    assert texts(found, "C1") == [
+        "Check: the Free Hit expires after GW19 and no week is planned for it (the solver had GW15)."
+    ]

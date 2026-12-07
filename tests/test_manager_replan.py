@@ -191,6 +191,8 @@ def test_the_same_opening_is_adopted_without_another_turn():
     assert decision.plan is SAME_ROLL
     assert decision.replan["status"] == REPLANNED
     assert decision.replan["adopted"] == "same_moves"
+    # Filed under an id of its own, so the snapshot finds it by identity.
+    assert decision.registry[decision.replan["offered"]] is SAME_ROLL
 
 
 def test_a_free_hit_played_on_a_plan_without_one_is_never_adopted_silently(monkeypatch):

@@ -744,6 +744,9 @@ def optimize_path(
     # A kind's windows never overlap, so at most one held chip of it can have
     # a week-1 binary; none means there is nothing to pin, and the question
     # has no answer here.
+    # The no-chip pin zeroes the chip binaries and nothing else: it assumes
+    # no chip the owner has entered (a lock's free or hold week), which is
+    # why nothing re-plans a week with an entered chip in it.
     if pin_chip is not None and pin_chip[0] == NO_CHIP:
         # The week played with no chip at all: every held chip's week-1
         # binary held at zero. A re-plan after a declined chip asks this, so
