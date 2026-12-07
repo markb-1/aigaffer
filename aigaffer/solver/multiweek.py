@@ -517,7 +517,10 @@ def optimize_path(
     and read the difference as what playing the chip now is worth. A pin
     with no binary to fix — a kind not held, not one this solver plans, or
     held but not playable in week 1 — is None, the same "no answer" an
-    infeasible board gets. None, the default, adds nothing to the model.
+    infeasible board gets. ``("none", True)`` holds every chip out of week 1
+    — the week played with no chip, which a re-plan after a declined chip
+    asks for — and ``("none", False)`` is None. None, the default, adds
+    nothing to the model.
 
     ``settings`` is how the window values what one week cannot see — the bench
     by order (:class:`~aigaffer.solver.optimizer.WindowSettings`). None, the
@@ -741,7 +744,18 @@ def optimize_path(
     # A kind's windows never overlap, so at most one held chip of it can have
     # a week-1 binary; none means there is nothing to pin, and the question
     # has no answer here.
-    if pin_chip is not None:
+    if pin_chip is not None and pin_chip[0] == NO_CHIP:
+        # The week played with no chip at all: every held chip's week-1
+        # binary held at zero. A re-plan after a declined chip asks this, so
+        # it cannot land on a different chip in the declined one's place.
+        # With nothing playable this week there is nothing to hold out, and
+        # the model is the plain one. "Some chip, unnamed" has no answer.
+        if not pin_chip[1]:
+            return None
+        for chip in held:
+            if 1 in play[chip.id]:
+                problem += play[chip.id][1] == 0
+    elif pin_chip is not None:
         kind, played = pin_chip
         pinned = next(
             (chip for chip in held if chip.chip == kind and 1 in play[chip.id]),

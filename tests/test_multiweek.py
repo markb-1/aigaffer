@@ -4041,3 +4041,48 @@ def test_a_marginal_swap_taken_under_legacy_waits_under_window():
     assert path.moves == []
     assert path.ft_kept == 3
     assert window.objective == pytest.approx(117.375, abs=1e-6)
+
+
+def test_pinning_no_chip_in_week_one_holds_every_chip_out_of_it():
+    # ("none", True) is the week played with no chip: the re-plan after a
+    # declined chip, which must not land on a different chip this week. Left
+    # alone the bench boost takes GW10 on this board (see
+    # test_a_wildcard_pinned_on_moves_the_bench_boost_to_the_next_week); with
+    # every chip held out of week 1 it moves to GW11, and nothing plays GW10.
+    players, projections = flat([10, 11], 6.0)
+    held = whole_season(BENCH_BOOST, WILDCARD)
+
+    free = optimize_path(
+        players, projections, SQUAD, bank=0, free_transfers=1, events=[10, 11],
+        decay=DECAY, held_chips=held,
+    )
+    plan, path = optimize_path(
+        players, projections, SQUAD, bank=0, free_transfers=1, events=[10, 11],
+        decay=DECAY, held_chips=held, pin_chip=("none", True),
+    )
+
+    assert free[1].week1_chip == BENCH_BOOST
+    assert path.week1_chip == "none"
+    assert [move.chip for move in path.moves] == [BENCH_BOOST]
+    assert_legal_path(players, SQUAD, 0, 1, [10, 11], plan, path)
+
+
+def test_pinning_no_chip_with_nothing_playable_this_week_is_the_plain_solve():
+    players, projections = spine([10, 11])
+
+    plain = optimize_path(
+        players, projections, SQUAD, bank=0, free_transfers=1, events=[10, 11],
+        decay=DECAY, held_chips=(HeldChip(WILDCARD, 20, 38),),
+    )
+    pinned = optimize_path(
+        players, projections, SQUAD, bank=0, free_transfers=1, events=[10, 11],
+        decay=DECAY, held_chips=(HeldChip(WILDCARD, 20, 38),), pin_chip=("none", True),
+    )
+
+    assert pinned is not None
+    assert pinned[0].objective == pytest.approx(plain[0].objective, abs=1e-6)
+    # "Some chip, unnamed" is not a question this solver answers.
+    assert optimize_path(
+        players, projections, SQUAD, bank=0, free_transfers=1, events=[10, 11],
+        decay=DECAY, held_chips=whole_season(WILDCARD), pin_chip=("none", False),
+    ) is None
