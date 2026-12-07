@@ -863,3 +863,129 @@ def test_an_unproven_plan_is_marked_rough():
 
 def test_a_snapshot_from_before_proofs_says_nothing_about_them():
     assert "Solver:" not in _proved()
+
+
+# --- the week-1 chip, and a chosen plan whose net is stale -------------------
+#
+# The road ahead opens with the chip actually played this week. A chosen plan
+# built for a different chip this week ("stale" in the snapshot) never shows
+# its net or its later weeks: they describe a week nobody is playing.
+
+NOT_REPLANNED = (
+    "Not re-planned: the later weeks were planned around a Free Hit this week,"
+    " so they are not shown."
+)
+FH_PATH = [
+    {"gw": 9, "in": [7], "out": [4], "chip": "none", "hits": 0},
+    {"gw": 10, "in": [], "out": [], "chip": "triple_captain", "hits": 0},
+]
+
+
+def _stale(chip="none", path=FH_PATH, **chosen):
+    shot = _with_path(path)
+    shot["plans"][0].update({"week1_chip": "free_hit", "stale": True, **chosen})
+    shot["decision"] = {**shot["decision"], "chip": chip}
+    return shot
+
+
+def test_the_road_ahead_opens_with_the_chip_played_this_week():
+    shot = _with_path(FH_PATH)
+    shot["plans"][0]["week1_chip"] = "free_hit"
+    shot["decision"] = {**shot["decision"], "chip": "free_hit"}
+    section = _section(render_detailed([shot], "d"), "The road ahead")
+
+    assert section.splitlines() == [
+        "",
+        "- GW8: Free Hit (this week)",
+        "- GW9: out Justin (£4.6m), in Cucurella (£6.1m) — 1 FT, no hit",
+        "- GW10: Triple Captain",
+        "",
+        ADVISORY,
+    ]
+
+
+def test_a_chip_played_with_no_later_moves_still_says_this_week():
+    # An old snapshot (no week1_chip, no stale) gets the line too: the chip
+    # was played, and the decision says so.
+    shot = snap()
+    shot["decision"] = {**shot["decision"], "chip": "bench_boost"}
+    section = _section(render_detailed([shot], "d"), "The road ahead")
+
+    assert section.strip().splitlines() == [
+        "- GW8: Bench Boost (this week)",
+        "",
+        "No moves planned after this week.",
+    ]
+
+
+def test_a_stale_road_ahead_is_not_shown():
+    section = _section(render_detailed([_stale()], "d"), "The road ahead")
+
+    assert section.strip() == NOT_REPLANNED
+    assert ADVISORY not in section
+
+
+def test_a_stale_road_ahead_opens_with_the_chip_actually_played():
+    section = _section(render_detailed([_stale(chip="wildcard")], "d"), "The road ahead")
+
+    assert section.strip().splitlines() == [
+        "- GW8: Wildcard (this week)",
+        "",
+        NOT_REPLANNED,
+    ]
+
+
+def test_a_stale_plan_with_no_chip_kept_says_a_chip():
+    shot = _stale()
+    del shot["plans"][0]["week1_chip"]
+    section = _section(render_detailed([shot], "d"), "The road ahead")
+
+    assert section.strip() == (
+        "Not re-planned: the later weeks were planned around a chip this week,"
+        " so they are not shown."
+    )
+
+
+def test_a_stale_chosen_plan_prints_no_net_in_the_options_or_the_plan():
+    text = render_detailed([_stale()], "d")
+    options = _section(text, "The options weighed")
+
+    assert "| 0 | Cucurella | Justin | 0 | 20.00 | not re-planned | chosen |" in options
+    # The other plan keeps its net.
+    assert "| 1 | none | none | 0 | 20.00 | 19.00 |  |" in options
+    plan = _section(text, "The plan")
+    assert "net 19.00" not in plan
+    assert "net not re-planned (built for a Free Hit this week)" in plan
+
+
+def test_the_checks_are_listed_under_the_plan():
+    shot = snap()
+    shot["decision"] = {
+        **shot["decision"],
+        "checks": [
+            {"id": "C1", "text": "Check: one thing."},
+            {"id": "C2", "text": "Check: another."},
+        ],
+    }
+    section = _section(render_detailed([shot], "d"), "The plan")
+
+    assert section.rstrip().endswith("\n\n- Check: one thing.\n- Check: another.")
+
+
+def test_an_old_snapshot_renders_its_plan_options_and_road_as_before():
+    # No week1_chip, no stale, no checks: every section reads as it did.
+    old = _with_path(FH_PATH)
+    for plan in old["plans"].values():
+        assert "week1_chip" not in plan and "stale" not in plan
+    text = render_detailed([old], "d")
+
+    assert "| 19.00 | chosen |" in _section(text, "The options weighed")
+    assert "net 19.00" in _section(text, "The plan")
+    assert "Check" not in _section(text, "The plan")
+    assert _section(text, "The road ahead").splitlines() == [
+        "",
+        "- GW9: out Justin (£4.6m), in Cucurella (£6.1m) — 1 FT, no hit",
+        "- GW10: Triple Captain",
+        "",
+        ADVISORY,
+    ]

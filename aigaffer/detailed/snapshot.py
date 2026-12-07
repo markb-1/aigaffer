@@ -146,6 +146,7 @@ def build_snapshot(
     do_this: str | None = None,
     table: dict | None = None,
     wildcard_ev: dict | None = None,
+    stale: bool = False,
 ) -> dict:
     """The run, as one JSON-ready dict.
 
@@ -179,6 +180,15 @@ def build_snapshot(
     chip and the gaffer's words. ``bank`` is in tenths, as the API serves it;
     the record does not carry it, so the caller hands it in from the inputs
     the run solved on.
+
+    ``stale`` says the chosen plan's net and path were solved for a different
+    chip this week from the one played, and nobody re-planned it
+    (:func:`~aigaffer.report.render.net_is_current` false): the chosen plan's
+    dict then carries ``"stale": True``, and the detailed report and the
+    weekplan print that it was not re-planned instead of its net and its road.
+    No other plan is marked: each is labelled by its own ``week1_chip``.
+    ``decision["checks"]``, the week's printed checks, are kept when there
+    are any; a run with none stores no key, as every snapshot before did.
 
     The eleven is not in the record, which keeps the bench and the armbands
     instead, so it is read back as the fielded fifteen less the bench: the
@@ -230,7 +240,13 @@ def build_snapshot(
         "bench": bench,
         "captain": decision.get("captain"),
         "vice": decision.get("vice"),
-        "plans": {pid: _plan(plan, pid >= shortlist) for pid, plan in sorted(plans.items())},
+        "plans": {
+            pid: {
+                **_plan(plan, pid >= shortlist),
+                **({"stale": True} if stale and pid == chosen_id else {}),
+            }
+            for pid, plan in sorted(plans.items())
+        },
         "chosen": chosen_id,
         "do_this": do_this,
         "decision": {
@@ -259,6 +275,8 @@ def build_snapshot(
             # was kept, which the long read then says nothing about.
             **({"proven": decision["proven"]} if "proven" in decision else {}),
             **({"proof": dict(decision["proof"])} if decision.get("proof") else {}),
+            # The week's checks ({"id", "text"} each), printed under the plan.
+            **({"checks": list(decision["checks"])} if decision.get("checks") else {}),
         },
         "chip_evs": dict(chip_evs),
         # The wildcard row's record; absent on snapshots written before the
@@ -340,7 +358,10 @@ def _plan(plan: Plan, resolved: bool) -> dict:
 
     The window figures live on the path, and a single-week plan has none: it
     reads as no path, no free transfers handed on (None, as the decision
-    record keeps it) and nothing credited or charged.
+    record keeps it) and nothing credited or charged. ``week1_chip`` is the
+    chip the plan's net includes this week — ``"none"`` for a window plan that
+    plays none, None for a single-week plan that was never asked — and a
+    snapshot written before it has no key, which readers take as None.
     """
     path = plan.path
     return {
@@ -370,6 +391,7 @@ def _plan(plan: Plan, resolved: bool) -> dict:
         "transfer_cost": round(path.transfer_cost, 2) if path is not None else 0.0,
         "bench_charge": round(plan.bench_charge, 2),
         "resolved": resolved,
+        "week1_chip": path.week1_chip if path is not None else None,
     }
 
 

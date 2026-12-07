@@ -31,6 +31,7 @@ id  name     club  pos  price  part
 
 import copy
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -433,6 +434,7 @@ def test_a_plan_carries_its_moves_its_numbers_and_its_path():
         "transfer_cost": 0.2,
         "bench_charge": 0.14,
         "resolved": False,
+        "week1_chip": "none",
     }
 
 
@@ -442,6 +444,34 @@ def test_a_single_week_plan_has_no_path_and_no_window_figures():
     assert plan["path"] == []
     assert plan["ft_kept"] is None
     assert (plan["ft_credit"], plan["transfer_cost"], plan["bench_charge"]) == (0.0, 0.0, 0.0)
+
+
+def test_a_plan_keeps_the_chip_its_net_includes_this_week():
+    # A window plan's net includes its own week-1 chip; a single-week plan has
+    # none to include, and says so with None, as its other window figures do.
+    hitting = replace(SWAP, path=replace(SWAP.path, week1_chip="free_hit"))
+    plans = snapshot(plans={0: hitting, 1: ROLL})["plans"]
+
+    assert plans[0]["week1_chip"] == "free_hit"
+    assert plans[1]["week1_chip"] is None
+
+
+def test_a_stale_chosen_plan_is_marked_and_only_it():
+    plans = snapshot(stale=True)["plans"]
+
+    assert plans[0]["stale"] is True
+    assert "stale" not in plans[1]
+    assert not any("stale" in plan for plan in snapshot()["plans"].values())
+
+
+def test_the_decisions_checks_are_kept_when_there_are_any():
+    checks = [{"id": "C1", "text": "Check: the chip calendar shows nothing later."}]
+    kept = snapshot(decision={**DECISION, "checks": checks})["decision"]
+
+    assert kept["checks"] == checks
+    assert kept["checks"] is not checks
+    assert "checks" not in snapshot()["decision"]
+    assert "checks" not in snapshot(decision={**DECISION, "checks": []})["decision"]
 
 
 def test_plans_from_a_resolve_are_marked():

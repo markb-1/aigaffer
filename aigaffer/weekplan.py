@@ -73,6 +73,7 @@ from aigaffer.detailed.render import (
     chip,
     name,
     planned,
+    stale,
     what_changed,
     window,
 )
@@ -86,8 +87,10 @@ from aigaffer.report.render import (
     FREE_HIT_LINE,
     FREE_HIT_XI,
     HIT_POINTS,
+    NOT_REPLANNED,
     PHONE_FREE_HIT,
     PHONE_HEADING,
+    built_for,
     chip_label,
     noted,
     price,
@@ -528,8 +531,14 @@ def _runner_up(cur: dict) -> str:
     So the chosen plan is measured against the plans that share its
     ``resolved`` mark, which are the ones his own words compare. Margins are
     in net xP, as the options table has them.
+
+    A chosen plan marked stale is measured against nothing: its net was solved
+    for a chip this week that is not the one played, so every margin taken
+    off it would be a margin over a week nobody is playing.
     """
     chosen = cur["plans"][cur["chosen"]]
+    if stale(chosen):
+        return ""
     others = [
         plan
         for pid, plan in cur["plans"].items()
@@ -620,9 +629,21 @@ def _triggers(value: object) -> list[str]:
 
 
 def _road_and_chips(cur: dict) -> str:
+    """Text 4: the chosen plan's later weeks, then the chips.
+
+    The chip played this week is the "Chip this week" line below, and only
+    there: the road gains no this-week line of its own, as the reports' do.
+    A chosen plan marked stale — built for a different chip this week and not
+    re-planned — shows none of its later weeks, only the sentence that says
+    why, in the reports' own words.
+    """
     lines = [f"4/{TEXTS} · 🛣 The road ahead and chips", "", "Current plan, re-planned every run:"]
-    path = cur["plans"][cur["chosen"]].get("path") or []
-    lines += [f"GW{move['gw']}: {planned(cur, move)}" for move in path] or [NO_ROAD]
+    chosen = cur["plans"][cur["chosen"]]
+    path = chosen.get("path") or []
+    if path and stale(chosen):
+        lines.append(NOT_REPLANNED.format(built_for=built_for(chosen.get("week1_chip"))))
+    else:
+        lines += [f"GW{move['gw']}: {planned(cur, move)}" for move in path] or [NO_ROAD]
 
     played = chip(cur)
     lines += ["", f"Chip this week: {chip_label(played)}" if played != "none" else "No chip this week."]

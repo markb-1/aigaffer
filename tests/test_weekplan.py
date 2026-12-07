@@ -737,6 +737,41 @@ def test_no_later_moves_say_so():
     assert "No moves planned after this week." in texts(snap())[3]
 
 
+def test_a_stale_road_ahead_is_not_shown():
+    # The chosen plan was built for a free hit this week and finalized without
+    # it, not re-planned: its later weeks describe a week nobody is playing.
+    road = [{"gw": 9, "out": [2], "in": [5], "chip": "triple_captain", "hits": 0}]
+    chosen = {**plan([7], [4], path=road), "week1_chip": "free_hit", "stale": True}
+    fourth = texts(snap(plans={0: chosen, 1: plan([], [], net=18.0)}))[3]
+
+    assert (
+        "Current plan, re-planned every run:\n"
+        "Not re-planned: the later weeks were planned around a Free Hit this week,"
+        " so they are not shown.\n"
+    ) in fourth
+    assert "Xhaka" not in fourth and "Triple Captain" not in fourth
+
+
+def test_a_stale_chosen_plan_is_measured_against_nothing():
+    # The margins would be taken off a net solved for a week nobody plays.
+    chosen = {**plan([7], [4]), "week1_chip": "free_hit", "stale": True}
+    third = texts(snap(plans={0: chosen, 1: plan([], [], net=18.0)}))[2]
+
+    assert "Rolling:" not in third and "behind" not in third
+
+
+def test_the_chip_this_week_is_said_once_not_also_on_the_road():
+    # Text 4 already says "Chip this week"; the road gains no this-week line.
+    road = [{"gw": 9, "out": [2], "in": [5], "chip": "none", "hits": 0}]
+    board = snap(plans={0: plan([7], [4], path=road), 1: plan([], [], net=18.0)})
+    board["decision"] = {**board["decision"], "chip": "bench_boost"}
+    fourth = texts(board)[3]
+
+    assert "Current plan, re-planned every run:\nGW9: out Salah" in fourth
+    assert "(this week)" not in fourth
+    assert fourth.count("Chip this week: Bench Boost") == 1
+
+
 def test_the_chips_are_the_calendar_and_this_weeks_values():
     fourth = texts(snap())[3]
 
