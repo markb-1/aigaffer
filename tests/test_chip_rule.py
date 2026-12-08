@@ -147,3 +147,13 @@ def test_relevant_players_per_chip():
     assert relevant_players(TRIPLE_CAPTAIN, **kw) == {1, 8}
     assert relevant_players(BENCH_BOOST, **kw) == {1, 2, 3, 20}
     assert relevant_players(WILDCARD, **kw) == {1, 2, 3, 4, 20}
+
+
+def test_news_he_walked_back_is_not_news():
+    # The last word on a man is the one that counts: 85 → 45, then back to 85.
+    assert news([adjust(1, 45), adjust(1, 85)]) == []
+    assert news([adjust(1, 45), adjust(1, 80)]) == []
+
+
+def test_news_he_stands_by_after_a_change_of_mind_is_news():
+    assert news([adjust(1, 80), adjust(1, 40, "injured")]) == [News(1, "injured", 85.0, 40.0)]

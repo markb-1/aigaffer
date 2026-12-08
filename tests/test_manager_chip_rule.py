@@ -340,3 +340,17 @@ def test_a_bound_triple_captain_on_another_captain_is_still_held_to_the_earlier_
 
 def test_board_fixture_sanity():
     assert rp.FH_ROLL.path.week1_chip == FREE_HIT
+
+
+def test_a_doubt_walked_back_does_not_unlock_the_decline():
+    client, decision = go(
+        [
+            [use("adjust_players", adjust(18, 40.0, "a knock", category="doubt"))],
+            [use("adjust_players", adjust(18, 85.0, "trained fully", category="doubt"))],
+            done(plan_id=0, justification=DECLINE_FH),
+            done(plan_id=0, justification=DECLINE_FH),
+        ]
+    )
+
+    assert "chip rule" in only_result(client.requests[3])["content"]
+    assert decision.chip == FREE_HIT

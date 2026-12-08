@@ -380,3 +380,14 @@ def test_a_manager_that_cannot_be_asked_hands_back_the_rules_chip(fh_pick, monke
     assert record["chip"] == "free_hit"
     assert record["chip_rule"]["status"] == "fallback"
     assert "replan" not in record
+
+
+def test_a_sent_offer_for_another_chip_says_that_chip_is_played(fh_pick, monkeypatch, tmp_path):
+    def pending_tc(consult):
+        return replace(pending(consult), chip="triple_captain", chip_justification="x" * 60)
+
+    report, record, calls = run(tmp_path, monkeypatch, pending_tc, roll_twin, error=RuntimeError("cbc"))
+
+    assert record["replan"]["adopted"] == "offered"
+    assert "re-planned week with the Triple Captain is sent instead" in record["rationale"]
+    assert "left out" not in record["rationale"]

@@ -172,7 +172,7 @@ def validate_reasons(args: dict, snapshot: dict) -> dict:
         "captain": _about("captain", _prose, args.get("captain"), "captain", PROSE_WORDS),
         "chips": _about("chips", _chips, args.get("chips"), snapshot),
         "plan": _about("plan", _prose, args.get("plan"), "plan", PROSE_WORDS),
-        "skipped": _skipped(args.get("skipped"), snapshot),
+        "skipped": _about("skipped", _skipped, args.get("skipped"), snapshot),
     }
 
 

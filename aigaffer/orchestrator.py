@@ -3285,10 +3285,13 @@ def _send_offer(
         objective=offer.objective,
     )
     said = chip_label(done.plan.path.week1_chip) if done.plan.path is not None else "chip"
+    if done.chip == NO_CHIP:
+        sent = f"the solver's re-planned week is sent instead: its moves, with the {said} left out."
+    else:
+        sent = f"the solver's re-planned week with the {chip_label(done.chip)} is sent instead."
     opening = (
         f"I declined the {said} and kept my own moves, but the window could not be"
-        f" re-planned around them without the {said} this week, so the solver's"
-        " re-planned week is sent instead: its moves, with the chip left out."
+        f" re-planned around them in time without the {said} this week, so {sent}"
     )
     rationale = f"{OFFERED_HEADING}\n{opening}"
     if done.rationale.strip():

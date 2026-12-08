@@ -137,11 +137,14 @@ def news_behind(
     ``record`` is every adjust_players record made this run; ``ledger`` the
     news ledger as this run judged it; ``minutes`` the model's own expected
     minutes. A man the model has no minutes for has nothing to move off, so an
-    adjustment of his is not news (the ledger may still be)."""
+    adjustment of his is not news (the ledger may still be).
+
+    Only his last word on each man counts, as it is the minutes in force: a
+    doubt he recorded and then walked back is news he no longer stands by."""
+    latest = {entry.get("player_id"): entry for entry in record}
     found: dict[int, News] = {}
-    for entry in record:
-        pid = entry.get("player_id")
-        if pid not in relevant or pid in found:
+    for pid, entry in latest.items():
+        if pid not in relevant:
             continue
         if entry.get("category") not in ADJUSTED_NEWS:
             continue
