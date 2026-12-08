@@ -824,3 +824,59 @@ def test_solve_window_without_a_pin_sends_none(monkeypatch):
 
     assert plans_module.solve_window({"events": EVENTS}, count=2, time_limit=180) is None
     assert seen == [{"events": EVENTS, "forced_first_transfers": 2, "time_limit": 180}]
+
+
+# --- the re-plan pinned to the gaffer's own moves -------------------------------
+
+
+def test_solve_window_pins_his_moves_with_the_count_and_a_merged_lock(monkeypatch):
+    seen: list[dict] = []
+
+    def fake(**kwargs):
+        seen.append(kwargs)
+        return None
+
+    monkeypatch.setattr(plans_module, "optimize_path", fake)
+    players = {pid: object() for pid in range(1, 21)}
+    board = {
+        "players": players, "current_squad": SQUAD, "events": EVENTS,
+        "lock": Week1Lock(keep=frozenset({30}), shun=frozenset({31}), hold=False, free=False),
+    }
+
+    plans_module.solve_window(board, pin_chip=("none", True), moves=([17, 18], [3, 4]))
+
+    (call,) = seen
+    assert call["forced_first_transfers"] == 2
+    lock = call["lock"]
+    assert lock.keep == (frozenset(SQUAD) - {3, 4}) | {30}
+    assert lock.shun == (frozenset(players) - {17, 18}) | {31}
+    assert (lock.hold, lock.free) == (False, False)
+    assert board["lock"].keep == frozenset({30})  # the board is not edited
+
+
+def test_solve_window_with_no_moves_pins_a_roll(monkeypatch):
+    seen: list[dict] = []
+    monkeypatch.setattr(plans_module, "optimize_path", lambda **kw: seen.append(kw))
+    board = {"players": {1: object(), 16: object()}, "current_squad": SQUAD, "events": EVENTS}
+
+    plans_module.solve_window(board, moves=([], []))
+
+    assert seen[0]["forced_first_transfers"] == 0
+    assert seen[0]["lock"].keep == frozenset(SQUAD)
+
+
+def test_a_pinned_window_solve_makes_exactly_his_moves():
+    # 12 for 16 is a bad move the free solve would never make; pinned, it is
+    # the move the answer makes, and only it.
+    players, projections = spine([5, 6, 7])
+    board = dict(
+        players=players, projections=projections, current_squad=list(SPINE_SQUAD),
+        bank=0, free_transfers=1, events=[5, 6, 7], decay=DECAY,
+    )
+
+    free = plans_module.solve_window(board)
+    pinned = plans_module.solve_window(board, moves=([16], [12]))
+
+    assert free is not None and free[0].transfers_in == []
+    assert pinned is not None
+    assert (pinned[0].transfers_in, pinned[0].transfers_out) == ([16], [12])
