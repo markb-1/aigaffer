@@ -41,6 +41,7 @@ from aigaffer.chips import BENCH_BOOST, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD, held
 from aigaffer.config import Config
 from aigaffer.continuity import Call, Continuity, clean_reason, differences, fielded
 from aigaffer.executed import NO_CHIP as NOTHING_ENTERED
+from aigaffer.fielding import fielded_lineup
 from aigaffer.manager.briefing import _safe, format_plans, initial_plan_ids, resolved_lineup
 from aigaffer.manager.chip_rule import binds, bound_chip, news_behind, relevant_players
 from aigaffer.manager.keep_call import check_call
@@ -1404,15 +1405,23 @@ class _Conversation:
             ),
             resolved_lineup(self._lineup(fresh), self.inputs.players, event, offered),
         ]
-        if chip == FREE_HIT and fresh.path is not None and fresh.path.week1_freehit_xi:
+        if chip == FREE_HIT and fresh.path is not None and fresh.path.week1_freehit_squad:
+            # The team the run would field with the chip, and its armbands:
+            # the one function the run and the checks use, so the captain and
+            # vice he names can be the ones the sheet has.
+            team = fielded_lineup(
+                FREE_HIT, fresh, self._lineup(fresh), self.inputs.players,
+                self.projections, event, self.inputs.executed,
+            )
+
+            def called(pid: int) -> str:
+                player = self.inputs.players.get(pid)
+                return _safe(player.web_name) if player is not None else f"player {pid}"
+
             parts.append(
                 "The free hit's eleven this week: "
-                + ", ".join(
-                    _safe(self.inputs.players[pid].web_name)
-                    for pid in fresh.path.week1_freehit_xi
-                    if pid in self.inputs.players
-                )
-                + "."
+                + ", ".join(called(pid) for pid in team.xi)
+                + f"; captain {called(team.captain)}, vice {called(team.vice)}."
             )
         if self.continuity is not None and fielded(fresh, chip) != self.continuity.earlier.squad:
             parts.append(

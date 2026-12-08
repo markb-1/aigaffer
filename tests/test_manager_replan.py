@@ -214,6 +214,8 @@ def test_a_free_hit_played_on_a_plan_without_one_is_never_adopted_silently(monke
     assert replanner.calls == [(BOARD0, ("free_hit", True))]
     offer = only_result(client.requests[1])["content"]
     assert "Reid" in offer, "the free hit's eleven is shown"
+    # With the armbands the run would field, so his reasons can match them.
+    assert "; captain " in offer and ", vice " in offer
     assert decision.plan is fh_now
 
 
