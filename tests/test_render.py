@@ -3161,3 +3161,16 @@ def test_a_decline_let_through_on_news_names_the_news_in_the_report():
 
 def test_no_chip_rule_no_news_line():
     assert "declined on team news" not in report(view=gaffer())
+
+
+def test_the_reports_triple_captain_line_carries_the_captains_fixture():
+    # The report reads the fixture off the card rows: Reid is away at BRW in GW3.
+    tc = PlannedMove(event=3, transfers_in=[], transfers_out=[], hits=0, chip=TRIPLE_CAPTAIN)
+    text = render_report(
+        "scout", EVENT, PLANS, armed(ONE, [tc]), LINEUP, CHIPS, BOOTSTRAP, XP, cards=CARDS,
+    )
+
+    # Moss is 0.5 behind: no near-tie note.
+    assert section(text, "The road ahead")[0] == (
+        "- GW3: no moves — Triple Captain on Reid, brw(a) — ~61 pts"
+    )

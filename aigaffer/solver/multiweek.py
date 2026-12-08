@@ -1417,12 +1417,12 @@ def optimize_path(
 
         weekly_xp[event] = week_xp
         if w > 1:
-            armband = _read_armband(
+            worn = _read_armband(
                 fh_on, best_oneweek_squad.get(w), chosen, eleven, captain[w],
                 players, projections, event, week_xp,
             )
-            if armband is not None:
-                weekly_armband[event] = armband
+            if worn is not None:
+                weekly_armband[event] = worn
         objective += decay ** (w - 1) * week_score
         hits += taken
         bought += len(incoming)
