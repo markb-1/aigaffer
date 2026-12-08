@@ -35,13 +35,15 @@ beside a total for several.
 """
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NamedTuple
 
 from aigaffer.chips import BENCH_BOOST, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD
 from aigaffer.data.free_transfers import MAX_FREE_TRANSFERS, after_roll
 from aigaffer.data.models import Bootstrap, Event, Player, Standing
+from aigaffer.data.schedule import games_text
 from aigaffer.model.xp import PlayerProjection
 from aigaffer.recent import dropped, dropped_note
 from aigaffer.report.lineup_table import lineup_table
@@ -53,6 +55,7 @@ from aigaffer.report.transfer_card import (
     transfer_cards,
 )
 from aigaffer.solver.lineup import ChipEvs, Lineup
+from aigaffer.solver.multiweek import armbands_record
 from aigaffer.solver.optimizer import (
     DEFENDER,
     FORWARD,
@@ -201,6 +204,17 @@ NOT_REPLANNED = (
     "Not re-planned: the later weeks were planned around {built_for} this week,"
     " so they are not shown."
 )
+
+# A later week of the road that moves nobody, when the road gives every week
+# a line (it does once the path carries armbands: each week then has a captain
+# and points to show, moves or none).
+NO_MOVES = "no moves"
+# A triple-captain week whose captain and vice are closer than this, in
+# projected points, says so: a pick a whisker either way is not a pick to
+# trust. Under LEVEL the two are level. Read on the hundredths the record
+# keeps, so the report and the detailed report always agree.
+NEAR_TIE = 0.3
+LEVEL = 0.05
 
 # The reminder's four fixed sentences. The calm one closes the ordinary
 # reminder; the loud one opens the rare one, and it is deliberately the only
@@ -372,6 +386,7 @@ def render_report(
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
     road = choice.path.moves if choice.path is not None else []
+    armbands = armbands_record(choice.path)
     # The chip this week plays, decided in one place. It moves the checklist, the
     # team sheet's label and the panel's note together, so none of them can say
     # a different thing about the same decision.
@@ -406,8 +421,13 @@ def render_report(
             replanned=_replanned(gaffer),
         ),
         *(
-            [_road_ahead(road, players, event.id, chip, _built_for(choice) if stale else None)]
-            if road or chip != NO_CHIP
+            [
+                _road_ahead(
+                    road, players, event.id, chip, _built_for(choice) if stale else None,
+                    weeks=armbands, fixture=_fixture_of(cards),
+                )
+            ]
+            if road or armbands or chip != NO_CHIP
             else []
         ),
         _chip_panel(chips, horizon_of(projections), chip, wildcard),
@@ -647,7 +667,7 @@ def render_digest(
 
     sections = [_header(mode, event, standing, free_transfers, banner)]
     # A draft holds no chips, so its calendar is None and there is no line.
-    line = chip_line(calendar, choice, chip, event.id, executed=executed)
+    line = chip_line(calendar, choice, chip, event.id, executed=executed, players=players)
     if line is not None:
         sections[0] += "\n\n" + line
     if executed is not None:
@@ -2086,6 +2106,8 @@ def _road_ahead(
     event: int | None = None,
     chip: str = NO_CHIP,
     stale: str | None = None,
+    weeks: list[dict] | None = None,
+    fixture: Callable[[int, int], str | None] | None = None,
 ) -> str:
     """The gameweeks after this one, as the window means to play them.
 
@@ -2107,18 +2129,124 @@ def _road_ahead(
     ``stale`` is the phrase for the chip the plan was built for this week
     (:func:`_built_for`) when that is not the one played: the later weeks
     were planned around it, so they are not shown, and one sentence says why.
+
+    ``weeks`` is the path's armbands as the record keeps them
+    (:func:`~aigaffer.solver.multiweek.armbands_record`). With them the road
+    is every later week of the window, moves or none, each with its captain
+    and projected points (:func:`armband_tail`); without them — a path read
+    before they were kept — it is the move weeks alone, as it always was.
+    ``fixture`` gives a player's opponents in a gameweek for the triple-
+    captain line, or None.
     """
     lines = ["## The road ahead", ""]
     if chip != NO_CHIP:
         lines.append(f"- GW{event}: {chip_label(chip)} (this week)")
-    if moves and stale is not None:
+    if (moves or weeks) and stale is not None:
         if chip != NO_CHIP:
             lines.append("")
         lines.append(NOT_REPLANNED.format(built_for=stale))
+    elif weeks:
+        by_week = {move.event: move for move in moves}
+        lines += [
+            f"- GW{week['gw']}: " + _week_road(
+                by_week.get(week["gw"]), week, players, fixture
+            )
+            for week in weeks
+        ]
+        # A move the armbands missed (none should) keeps its old line.
+        lines += [
+            f"- GW{move.event}: {_planned(move, players)}"
+            for move in moves
+            if move.event not in {week["gw"] for week in weeks}
+        ]
+        lines += ["", ADVISORY]
     elif moves:
         lines += [f"- GW{move.event}: {_planned(move, players)}" for move in moves]
         lines += ["", ADVISORY]
     return "\n".join(lines)
+
+
+def _fixture_of(cards: CardInputs | None) -> Callable[[int, int], str | None] | None:
+    """A player's opponents in a gameweek off the card rows (``MUN(h)``), for
+    the triple-captain line, or None with no rows; a man with no row has
+    none."""
+    if cards is None or not cards.rows:
+        return None
+    rows = cards.rows
+
+    def fixture(pid: int, gw: int) -> str | None:
+        row = rows.get(pid)
+        games = row["f"].get(gw) if row is not None else None
+        return games_text([tuple(game) for game in games]) if games else None
+
+    return fixture
+
+
+def _week_road(
+    move: "PlannedMove | None",
+    week: Mapping,
+    players: dict[int, Player],
+    fixture: Callable[[int, int], str | None] | None,
+) -> str:
+    """One later week with its armband: the moves (or ``no moves``), then
+    :func:`armband_tail`, which carries the week's chip."""
+    moved = ""
+    if move is not None:
+        moved = _planned(replace(move, chip=NO_CHIP), players)
+    chip = move.chip if move is not None else NO_CHIP
+    captain = week["captain"]
+    return f"{moved or NO_MOVES} — " + armband_tail(
+        week,
+        chip,
+        lambda pid: players[pid].web_name if pid in players else f"#{pid}",
+        fixture(captain, week["gw"]) if fixture is not None else None,
+    )
+
+
+def armband_tail(
+    week: Mapping,
+    chip: str,
+    name: Callable[[int], str | None],
+    fixture: str | None = None,
+) -> str:
+    """``captain Haaland — ~58 pts``, or on a triple-captain week ``Triple
+    Captain on Haaland, MUN(h) — ~72 pts (Salah 0.1 behind)``.
+
+    ``week`` is one entry of :func:`~aigaffer.solver.multiweek.armbands_record`
+    — the report rounds the live path through the same function, so both
+    worlds read the same hundredths. The man named is the one the week's own
+    lineup would captain. On a triple-captain week, if the window priced the
+    week on another man, ``(priced on …)`` says who; otherwise a near-level
+    vice is said (:func:`near_tie`). Another chip rides in front of the
+    captain. The points are the week's projection, chip included.
+    """
+    def called(pid: int) -> str:
+        return name(pid) or f"#{pid}"
+
+    captain = called(week["captain"])
+    if chip == TRIPLE_CAPTAIN:
+        text = f"Triple Captain on {captain}" + (f", {fixture}" if fixture else "")
+    else:
+        text = (f"{chip_label(chip)} — " if chip != NO_CHIP else "") + f"captain {captain}"
+    text += f" — ~{week['xp']:.0f} pts"
+    if chip == TRIPLE_CAPTAIN:
+        if week["solver_captain"] != week["captain"]:
+            text += f" (priced on {called(week['solver_captain'])})"
+        else:
+            text += near_tie(called(week["vice"]), week["captain_xp"], week["vice_xp"])
+    return text
+
+
+def near_tie(vice: str, captain_xp: float, vice_xp: float) -> str:
+    """`` (Salah 0.1 behind)``, `` (Salah level)``, `` (Salah 0.2 ahead)``, or
+    nothing: a captain and vice inside :data:`NEAR_TIE` of each other, on the
+    hundredths the record keeps."""
+    gap = round(round(captain_xp, 2) - round(vice_xp, 2), 2)
+    if abs(gap) >= NEAR_TIE:
+        return ""
+    if abs(gap) < LEVEL:
+        return f" ({vice} level)"
+    return f" ({vice} {abs(gap):.1f} {'behind' if gap > 0 else 'ahead'})"
 
 
 def _planned(move: "PlannedMove", players: dict[int, Player]) -> str:
@@ -2477,6 +2605,19 @@ def planned_week(
     return None
 
 
+def _tc_on(
+    kind: str, week: int, choice: Plan | None, players: Mapping[int, Player] | None
+) -> str:
+    """`` Haaland`` after a later triple-captain week on the phone's chip line,
+    or nothing: no names asked for, another chip, or no armband read."""
+    if kind != TRIPLE_CAPTAIN or players is None or choice is None or choice.path is None:
+        return ""
+    worn = choice.path.weekly_armband.get(week)
+    if worn is None or worn.captain not in players:
+        return ""
+    return f" {players[worn.captain].web_name}"
+
+
 def chip_line(
     calendar: "ChipCalendar | None",
     choice: Plan,
@@ -2484,6 +2625,7 @@ def chip_line(
     event: int,
     *,
     executed: "Executed | None" = None,
+    players: Mapping[int, Player] | None = None,
 ) -> str | None:
     """The chip calendar in one line a phone shows whole.
 
@@ -2496,6 +2638,11 @@ def chip_line(
     A plan whose path assumed a different chip this week (:func:`plan_weeks`,
     ``executed`` the owner's entered week) lends the line none of its later
     chip weeks: they were planned around a week nobody is playing.
+
+    With ``players``, a triple captain the plan plays in a later week names
+    the man the week's lineup would put it on — ``TC GW16 Haaland`` — when
+    the path read that week's armband. That is all the phone gets of the
+    road's armbands: one name, no points, no other week.
     """
     if calendar is None or not calendar.entries:
         return None
@@ -2513,7 +2660,7 @@ def chip_line(
         if held.chip == chip and held.allows(event):
             when = "now"
         elif week is not None:
-            when = f"GW{week}"
+            when = f"GW{week}" + _tc_on(held.chip, week, choice, players)
         elif entry.saved_for is not None and held.chip != WILDCARD:
             when = f"GW{entry.saved_for}"
         else:

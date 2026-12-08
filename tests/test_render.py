@@ -85,6 +85,7 @@ from aigaffer.report.render import (
     _recommendation,
     _watchlist,
 )
+from aigaffer.report.telegram import MAX_CHARS
 from aigaffer.report.transfer_card import WILDCARD_POINTER, CardInputs
 from aigaffer.solver.calendar import (
     CalendarEntry,
@@ -93,10 +94,10 @@ from aigaffer.solver.calendar import (
     fallback_calendar,
 )
 from aigaffer.solver.lineup import ChipEvs, Lineup
-from aigaffer.solver.multiweek import PlannedMove, PlannedPath
+from aigaffer.solver.multiweek import PlannedMove, PlannedPath, WeekArmband
 from aigaffer.solver.optimizer import Plan
 from aigaffer.solver.plans import PRICED, WildcardNow
-from aigaffer.report.render import wildcard_ev
+from aigaffer.report.render import armband_tail, near_tie, wildcard_ev
 from tests.fixtures import BOOTSTRAP_JSON
 
 GKP, DEF, MID, FWD = 1, 2, 3, 4
@@ -822,6 +823,125 @@ def test_the_road_ahead_is_the_gaffers_when_the_week_is_his():
     assert section(report(choice=AHEAD, view=view), "The road ahead")[0] == (
         "- GW3: out Fenn (£4.5m), in Quinn (£5.5m) — 1 FT, no hit"
     )
+
+
+# --- the armband and points of every later week -----------------------------
+
+
+def armband(
+    captain: int, vice: int, captain_xp: float, vice_xp: float, xp: float,
+    solver: int | None = None,
+) -> WeekArmband:
+    solver = captain if solver is None else solver
+    return WeekArmband(
+        solver_captain=solver, solver_captain_xp=captain_xp if solver == captain else 7.5,
+        captain=captain, vice=vice, captain_xp=captain_xp, vice_xp=vice_xp, xp=xp,
+    )
+
+
+TC_WEEK = PlannedMove(event=6, transfers_in=[], transfers_out=[], hits=0, chip=TRIPLE_CAPTAIN)
+ARMBANDS = {
+    3: armband(18, 13, 7.3, 6.8, 61.4),
+    4: armband(13, 18, 7.1, 6.5, 57.6),
+    5: armband(18, 13, 7.0, 6.0, 58.2),
+    6: armband(18, 13, 7.32, 7.30, 72.4),
+    7: armband(18, 13, 7.0, 6.0, 55.0),
+}
+
+
+def armed(plan: Plan, moves: list[PlannedMove], armbands: dict = ARMBANDS) -> Plan:
+    return replace(
+        plan,
+        path=PlannedPath(
+            moves=moves, objective=plan.objective, weekly_xp={},
+            weekly_armband=dict(armbands),
+        ),
+    )
+
+
+def test_the_road_ahead_gives_every_later_week_its_captain_and_points():
+    # Every gameweek of the window after this one, moves or none: who wears
+    # the armband that week and roughly what the plan projects it to score. A
+    # triple-captain week names the man it is on, and a near-level vice.
+    road = section(
+        report(choice=armed(ONE, [FIRST, SECOND, TC_WEEK])), "The road ahead"
+    )
+
+    assert road == [
+        "- GW3: out Fenn (£4.5m), in Quinn (£5.5m) — 1 FT, no hit — captain Reid — ~61 pts",
+        "- GW4: out Byrne (£4.5m), Lang (£5.5m),"
+        " in Pike (£8.0m), Tovey (£5.0m) — 1 FT, -4 pts in hits — captain Moss — ~58 pts",
+        "- GW5: no moves — captain Reid — ~58 pts",
+        "- GW6: no moves — Triple Captain on Reid — ~72 pts (Moss level)",
+        "- GW7: no moves — captain Reid — ~55 pts",
+        ADVISORY,
+    ]
+
+
+def test_a_triple_captain_week_priced_on_another_man_says_so():
+    # The window priced the week on a man the week's lineup would not
+    # captain (a defender, say): the line names the one who would wear it and
+    # says which man the points assume.
+    armbands = {**ARMBANDS, 6: armband(18, 13, 7.0, 6.0, 72.4, solver=17)}
+    road = section(
+        report(choice=armed(ONE, [TC_WEEK], armbands)), "The road ahead"
+    )
+
+    assert "- GW6: no moves — Triple Captain on Reid — ~72 pts (priced on Quinn)" in road
+
+
+def test_another_chip_week_keeps_its_chip_and_names_its_captain():
+    boost = PlannedMove(event=5, transfers_in=[], transfers_out=[], hits=0, chip="bench_boost")
+    road = section(report(choice=armed(ONE, [boost])), "The road ahead")
+
+    assert "- GW5: no moves — Bench Boost — captain Reid — ~58 pts" in road
+
+
+def test_a_window_with_no_moves_still_shows_its_weeks_when_it_read_armbands():
+    road = section(report(choice=armed(ONE, [])), "The road ahead")
+
+    assert road[0] == "- GW3: no moves — captain Reid — ~61 pts"
+    assert len(road) == 6
+
+
+def test_a_path_without_armbands_prints_the_road_it_always_did():
+    # A path read before armbands were kept: move weeks only, no captain.
+    assert section(report(choice=AHEAD), "The road ahead") == [
+        "- GW3: out Fenn (£4.5m), in Quinn (£5.5m) — 1 FT, no hit",
+        "- GW4: out Byrne (£4.5m), Lang (£5.5m),"
+        " in Pike (£8.0m), Tovey (£5.0m) — 1 FT, -4 pts in hits",
+        ADVISORY,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("captain_xp", "vice_xp", "said"),
+    [
+        (5.54, 5.53, " (Moss level)"),
+        (5.50, 5.40, " (Moss 0.1 behind)"),
+        (5.50, 5.21, " (Moss 0.3 behind)"),
+        (5.50, 5.20, ""),
+        (5.40, 5.60, " (Moss 0.2 ahead)"),
+        (5.50, 5.80, ""),
+        # On the hundredths the snapshot keeps: 0.296 is 0.30, no tie.
+        (5.596, 5.30, ""),
+    ],
+)
+def test_a_near_tie_is_said_only_inside_three_tenths(captain_xp, vice_xp, said):
+    assert near_tie("Moss", captain_xp, vice_xp) == said
+
+
+def test_the_armband_tail_reads_the_same_off_a_record():
+    # The snapshot's rounded entry and the live armband say the same words.
+    week = {
+        "gw": 6, "captain": 18, "vice": 13, "captain_xp": 7.32, "vice_xp": 7.3,
+        "solver_captain": 18, "solver_captain_xp": 7.32, "xp": 72.4,
+    }
+    names = {18: "Reid", 13: "Moss"}
+    assert armband_tail(week, TRIPLE_CAPTAIN, names.get, "mci(a)") == (
+        "Triple Captain on Reid, mci(a) — ~72 pts (Moss level)"
+    )
+    assert armband_tail(week, "none", names.get) == "captain Reid — ~72 pts"
 
 
 def test_a_week_the_window_could_not_answer_says_which_engine_did():
@@ -1787,6 +1907,22 @@ def test_the_chip_line_shows_the_paths_week_for_a_chip_planned_in_the_window():
     assert "FH GW9" in chip_line(CAL, plan, "none", 6)
 
 
+def test_the_chip_line_names_who_a_later_triple_captain_is_on():
+    # The phone's one forward-looking line: the triple captain's week and the
+    # man it is on — nothing more, however many weeks the road has.
+    plan = replace(
+        plan_with_path(moves=[PlannedMove(9, [], [], 0, chip=TRIPLE_CAPTAIN)]),
+    )
+    plan = replace(plan, path=replace(plan.path, weekly_armband={9: armband(18, 13, 7.0, 6.0, 70.0)}))
+
+    line = chip_line(CAL, plan, "none", 6, players=BOOTSTRAP_PLAYERS)
+
+    assert line == "Chips: TC GW9 Reid · BB GW17 · FH — · WC — · expire GW19"
+    assert chip_line(CAL, plan, "none", 6) == (
+        "Chips: TC GW9 · BB GW17 · FH — · WC — · expire GW19"
+    )
+
+
 def test_the_chip_line_follows_the_gaffers_chip_not_the_solvers():
     plan = plan_with_path(week1_chip=TRIPLE_CAPTAIN, moves=[])
     assert "BB now" in chip_line(CAL, plan, BENCH_BOOST, 6)
@@ -1839,6 +1975,29 @@ def test_the_digest_carries_the_chip_line_under_the_standing_line():
     assert lines[lines.index(STANDING_LINE) + 2] == (
         "Chips: TC GW15 · BB GW17 · FH — · WC — · expire GW19"
     )
+
+
+def test_the_digest_names_a_later_triple_captain_and_nothing_else_of_the_road():
+    # The phone carries one name from the road's armbands — the triple
+    # captain's — on the chip line, and no week's captain or points besides.
+    tc = PlannedMove(event=6, transfers_in=[], transfers_out=[], hits=0, chip=TRIPLE_CAPTAIN)
+    plan = armed(ONE, [FIRST, tc])
+    plain = render_digest(
+        "deadline", EVENT, ONE, LINEUP, BOOTSTRAP,
+        free_transfers=1, standing=STANDING, calendar=CAL,
+    )
+    text = render_digest(
+        "deadline", EVENT, plan, LINEUP, BOOTSTRAP,
+        free_transfers=1, standing=STANDING, calendar=CAL,
+    )
+
+    chips = next(line for line in text.splitlines() if line.startswith("Chips:"))
+    assert chips == "Chips: TC GW6 Reid · BB GW17 · FH — · WC — · expire GW19"
+    # The only difference from the same digest without armbands is that name.
+    assert text.replace("TC GW6 Reid", "TC GW15") == plain
+    assert "~" not in text and "captain Reid" not in text
+    assert len(text) - len(plain) < 40
+    assert len(text) < MAX_CHARS
 
 
 def test_a_digest_without_a_calendar_has_no_chip_line():
