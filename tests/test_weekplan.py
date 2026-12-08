@@ -34,6 +34,7 @@ import httpx
 import pytest
 
 from aigaffer import weekplan
+from aigaffer.report.telegram import MAX_CHARS
 from aigaffer.detailed import render as detailed
 from aigaffer.detailed.skipped import BENCH
 from aigaffer.detailed.snapshot import load_snapshots, write_snapshot
@@ -724,6 +725,31 @@ def test_the_road_ahead_uses_the_reports_own_lines():
     fourth = texts(board)[3]
 
     assert "Current plan, re-planned every run:\nGW9: out Salah (£12.9m), in Xhaka (£5.0m) — 1 FT, no hit" in fourth
+
+
+def test_text_4_names_a_triple_captain_and_nothing_else_of_the_armbands():
+    # The week plan is a phone text: of the road's armbands it carries only
+    # the triple captain's man, on the move that plays it — no points, no
+    # other week's captain, no week without a move.
+    road = [
+        {"gw": 9, "out": [2], "in": [5], "chip": "triple_captain", "hits": 0},
+    ]
+    weeks = [
+        {"gw": 9, "captain": 3, "vice": 1, "captain_xp": 3.0, "vice_xp": 2.99,
+         "solver_captain": 4, "solver_captain_xp": 3.0, "xp": 71.6},
+        {"gw": 10, "captain": 1, "vice": 3, "captain_xp": 6.0, "vice_xp": 4.0,
+         "solver_captain": 1, "solver_captain_xp": 6.0, "xp": 58.4},
+    ]
+    chosen = {**plan([7], [4], path=road), "weeks": weeks}
+    fourth = texts(snap(plans={0: chosen, 1: plan([], [], net=18.0)}))[3]
+
+    assert (
+        "GW9: out Salah (£12.9m), in Xhaka (£5.0m) — 1 FT, no hit"
+        " — Triple Captain on Haaland\n"
+    ) in fourth
+    assert "pts" not in fourth and "GW10" not in fourth
+    assert "priced on" not in fourth and "level" not in fourth
+    assert len(fourth) < MAX_CHARS
 
 
 def test_a_path_move_from_an_old_snapshot_without_hits_still_prints():

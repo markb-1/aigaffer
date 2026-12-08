@@ -327,7 +327,7 @@ def plan_detail(snapshot: dict, plan_id: Any) -> dict:
     if isinstance(plan_id, bool) or not isinstance(plan_id, int) or plan_id not in plans:
         raise ToolError(f"There is no plan {plan_id!r}; the plans weighed are {sorted(plans)}.")
     plan = plans[plan_id]
-    return {
+    detail = {
         "id": plan_id,
         "chosen": plan_id == snapshot["chosen"],
         "in": [name(snapshot, p) for p in plan["in"]],
@@ -347,6 +347,28 @@ def plan_detail(snapshot: dict, plan_id: Any) -> dict:
         "free_transfers_kept": plan.get("ft_kept"),
         "from_a_resolve": plan.get("resolved", False),
     }
+    # Each later week's armband, as the road ahead names it: the man the
+    # week's lineup would captain, the week's projected points, and the man
+    # the window priced the week on when that is someone else. Later weeks
+    # only — the week being decided has the plan's own captain — and no key
+    # at all on a snapshot from before they were kept.
+    weeks = [w for w in plan.get("weeks") or [] if w["gw"] != snapshot.get("gw")]
+    if weeks:
+        detail["weeks"] = [
+            {
+                "gw": week["gw"],
+                "captain": name(snapshot, week["captain"]),
+                "vice": name(snapshot, week["vice"]),
+                "xp": week["xp"],
+                **(
+                    {"priced_on": name(snapshot, week["solver_captain"])}
+                    if week["solver_captain"] != week["captain"]
+                    else {}
+                ),
+            }
+            for week in weeks
+        ]
+    return detail
 
 
 # --- the answer ------------------------------------------------------------------

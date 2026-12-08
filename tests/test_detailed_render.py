@@ -640,6 +640,70 @@ def test_an_empty_path_says_nothing_is_planned_and_gives_no_advisory():
     assert ADVISORY not in section
 
 
+def _week(gw, captain, vice, cx, vx, xp, solver=None):
+    return {
+        "gw": gw, "captain": captain, "vice": vice, "captain_xp": cx, "vice_xp": vx,
+        "solver_captain": captain if solver is None else solver,
+        "solver_captain_xp": cx, "xp": xp,
+    }
+
+
+def _armed(path, weeks):
+    chosen = {**plan(0, [7], [4]), "path": path, "weeks": weeks}
+    return snap(plans={0: chosen, 1: plan(1, [], [])})
+
+
+def test_the_road_ahead_gives_every_later_week_its_captain_and_points():
+    # The snapshot keeps every later week's armband: the road prints them all,
+    # moves or none, and a triple-captain week its man, his fixture and a
+    # near-level vice — in the gameweek report's own words.
+    path = [
+        {"gw": 9, "in": [7], "out": [4], "chip": "triple_captain", "hits": 0},
+    ]
+    weeks = [_week(9, 3, 1, 3.0, 2.98, 71.6), _week(10, 3, 1, 6.0, 4.0, 58.4)]
+    section = _section(render_detailed([_armed(path, weeks)], "d"), "The road ahead")
+
+    assert section.splitlines() == [
+        "",
+        "- GW9: out Justin (£4.6m), in Cucurella (£6.1m) — 1 FT, no hit"
+        " — Triple Captain on Haaland, LEE(h) — ~72 pts (Saka level)",
+        "- GW10: no moves — captain Haaland — ~58 pts",
+        "",
+        ADVISORY,
+    ]
+
+
+def test_a_triple_captain_priced_on_another_man_says_so_in_the_detailed_report():
+    path = [{"gw": 9, "in": [], "out": [], "chip": "triple_captain", "hits": 0}]
+    weeks = [_week(9, 3, 1, 3.0, 2.0, 71.6, solver=7)]
+    section = _section(render_detailed([_armed(path, weeks)], "d"), "The road ahead")
+
+    assert "- GW9: no moves — Triple Captain on Haaland, LEE(h) — ~72 pts (priced on Cucurella)" in section
+
+
+def test_armbands_on_a_path_with_no_moves_still_make_a_road():
+    section = _section(
+        render_detailed([_armed([], [_week(9, 3, 1, 3.0, 2.0, 50.0)])], "d"),
+        "The road ahead",
+    )
+
+    assert "- GW9: no moves — captain Haaland — ~50 pts" in section
+    assert ADVISORY in section
+
+
+def test_a_stale_plan_with_armbands_still_shows_no_later_week():
+    chosen = {
+        **plan(0, [7], [4]), "path": [], "weeks": [_week(9, 3, 1, 3.0, 2.0, 50.0)],
+        "week1_chip": "free_hit", "stale": True,
+    }
+    section = _section(
+        render_detailed([snap(plans={0: chosen, 1: plan(1, [], [])})], "d"),
+        "The road ahead",
+    )
+
+    assert "Haaland" not in section and "Not re-planned" in section
+
+
 def _minutes(adjustments=None, unapplied=None, **extra):
     decision = {**snap()["decision"], **extra}
     if adjustments is not None:
