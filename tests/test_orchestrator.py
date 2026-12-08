@@ -389,8 +389,11 @@ def test_the_report_says_where_the_recommendation_is_going(scout_run):
     ahead = bullets(scout_run.report, "The road ahead")
     decision = scout_run.store.last_runs(1)[0]["decision"]
 
-    assert len(ahead) == len(decision["path"])
+    # Every later week of the window gets a line, moves or none, with its
+    # captain and points; the weeks with moves still lead with them.
+    assert len(ahead) == len(decision["weeks"])
     assert ahead[0].startswith(f"- GW{decision['path'][0]['event']}: out ")
+    assert all(" — captain " in line and line.endswith(" pts") for line in ahead)
     assert (
         "Advisory — re-planned every run; only this week's moves are ever made."
         in scout_run.report
