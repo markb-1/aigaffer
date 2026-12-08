@@ -269,13 +269,19 @@ def _chips_named(text: str) -> set[str]:
 
 def _chip_week(sentence: str, event: int, weeks: dict[str, int]) -> str | None:
     """A sentence putting one chip in one week the plan does not play it in.
-    A week already gone is history, not a plan."""
+    A week already gone is history, not a plan.
+
+    Naming a chip and a week in one sentence is not enough: "the Free Hit is
+    still available until GW19" or "the solver had the Free Hit in for this
+    week, so its plan from GW16 on will be redone" put the chip in no week.
+    The chip has to sit beside the week, either "Free Hit in GW16" (also
+    "for" or "on", with "chip" or "the" allowed between) or "a GW16 Free Hit"."""
     kinds = _chips_named(sentence)
     said = {int(gw) for gw in _GAMEWEEK.findall(sentence)}
     if len(kinds) != 1 or len(said) != 1:
         return None
     (kind,), (week,) = kinds, said
-    if week < event:
+    if week < event or week not in _weeks_beside(_spoken(sentence), kind):
         return None
     planned = weeks.get(kind)
     if planned == week:
@@ -284,6 +290,18 @@ def _chip_week(sentence: str, event: int, weeks: dict[str, int]) -> str | None:
     if planned is None:
         return f"Check: the reasons put the {label} in GW{week}; the plan has no week for it."
     return f"Check: the reasons put the {label} in GW{week}; the plan has it in GW{planned}."
+
+
+def _weeks_beside(spoken: str, kind: str) -> set[int]:
+    """Every week the spoken sentence sets right beside a name for the chip."""
+    weeks = set()
+    for chip in _CHIP_WORDS[kind]:
+        for form in (
+            rf"{chip}(?:\s+chip)?\s+(?:in|for|on)\s+(?:the\s+)?gw\s?(\d+)",
+            rf"gw\s?(\d+)(?:['’]s)?\s+{chip}",
+        ):
+            weeks.update(int(gw) for gw in re.findall(form, spoken))
+    return weeks
 
 
 def _unique_names(names: dict[int, str], squad: list[int]) -> dict[str, int]:

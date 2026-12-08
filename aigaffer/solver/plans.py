@@ -278,6 +278,7 @@ def solve_window(
     pin_chip: tuple[str, bool] | None = None,
     time_limit: int = SWEEP_TIME_LIMIT,
     label: str | None = None,
+    moves: tuple[Iterable[int], Iterable[int]] | None = None,
 ) -> tuple[Plan, PlannedPath] | None:
     """One more window solve on a sweep's ``board`` (:attr:`Sweep.board`).
 
@@ -285,10 +286,29 @@ def solve_window(
     cap), ``pin_chip`` fixes one chip's week-1 decision as
     :func:`~aigaffer.solver.multiweek.optimize_path` reads it, and the solve
     is logged like every sweep solve. A None ``pin_chip`` is not sent at all.
+
+    ``moves`` — ``(transfers_in, transfers_out)`` — pins the opening to exactly
+    those moves, for a re-plan around a decision already taken: the count is
+    theirs, nobody else in the squad may be sold (the lock's ``keep``) and
+    nobody else may be bought (its ``shun``). Merged into any lock the board
+    already carries, which is week 1 only, so the later weeks are as free as
+    ever. The board itself is not edited.
+
     Raises whatever the solver raises: the caller decides what a failed extra
     solve costs, and it is never the week.
     """
-    extra = {} if pin_chip is None else {"pin_chip": pin_chip}
+    extra: dict = {} if pin_chip is None else {"pin_chip": pin_chip}
+    if moves is not None:
+        came, went = frozenset(moves[0]), frozenset(moves[1])
+        old = board.get("lock") or Week1Lock()
+        count = len(went)
+        extra["lock"] = Week1Lock(
+            keep=old.keep | (frozenset(board["current_squad"]) - went),
+            shun=old.shun | (frozenset(board["players"]) - came),
+            hold=old.hold,
+            free=old.free,
+        )
+        board = {key: value for key, value in board.items() if key != "lock"}
     return _logged_path(count, label=label, time_limit=time_limit, **board, **extra)
 
 

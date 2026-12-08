@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from aigaffer.manager import agent
-from aigaffer.manager.agent import REPLANNED, NOT_REPLANNED
+from aigaffer.manager.agent import PENDING_PIN, REPLANNED
 from aigaffer.solver.multiweek import PlannedMove, PlannedPath
 from tests import test_manager_agent as loop
 from tests.test_manager_agent import (
@@ -171,7 +171,7 @@ def test_a_declined_free_hit_is_re_planned_and_shown_before_it_is_sent():
     assert offer["is_error"] is True
     assert "plan 2" in offer["content"]
     assert "Quinn" in offer["content"] and "Reid" in offer["content"]
-    assert "not re-planned" in offer["content"]
+    assert "re-planned around them" in offer["content"]
     assert decision.plan is NO_FH
     assert decision.chip == "none"
     # The argument for declining it is kept from the finalize that made it.
@@ -217,7 +217,7 @@ def test_a_free_hit_played_on_a_plan_without_one_is_never_adopted_silently(monke
     assert decision.plan is fh_now
 
 
-def test_declining_the_plan_again_is_reported_not_re_planned_and_never_re_solved():
+def test_declining_the_plan_again_hands_his_moves_to_the_pinned_re_plan():
     replanner = FakeReplanner(answer=NO_FH)
     client, decision = run(
         [
@@ -227,9 +227,13 @@ def test_declining_the_plan_again_is_reported_not_re_planned_and_never_re_solved
         replanner,
     )
 
+    # Never solved twice in the conversation: his moves go to the
+    # orchestrator's pinned re-plan, the refused offer riding along.
     assert len(replanner.calls) == 1
     assert decision.plan is FH_ROLL and decision.chip == "none"
-    assert decision.replan["status"] == NOT_REPLANNED
+    assert decision.replan["status"] == PENDING_PIN
+    assert decision.replan_spent is False
+    assert decision.replan_offer is NO_FH
 
 
 def test_a_different_chip_is_pinned_on():
@@ -240,15 +244,17 @@ def test_a_different_chip_is_pinned_on():
     )
 
     assert replanner.calls == [(BOARD0, ("triple_captain", True))]
-    assert decision.replan["status"] == NOT_REPLANNED
+    assert decision.replan["status"] == PENDING_PIN
+    assert decision.replan_offer is None and decision.replan_spent is False
 
 
-def test_a_re_plan_that_fails_leaves_the_decision_not_re_planned(capsys):
+def test_a_re_plan_that_fails_leaves_the_decision_to_the_pinned_re_plan(capsys):
     replanner = FakeReplanner(error=RuntimeError("cbc"))
     client, decision = run([done(plan_id=0, justification=DECLINE_FH)], replanner)
 
     assert decision.source == "manager"
-    assert decision.replan["status"] == NOT_REPLANNED
+    assert decision.replan["status"] == PENDING_PIN
+    assert decision.replan_spent is False and decision.replan_offer is None
     assert "RuntimeError" in capsys.readouterr().out
     assert "cbc" not in decision.replan["reason"]
 
@@ -291,8 +297,9 @@ def test_a_conversation_that_dies_after_the_offer_keeps_his_decision():
 
     assert decision.source == "manager"
     assert decision.plan is FH_ROLL
-    assert decision.replan["status"] == NOT_REPLANNED
-    assert decision.replan_spent is True
+    assert decision.replan["status"] == PENDING_PIN
+    assert decision.replan_spent is False
+    assert decision.replan_offer is NO_FH
 
 
 def test_an_unproven_re_plan_is_offered_as_rough():

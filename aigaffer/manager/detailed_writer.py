@@ -45,6 +45,7 @@ as if it never happened.
 """
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 import anthropic
@@ -162,16 +163,30 @@ def validate_reasons(args: dict, snapshot: dict) -> dict:
 
     The transfers come back in the order the report pairs them, and the
     skipped lines in the snapshot's row order, whatever order they arrived in.
+    A ToolError carries the field it was about as ``field`` (see :func:`_about`).
     """
     if not isinstance(args, dict):
         args = {}
     return {
-        "transfers": _transfers(args.get("transfers"), snapshot),
-        "captain": _prose(args.get("captain"), "captain", PROSE_WORDS),
-        "chips": _chips(args.get("chips"), snapshot),
-        "plan": _prose(args.get("plan"), "plan", PROSE_WORDS),
-        "skipped": _skipped(args.get("skipped"), snapshot),
+        "transfers": _about("transfers", _transfers, args.get("transfers"), snapshot),
+        "captain": _about("captain", _prose, args.get("captain"), "captain", PROSE_WORDS),
+        "chips": _about("chips", _chips, args.get("chips"), snapshot),
+        "plan": _about("plan", _prose, args.get("plan"), "plan", PROSE_WORDS),
+        "skipped": _about("skipped", _skipped, args.get("skipped"), snapshot),
     }
+
+
+def _about(field: str, check: Callable[..., Any], *args: Any) -> Any:
+    """``check(*args)``, with any ToolError it raises marked with ``field``.
+
+    The error's own words go back to the writer and name players, so they
+    never reach the log; the field is one of our own fixed words, and it is
+    what the log says the last answer got wrong. The message is untouched."""
+    try:
+        return check(*args)
+    except ToolError as error:
+        error.field = field
+        raise
 
 
 def _chips(value: Any, snapshot: dict) -> str:
@@ -478,6 +493,7 @@ class _Conversation:
         self.cfg = cfg
         self.snapshot = snapshot
         self.messages: list[dict] = [{"role": "user", "content": [_cached(reasons_briefing(snapshot))]}]
+        self.failed_on = "tool"
 
     def run(self) -> dict:
         reason = "no answer"
@@ -502,12 +518,14 @@ class _Conversation:
                 continue
             # Every tool_use needs its own tool_result, in one user message,
             # or the API answers 400.
-            reason = "invalid answer"
+            reason = f"invalid answer: {self.failed_on}"
             self.messages.append({"role": "user", "content": results})
         raise ReasonsUnavailable(reason)
 
     def _act(self, response: Any) -> tuple[dict | None, list[dict]]:
-        """Every tool call in the turn; the first valid answer wins."""
+        """Every tool call in the turn; the first valid answer wins. A call
+        that fails leaves the field it got wrong in ``failed_on``: ``tool``
+        for a tool that does not exist."""
         results: list[dict] = []
         for block in getattr(response, "content", None) or []:
             if getattr(block, "type", None) != "tool_use":
@@ -519,6 +537,7 @@ class _Conversation:
                     raise ToolError(f"There is no tool called '{name}'. Call {ANSWER}.")
                 return validate_reasons(given if isinstance(given, dict) else {}, self.snapshot), results
             except ToolError as error:
+                self.failed_on = getattr(error, "field", "tool")
                 results.append(_result(getattr(block, "id", ""), str(error), failed=True))
         return None, results
 

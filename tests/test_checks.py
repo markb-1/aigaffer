@@ -239,6 +239,27 @@ def test_c6_ignores_a_chip_week_in_the_past():
     assert texts(run(rationale="We played the wildcard in GW3."), "C6") == []
 
 
+def test_c6_flags_a_chip_put_in_a_week_or_a_week_put_on_a_chip():
+    for said in ("Play the Free Hit in GW16.", "We go with a GW16 Free Hit."):
+        assert texts(run(rationale=said), "C6") == [
+            "Check: the reasons put the Free Hit in GW16; the plan has no week for it."
+        ], said
+    choice = plan("none", [move(18, FREE_HIT)])
+    assert texts(run(choice=choice, solver_choice=choice, rationale="We go with a GW16 Free Hit."), "C6") == [
+        "Check: the reasons put the Free Hit in GW16; the plan has it in GW18."
+    ]
+
+
+def test_c6_needs_the_chip_and_the_week_side_by_side():
+    # Both name one chip and one week without putting the chip in that week.
+    for said in (
+        "Be aware that the solver had the Free Hit pencilled in for this week,"
+        " so its plan from GW16 on will be redone next run.",
+        "The Free Hit is still available until GW19.",
+    ):
+        assert texts(run(rationale=said), "C6") == [], said
+
+
 # C6 (b): the roles
 
 

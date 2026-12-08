@@ -5566,9 +5566,9 @@ def test_a_writer_that_fails_leaves_the_slots_unavailable_not_the_run(monkeypatc
     assert REASON_UNAVAILABLE in report
     assert store.has_run(2, "scout") is True
     out = capsys.readouterr().out
-    assert REASONS_SKIPPED.format(reason="invalid answer") in out
-    assert REASONS_SKIPPED.format(reason="invalid answer") == (
-        "detailed: reasons skipped (invalid answer)"
+    assert REASONS_SKIPPED.format(reason="invalid answer: captain") in out
+    assert REASONS_SKIPPED.format(reason="invalid answer: captain") == (
+        "detailed: reasons skipped (invalid answer: captain)"
     )
 
 
