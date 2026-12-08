@@ -29,7 +29,7 @@ degrades to the solver's own recommendation with the reason recorded in
 cannot be reached is not a reason to miss one.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from time import monotonic
@@ -37,11 +37,12 @@ from typing import TYPE_CHECKING, Any
 
 import anthropic
 
-from aigaffer.chips import FREE_HIT
+from aigaffer.chips import BENCH_BOOST, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD, held_by_rules
 from aigaffer.config import Config
-from aigaffer.continuity import Call, Continuity, clean_reason, fielded
+from aigaffer.continuity import Call, Continuity, clean_reason, differences, fielded
 from aigaffer.executed import NO_CHIP as NOTHING_ENTERED
 from aigaffer.manager.briefing import _safe, format_plans, initial_plan_ids, resolved_lineup
+from aigaffer.manager.chip_rule import binds, bound_chip, news_behind, relevant_players
 from aigaffer.manager.keep_call import check_call
 from aigaffer.manager.search_health import call_pending, examine
 from aigaffer.manager.tools import (
@@ -59,6 +60,8 @@ from aigaffer.manager.tools import (
     validate_finalize,
 )
 from aigaffer.model.xp import PlayerProjection
+from aigaffer.news_ledger import Judged
+from aigaffer.report.render import chip_label
 from aigaffer.solver.lineup import Lineup, attacking_evs, pick_lineup
 from aigaffer.solver.multiweek import PlannedPath
 from aigaffer.solver.optimizer import Plan
@@ -230,6 +233,28 @@ REPLANNED = "replanned"
 NOT_REPLANNED = "not_replanned"
 REPLAN_FAILED = "re-plan failed: {reason}"
 DECLINE_UNARGUED = "chip declined without news: decline unargued, accepted ({chips})"
+# A decision finalized over a mismatch the conversation could not settle: its
+# moves stand, and the orchestrator re-plans the window around them
+# (orchestrator._replan). Never recorded: _replan always resolves it.
+PENDING_PIN = "pending_pin"
+
+# The chip rule (aigaffer.manager.chip_rule): a chip the solver plays this
+# week, with nothing later on the calendar worth saving it for, is played
+# unless there is concrete team news against it. The reason the report
+# prints after "because", the log lines, and what the chip turns on, in the
+# words the refusal uses.
+RULE_REASON = "the chip rule plays it: no team news against it"
+RULE_PLAYED = "chip rule: the {chip} is played (no team news against it)"
+RULE_UNCHECKED = "chip rule: not checked ({reason})"
+RULE_NEWS_UNREAD = "chip rule: news not read ({reason}); the rule plays the chip"
+RULE_BUILD_FAILED = "chip rule: the chip's plan not built ({reason}); the solver's week"
+RULE_FALLBACK = "chip rule: the solver's week plays the {chip}"
+_TURNS_ON = {
+    FREE_HIT: "the free hit's eleven or your current eleven",
+    TRIPLE_CAPTAIN: "the captain",
+    BENCH_BOOST: "the fifteen it fields",
+    WILDCARD: "your squad or the one it would rebuild into",
+}
 
 
 @dataclass
@@ -303,6 +328,16 @@ class ManagerDecision:
     # The board the projections in force were solved on (plans.Sweep.board):
     # the orchestrator's re-plan asks it when the conversation could not.
     board: dict | None = None
+    # The chip rule's part in this decision, when it had one: the chip it
+    # bound, whether it played it ("played"), let a decline through on news
+    # ("declined_with_news", with the news), or the solver's week played it
+    # with nobody to decide ("fallback"); whether a refusal went back, and
+    # whether the chip's solve proved. None when the rule did not bind.
+    chip_rule: dict | None = None
+    # The re-planned plan offered to him and refused, carried for the
+    # orchestrator: if the window cannot be re-planned around his own moves,
+    # this complete plan without the chip is sent rather than a stale one.
+    replan_offer: Plan | None = None
 
 
 def run_manager(
@@ -317,6 +352,8 @@ def run_manager(
     today: date | None = None,
     continuity: Continuity | None = None,
     replanner: Replanner | None = None,
+    minutes: Mapping[int, float] | None = None,
+    ledger: Mapping[int, Judged] | None = None,
 ) -> ManagerDecision:
     """Put the week to the manager and come back with a decision, always.
 
@@ -350,6 +387,10 @@ def run_manager(
     most once a conversation on a decision that overrules the chip its plan
     was built for (:meth:`_Conversation._replanned`). None leaves any such
     decision to the orchestrator's own re-plan.
+
+    ``minutes`` are the model's own expected minutes and ``ledger`` the news
+    ledger as this run judged it: what the chip rule reads for news against a
+    chip it binds (:mod:`aigaffer.manager.chip_rule`). None is none.
     """
     conversation = None
     try:
@@ -364,6 +405,8 @@ def run_manager(
             today or datetime.now(UTC).date(),
             continuity,
             replanner,
+            minutes,
+            ledger,
         )
         return conversation.run()
     except (
@@ -372,13 +415,16 @@ def run_manager(
         anthropic.APIConnectionError,  # the network, or a request that timed out
         anthropic.AnthropicError,  # anything else the SDK raises on its own
     ) as error:
-        return _abandoned(solve0, conversation, type(error).__name__)
+        return _abandoned(solve0, conversation, type(error).__name__, inputs)
     except Exception as error:  # ours, then — and still not the run's problem
-        return _abandoned(solve0, conversation, f"unexpected {type(error).__name__}")
+        return _abandoned(solve0, conversation, f"unexpected {type(error).__name__}", inputs)
 
 
 def _abandoned(
-    solve0: "SolveResult", conversation: "_Conversation | None", reason: str
+    solve0: "SolveResult",
+    conversation: "_Conversation | None",
+    reason: str,
+    inputs: "PipelineInputs | None" = None,
 ) -> ManagerDecision:
     """The solver's own week, with the reason it is being read instead.
 
@@ -398,6 +444,11 @@ def _abandoned(
     Unless he had decided. A decision sent back only for changing the earlier
     call was legal and complete, and whatever stopped the conversation after
     that is no reason to lose it: it stands, and it is his.
+
+    The chip is the chip rule's (:func:`rule_fallback_chip`): the solver's own
+    week-1 chip when nothing later on the calendar is worth saving it for —
+    nobody is here to bring news against it — and none otherwise, left to the
+    owner as it always was. ``inputs`` is what that reads; None is no chip.
     """
     if conversation is not None and conversation.held is not None:
         print(HELD.format(reason=reason))
@@ -407,12 +458,13 @@ def _abandoned(
             record=[dict(r) for r in conversation.record],
         )
     lineup = solve0.lineup
+    chip = rule_fallback_chip(solve0, inputs)
     return ManagerDecision(
         plan=solve0.choice,
         lineup=lineup,
         captain=lineup.captain,
         vice=lineup.vice,
-        chip=NO_CHIP,
+        chip=chip,
         chip_justification="",
         rationale=NO_VIEW,
         adjustments=[],
@@ -422,7 +474,40 @@ def _abandoned(
         # there may never have been one, and a re-solve's plans are not what
         # this week was chosen from.
         registry=dict(initial_plan_ids(solve0)),
+        chip_rule=None if chip == NO_CHIP else {
+            "chip": chip, "status": "fallback", "refused": False, "news": [],
+            "proven": _proven(solve0.choice),
+        },
     )
+
+
+def rule_fallback_chip(solve0: "SolveResult", inputs: "PipelineInputs | None") -> str:
+    """The chip the solver's own week plays when nobody decided it.
+
+    Its week-1 chip, when the chip rule binds it — held, and nothing later on
+    the calendar worth saving it for — and none otherwise. None too once the
+    owner has entered a chip (the week's is his), and whenever anything here
+    cannot be read: a fallback never plays a chip on a guess. Never raises.
+    """
+    try:
+        path = solve0.choice.path
+        if inputs is None or path is None or path.week1_chip == NO_CHIP:
+            return NO_CHIP
+        executed = getattr(inputs, "executed", None)
+        if executed is not None and executed.chip != NOTHING_ENTERED:
+            return NO_CHIP
+        kind = path.week1_chip
+        if not binds(kind, held=held_by_rules(inputs), calendar=solve0.calendar, event=inputs.event.id):
+            return NO_CHIP
+        print(RULE_FALLBACK.format(chip=_said(kind)))
+        return kind
+    except Exception as error:  # the solver's week, chip or none, is never lost to this
+        print(RULE_UNCHECKED.format(reason=type(error).__name__))
+        return NO_CHIP
+
+
+def _proven(plan: Plan) -> bool | None:
+    return plan.path.proven if plan.path is not None else None
 
 
 class _Conversation:
@@ -446,9 +531,20 @@ class _Conversation:
         today: date,
         continuity: Continuity | None = None,
         replanner: Replanner | None = None,
+        minutes: Mapping[int, float] | None = None,
+        ledger: Mapping[int, Judged] | None = None,
     ) -> None:
         self.today = today
         self.replanner = replanner
+        # What the chip rule reads for news: the model's minutes, the ledger,
+        # and whether its one refusal has gone back. ``rule_news`` is the news
+        # that let this finalize's decline through, for the record.
+        self.minutes: Mapping[int, float] = minutes or {}
+        self.ledger: Mapping[int, Judged] = ledger or {}
+        self.rule_refused = False
+        self.rule_news: dict | None = None
+        # The re-planned plan he was offered, once he has been.
+        self.offer_plan: Plan | None = None
         # The board of the projections in force: the briefing's solve's, then
         # each re-solve's. A re-plan is asked on it, so its plan is costed on
         # the numbers the decision is.
@@ -663,7 +759,7 @@ class _Conversation:
 
     def fallback(self, reason: str) -> ManagerDecision:
         """Give the week back to the solver, from inside the loop."""
-        return _abandoned(self.solve0, self, reason)
+        return _abandoned(self.solve0, self, reason, self.inputs)
 
     def _ask(self) -> Any:
         """One assistant turn, resumed as often as the server pauses it.
@@ -895,15 +991,20 @@ class _Conversation:
         projections now in force — so a captain who passes the check is a
         captain who is in the team we enter.
 
-        Then, in this order: a chip he overrules has to be argued
-        (:meth:`_declined`), the earlier call is held (:meth:`_kept`), and a
-        plan whose net assumed a chip he is not playing is re-planned
-        (:meth:`_replanned`) — last, so the one re-plan solve is spent only on
-        a decision that would otherwise be entered.
+        Then, in this order: a chip the chip rule binds is declined only on
+        news (:meth:`_ruled`, which may return the rule's own week instead), a
+        chip he overrules has to be argued (:meth:`_declined`), the earlier
+        call is held (:meth:`_kept`), and a plan whose net assumed a chip he is
+        not playing is re-planned (:meth:`_replanned`) — last, so the one
+        re-plan solve is spent only on a decision that would otherwise be
+        entered.
         """
         final = validate_finalize(
             args, self.registry, lambda plan: self._lineup(plan).xi
         )
+        ruled = self._ruled(final)
+        if ruled is not None:
+            return ruled
         justification = self._declined(final)
         lineup = self._lineup(final.plan)
         applied, unapplied = self._split()
@@ -928,9 +1029,186 @@ class _Conversation:
             registry=dict(self.registry),
             replan_spent=self.replan_spent,
             board=self.board,
+            chip_rule=self.rule_news,
         )
         decision = replace(decision, change_reason=self._kept(args, final, decision))
         return self._replanned(final, decision)
+
+    # --- the chip rule ---------------------------------------------------------
+
+    def _ruled(self, final: Finalized) -> ManagerDecision | None:
+        """The rule's week, the refusal that comes first, or None to go on.
+
+        When this finalize declines a chip the rule binds (held, nothing later
+        on the calendar worth saving it for: :func:`chip_rule.bound_chip`), the
+        decline stands only on concrete news about the players the chip turns
+        on (:func:`chip_rule.news_behind`). Without it the finalize goes back
+        once, the rule's week held meanwhile so a conversation that dies sends
+        it; finalized again without news, or with no room to ask, the rule's
+        week is the decision. With news it goes on as any decline does, and
+        the news rides on the record.
+
+        Whether the rule binds is the one thing that fails open: unknown is
+        not bound. Once it binds, a failure to read the news plays the chip,
+        as the rule says. The refusal is raised outside every net here.
+        """
+        self.rule_news = None
+        try:
+            kind = bound_chip(
+                self._overruled(final),
+                held=held_by_rules(self.inputs),
+                calendar=self.solve0.calendar,
+                event=self.inputs.event.id,
+            )
+        except Exception as error:  # unknown is not bound
+            print(RULE_UNCHECKED.format(reason=type(error).__name__))
+            return None
+        if kind is None:
+            return None
+        try:
+            chip_plan, _ = self._chip_plan(final, kind)
+            news = news_behind(
+                relevant=self._turns_on(kind, final, chip_plan),
+                record=self.record,
+                ledger=self.ledger,
+                minutes=self.minutes,
+            )
+        except Exception as error:  # bound, and the news unread: the rule plays it
+            print(RULE_NEWS_UNREAD.format(reason=type(error).__name__))
+            return self._rule_week(final, kind, refused=self.rule_refused)
+        if news:
+            self.rule_news = {
+                "chip": kind, "status": "declined_with_news", "refused": self.rule_refused,
+                "news": [item.record() for item in news], "proven": _proven(chip_plan),
+            }
+            return None
+        if not self.rule_refused and self._may_insist():
+            self.rule_refused = True
+            self.held = self._rule_week(final, kind, refused=True)
+            raise ToolError(self._rule_refusal(final, kind))
+        print(RULE_PLAYED.format(chip=_said(kind)))
+        return self._rule_week(final, kind, refused=self.rule_refused)
+
+    def _chip_plan(self, final: Finalized, kind: str) -> tuple[Plan, int | None]:
+        """The plan that plays ``kind`` this week, and its id: the finalized
+        plan when it was built for it, else the pick of its solve. Raises
+        when neither is."""
+        if _week1(final.plan) == kind:
+            return final.plan, final.plan_id
+        solve = self.solve_of.get(final.plan_id)
+        pick = self.choices.get(solve) if solve is not None else None
+        if pick is None or _week1(pick) != kind:
+            raise LookupError("no plan plays the chip")
+        pid = next(
+            (p for p, plan in sorted(self.registry.items()) if plan is pick and self.solve_of.get(p) == solve),
+            None,
+        )
+        return pick, pid
+
+    def _turns_on(self, kind: str, final: Finalized, chip_plan: Plan) -> frozenset[int]:
+        """The players whose news bears on ``kind`` (:func:`chip_rule.relevant_players`)."""
+        standing = list(self.inputs.squad.player_ids) if self.inputs.squad is not None else []
+        path = chip_plan.path
+        return relevant_players(
+            kind,
+            chip_plan_squad=chip_plan.squad,
+            freehit_xi=(path.week1_freehit_xi or []) if path is not None else [],
+            current_xi=self._eleven(standing).xi if standing else [],
+            standing=standing,
+            captains={self._lineup(chip_plan).captain, final.captain},
+        )
+
+    def _rule_week(self, final: Finalized, kind: str, *, refused: bool) -> ManagerDecision:
+        """The decision the rule sends: the plan that plays ``kind``, played,
+        with the solver's armbands, and his words kept under the rule's.
+
+        Built with every field :meth:`_decide` sets, so a held one survives
+        :func:`_abandoned` whole. If even this cannot be built, the solver's
+        own week with the rule's fallback chip. Never raises."""
+        try:
+            chip_plan, _ = self._chip_plan(final, kind)
+            lineup = self._lineup(chip_plan)
+            applied, unapplied = self._split()
+            return ManagerDecision(
+                plan=chip_plan,
+                lineup=lineup,
+                captain=lineup.captain,
+                vice=lineup.vice,
+                chip=kind,
+                chip_justification=rule_justification(kind),
+                rationale=rule_rationale(kind, final.rationale),
+                adjustments=applied,
+                unapplied=unapplied,
+                record=[dict(r) for r in self.record],
+                searches=self.searches,
+                source=MANAGER,
+                projections=self.projections,
+                registry=dict(self.registry),
+                change_reason=RULE_REASON,
+                replan_spent=self.replan_spent,
+                board=self.board,
+                chip_rule={
+                    "chip": kind, "status": "played", "refused": refused, "news": [],
+                    "proven": _proven(chip_plan),
+                },
+            )
+        except Exception as error:  # the solver's week, never none at all
+            print(RULE_BUILD_FAILED.format(reason=type(error).__name__))
+            return replace(
+                _abandoned(self.solve0, None, "chip rule", self.inputs),
+                searches=self.searches,
+                record=[dict(r) for r in self.record],
+            )
+
+    def _rule_refusal(self, final: Finalized, kind: str) -> str:
+        """What the one refusal says: the rule, why it binds, what would
+        unlock a decline, and what happens if he declines again."""
+        label = chip_label(kind)
+        last = max((e.held.stop_event for e in self.solve0.calendar.entries
+                    if e.held.chip == kind and e.held.allows(self.inputs.event.id)), default=None)
+        through = f" through GW{last}" if last is not None else ""
+        _, pid = self._chip_plan(final, kind)
+        take = f"plan {pid}" if pid is not None else "the solver's plan"
+        return (
+            f"Not sent. The chip rule: the solver plays the {label} this week, and the chip"
+            f" calendar has no later week worth saving it for (bar 0{through}). Declining it"
+            f" takes concrete team news on {_TURNS_ON.get(kind, 'the players it turns on')}:"
+            " a minutes change recorded with adjust_players, or a fresh injury, ban or doubt"
+            " in the news ledger. There is none this run. Finalize"
+            f" {take} with chip '{kind}'. If there is team news you have not yet recorded,"
+            " record it with adjust_players and finalize in the same turn. Finalized again"
+            f" without news, the rule plays the {label}."
+        )
+
+    def _eleven(self, squad: list[int]) -> Lineup:
+        """The eleven ``squad`` fields this week, on the projections in force."""
+        event = self.inputs.event.id
+        gw_xp = {pid: p.per_gw.get(event, 0.0) for pid, p in self.projections.items()}
+        return pick_lineup(squad, self.positions, gw_xp, attacking_evs(self.projections, event))
+
+    def _rule_waives(self, final: Finalized) -> bool:
+        """Whether playing ``final.chip`` is the chip rule's own outcome, which
+        no earlier call is held against: the chip the plan or its solve's pick
+        plays this week, bound by the rule. A free hit or a wildcard changes
+        the fielded team whatever; a triple captain or a bench boost is waived
+        only when the chip is all that differs from the earlier call."""
+        try:
+            kind = final.chip
+            if kind == NO_CHIP or self._entered() != NOTHING_ENTERED or self.continuity is None:
+                return False
+            pick = self.choices.get(self.solve_of.get(final.plan_id, -1))
+            if kind not in {_week1(final.plan), *([_week1(pick)] if pick is not None else [])}:
+                return False
+            if not binds(kind, held=held_by_rules(self.inputs), calendar=self.solve0.calendar,
+                         event=self.inputs.event.id):
+                return False
+            if kind in (FREE_HIT, WILDCARD):
+                return True
+            call = Call(fielded(final.plan, kind), kind, final.captain, final.vice)
+            return differences(self.continuity.earlier, call) - {"vice"} == {"chip"}
+        except Exception as error:  # the check as it always was
+            print(RULE_UNCHECKED.format(reason=type(error).__name__))
+            return False
 
     def _entered(self) -> str:
         executed = self.inputs.executed
@@ -1026,13 +1304,7 @@ class _Conversation:
             record = {**self.replan, "status": REPLANNED, "adopted": adopted, "reason": None}
             return replace(decision, replan=record, replan_spent=True)
         if self.replan_spent:
-            record = {
-                **(self.replan or {}),
-                "status": NOT_REPLANNED,
-                "adopted": None,
-                "reason": "finalized again over the chip after the re-plan",
-            }
-            return replace(decision, replan=record, replan_spent=True)
+            return self._pending(decision, "finalized again over the chip after the re-plan")
         if self.replanner is None or self.board is None or not self._room_to_replan():
             return decision
 
@@ -1047,11 +1319,9 @@ class _Conversation:
             answer = self.replanner(self.board, pin)
         except Exception as error:  # the re-plan, not the week
             print(REPLAN_FAILED.format(reason=type(error).__name__))
-            answer = None
-            self.replan["reason"] = f"the re-plan failed ({type(error).__name__})"
+            return self._pending(decision, f"the re-plan failed ({type(error).__name__})")
         if answer is None:
-            self.replan["reason"] = self.replan["reason"] or "the re-plan reached no plan"
-            return replace(decision, replan=dict(self.replan), replan_spent=True)
+            return self._pending(decision, "the re-plan reached no plan")
 
         fresh = answer[0]
         self.replan.update(
@@ -1069,22 +1339,33 @@ class _Conversation:
                 decision, plan=fresh, replan=record, replan_spent=True,
                 registry=dict(self.registry),
             )
-        if not self._may_insist():
-            self.replan["reason"] = "no time to offer the re-planned plan"
-            return replace(decision, replan=dict(self.replan), replan_spent=True)
-
         offered = self._file(fresh)
         self.offered = offered
+        self.offer_plan = fresh
         self.replan["offered"] = offered
-        self.held = replace(
-            decision,
-            replan={
-                **self.replan,
-                "reason": "the conversation ended after the re-plan was offered",
-            },
-            replan_spent=True,
-        )
+        if not self._may_insist():
+            return self._pending(decision, "no time to offer the re-planned plan")
+        self.held = self._pending(decision, "the conversation ended after the re-plan was offered")
         raise ToolError(self._offer(final, chip, offered, fresh))
+
+    def _pending(self, decision: ManagerDecision, reason: str) -> ManagerDecision:
+        """His decision, mismatched and not yet re-planned, handed to the
+        orchestrator to re-plan around his own moves (orchestrator._replan):
+        the run's re-plan is not spent, and the plan offered him, if any, rides
+        along as the complete week to send if that cannot run."""
+        record = {
+            "status": NOT_REPLANNED, "where": "conversation", "pin": None, "offered": None,
+            "adopted": None, "proven": None, "objective": None,
+            **(self.replan or {}),
+        }
+        record.update(status=PENDING_PIN, adopted=None, reason=reason)
+        return replace(
+            decision,
+            replan=record,
+            replan_spent=False,
+            replan_offer=self.offer_plan,
+            registry=dict(self.registry),
+        )
 
     def _file(self, fresh: Plan) -> int:
         """Register a re-planned plan under the next id. Solved on the board in
@@ -1141,8 +1422,8 @@ class _Conversation:
             )
         parts.append(
             f"Finalize plan {offered} with chip '{chip}' to send it. If you finalize"
-            f" plan {final.plan_id} again, its net and road ahead will be reported"
-            " as not re-planned."
+            f" plan {final.plan_id} again, your moves stand and the window is"
+            " re-planned around them."
         )
         return "\n\n".join(parts)
 
@@ -1154,6 +1435,8 @@ class _Conversation:
         and a chip he has entered is the week's whatever is finalized."""
         if self.continuity is None:
             return None
+        if self._rule_waives(final):
+            return clean_reason(args.get("change_reason")) or RULE_REASON
         executed = self.inputs.executed
         chip = executed.chip if executed is not None else NOTHING_ENTERED
         if chip == FREE_HIT:
@@ -1428,6 +1711,35 @@ def _week1(plan: Plan) -> str:
 
 def _said(chip: str) -> str:
     return chip.replace("_", " ")
+
+
+RULE_HEADING = "WHAT THE RULE DID"
+HIS_HEADING = "WHAT I WROTE BEFORE THE RULE"
+
+
+def rule_justification(kind: str) -> str:
+    """The chip line's argument when the rule plays the chip."""
+    return (
+        f"The chip rule plays it: the chip calendar has no later week worth saving the"
+        f" {chip_label(kind)} for, and there was no team news against it."
+    )
+
+
+def rule_rationale(kind: str, his: str) -> str:
+    """The rationale of the rule's week: what the rule did first — the
+    paragraph the phone opens on — and his own words after it, kept, under a
+    heading that says they argued for a week that is not being sent."""
+    label = chip_label(kind)
+    paragraph = (
+        f"The chip rule plays the {label} this week. I would have held the {label} back,"
+        " but I had no team news against it — no minutes changed and no injury, ban or"
+        " doubt on the players it turns on — and the chip calendar has no later week"
+        " worth saving it for."
+    )
+    text = f"{RULE_HEADING}\n{paragraph}"
+    if his.strip():
+        text += f"\n\n{HIS_HEADING}\n{his.strip()}"
+    return text
 
 
 def same_opening(fresh: Plan, plan: Plan, chip: str) -> bool:
