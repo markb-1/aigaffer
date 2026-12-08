@@ -144,6 +144,30 @@ def test_a_window_record_with_no_raw_figure_gives_no_wildcard(store):
     assert read_earlier(store, 12).chip_evs == {}
 
 
+def test_a_record_from_before_the_chip_rule_gives_the_chip_it_declined(store):
+    # No week1_chip key: the solver's chip is only in its actions.
+    store.save_run(12, "early", "md", decision(solver_actions={"chip": "free_hit", "transfers_in": [6]}))
+
+    assert read_earlier(store, 12).declined == "free_hit"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},
+        {"solver_actions": None},
+        {"solver_actions": ["free_hit"]},
+        {"solver_actions": {"chip": None}},
+        {"solver_actions": {"chip": "none"}},
+        {"solver_actions": {"chip": "free_hit"}, "chip": "free_hit", "freehit_squad": [1, 2, 3, 4, 6]},
+    ],
+)
+def test_a_record_declining_nothing_gives_no_declined_chip(store, changes):
+    store.save_run(12, "early", "md", decision(**changes))
+
+    assert read_earlier(store, 12).declined is None
+
+
 def test_no_run_for_the_gameweek_is_no_earlier_call(store):
     store.save_run(11, "deadline", "md", decision())
     store.save_run(12, "reminder", "md", {})
@@ -406,6 +430,27 @@ def test_the_section_says_what_was_told_when_and_why():
     assert "On this board that call is plan 0." in text
     assert "Since then" not in text
     assert "1.5 net" in text and "0.5 xP" in text
+
+
+DECLINED_LINE = (
+    "- That call declined the solver's Free Hit. It does not carry over: the chip rule"
+    " is applied afresh this run, and declining it again takes team news."
+)
+
+
+def test_the_section_says_the_declined_chip_does_not_carry_over_when_the_rule_binds():
+    text = section(earlier(declined="free_hit"), declined_binds=True)
+    lines = text.splitlines()
+    at = lines.index("- Captain Alvez (id 1), vice Byrne (id 2). Chip: none.")
+    assert lines[at + 1] == DECLINED_LINE
+    assert lines[at + 2] == "- Why: he plays"
+
+
+def test_the_section_is_unchanged_when_the_rule_does_not_bind_or_nothing_was_declined():
+    plain = section()
+    assert section(earlier(declined="free_hit")) == plain
+    assert section(earlier(declined="free_hit"), declined_binds=False) == plain
+    assert section(earlier(declined=None), declined_binds=True) == plain
 
 
 def test_the_section_for_a_roll_the_owner_entered_and_a_board_without_it():

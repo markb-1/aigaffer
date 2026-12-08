@@ -85,7 +85,9 @@ _MARKS = re.compile(r"[#*_`|<>\[\]]")
 class Earlier:
     """The call the last run made. ``squad`` is the fifteen it left: the
     temporary one on a free hit. ``minutes`` are the adjustments it was costed
-    on. ``by_gaffer`` is False when that week was the solver's own."""
+    on. ``by_gaffer`` is False when that week was the solver's own.
+    ``declined`` is the solver's chip for that week when the call did not play
+    it, or None."""
 
     mode: str
     ts: datetime
@@ -100,6 +102,7 @@ class Earlier:
     by_gaffer: bool
     minutes: Mapping[int, float] = field(default_factory=dict)
     chip_evs: Mapping[str, float] = field(default_factory=dict)
+    declined: str | None = None
 
 
 @dataclass(frozen=True)
@@ -195,7 +198,21 @@ def _parse(verdict: Verdict) -> Earlier:
             for entry in decision.get("adjustments") or []
         },
         chip_evs=_chip_evs(decision),
+        declined=_declined(decision, chip),
     )
+
+
+def _declined(decision: dict, chip: str) -> str | None:
+    """The solver's chip for the week that the call did not play, or None.
+
+    Read from the solver's actions, which every record has carried since before
+    the chip rule, so an old record answers too. A record without them, or with
+    them in any other shape, declined nothing that can be shown."""
+    actions = decision.get("solver_actions")
+    solver = actions.get("chip") if isinstance(actions, dict) else None
+    if isinstance(solver, str) and solver != NO_CHIP and solver != chip:
+        return solver
+    return None
 
 
 # The panel rows whose basis changed when the wildcard row moved onto the
@@ -358,9 +375,15 @@ def earlier_section(
     plan_id: int | None,
     entered: bool,
     relevant: Iterable[int],
+    declined_binds: bool = False,
 ) -> str:
     """The briefing's section. ``plan_id`` is the plan on the board that is the
-    earlier call, ``entered`` whether the owner has recorded it as made."""
+    earlier call, ``entered`` whether the owner has recorded it as made.
+
+    ``declined_binds`` is whether the chip rule binds the chip the earlier call
+    declined. When it does, the section says so: the gaffer must not read the
+    earlier decline as settled, since declining again needs team news of its
+    own. When it does not, the section is as it always was."""
     hours = max(0, round((now - earlier.ts).total_seconds() / 3600))
     who = lambda pid: f"{flat(name(pid), 60)} (id {pid})"  # noqa: E731
     moves = (
@@ -378,6 +401,12 @@ def earlier_section(
         f"- Transfers: {moves}",
         f"- Captain {who(earlier.captain)}, vice {who(earlier.vice)}. Chip: {chip}.",
     ]
+    if earlier.declined is not None and declined_binds:
+        lines.append(
+            f"- That call declined the solver's {chip_label(earlier.declined)}. It does not"
+            " carry over: the chip rule is applied afresh this run, and declining it again"
+            " takes team news."
+        )
     if earlier.reason:
         lines.append(f"- Why: {earlier.reason}")
     if not earlier.by_gaffer:
