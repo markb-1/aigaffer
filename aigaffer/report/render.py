@@ -1691,6 +1691,10 @@ def _gaffer(gaffer: "ManagerDecision", players: dict[int, Player]) -> str:
         spoken = gaffer.chip.replace("_", " ")
         lines += ["", f"Playing the {spoken}. {_prose(gaffer.chip_justification)}"]
 
+    news = _rule_news(getattr(gaffer, "chip_rule", None), players)
+    if news:
+        lines += ["", news]
+
     applied = settled(gaffer.adjustments)
     if applied:
         lines += ["", OVERRULED, ""]
@@ -1713,6 +1717,30 @@ def _gaffer(gaffer: "ManagerDecision", players: dict[int, Player]) -> str:
 
     lines += ["", f"{searches_line(gaffer.searches)}. {source_line(gaffer.source)}"]
     return "\n".join(lines)
+
+
+def _rule_news(rule: dict | None, players: dict[int, Player]) -> str:
+    """``Free Hit declined on team news: Mbeumo (doubt, 85→45 mins).`` — the
+    news that let the gaffer decline a chip the chip rule binds, so the owner
+    can check it. Report only, never the phone; empty for anything else, an
+    old record included."""
+    if not isinstance(rule, dict) or rule.get("status") != "declined_with_news":
+        return ""
+    items = []
+    for item in rule.get("news") or []:
+        try:
+            moved = f"{float(item['to']):.0f} mins"
+            if item.get("from") is not None:
+                moved = f"{float(item['from']):.0f}→{moved}"
+            items.append(
+                f"{_one_line(_who(int(item['player_id']), players))}"
+                f" ({_one_line(str(item['category']))}, {moved})"
+            )
+        except (KeyError, TypeError, ValueError):  # a line, not the report
+            continue
+    if not items:
+        return ""
+    return f"{chip_label(str(rule.get('chip')))} declined on team news: {'; '.join(items)}."
 
 
 def searches_line(count: int) -> str:

@@ -2974,3 +2974,31 @@ def test_a_row_whose_net_includes_a_chip_not_played_says_so():
     assert _candidate(fh, played="free_hit").endswith("chip now: Free Hit")
     assert _candidate(fh).endswith("chip now: Free Hit")
     assert "(not played)" not in _candidate(with_path(ROLL, []), played="wildcard")
+
+
+# --- the chip rule: the news that let a decline through --------------------------
+
+
+def test_a_decline_let_through_on_news_names_the_news_in_the_report():
+    from dataclasses import replace as _replace
+
+    view = _replace(
+        gaffer(),
+        chip_rule={
+            "chip": "free_hit", "status": "declined_with_news", "refused": False, "proven": True,
+            "news": [
+                {"player_id": 4, "category": "doubt", "from": 85.0, "to": 45.0},
+                {"player_id": 999, "category": "injured", "from": None, "to": 0.0},
+            ],
+        },
+    )
+
+    text = report(view=view)
+
+    line = next(row for row in text.splitlines() if row.startswith("Free Hit declined on team news"))
+    assert "(doubt, 85→45 mins)" in line
+    assert "player 999 (injured, 0 mins)" in line
+
+
+def test_no_chip_rule_no_news_line():
+    assert "declined on team news" not in report(view=gaffer())

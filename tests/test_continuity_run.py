@@ -300,3 +300,11 @@ def test_the_briefing_says_when_he_has_entered_the_call(monkeypatch, tmp_path, s
     assert ("He has entered it" in handed(gaffer).section) is of_this_call
     # Both lines, the squad it works from and the call it is, in one text.
     assert "Working from" in report and opening(report).startswith("Same call as ")
+
+
+def test_the_rule_binds_check_for_the_briefing_line_is_total():
+    from aigaffer import orchestrator
+
+    # No chip declined, or nothing readable: never a line, never a raise.
+    assert orchestrator._rule_binds(None, object(), object()) is False
+    assert orchestrator._rule_binds("free_hit", object(), object()) is False
