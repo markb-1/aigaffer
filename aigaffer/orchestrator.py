@@ -157,6 +157,7 @@ from aigaffer.report.render import (
     DECIDED as BY_MANAGER,
     DEADLINE_FORMAT,
     NO_CHIP,
+    chip_label,
     deadline as deadline_text,
     formation,
     net_is_current,
@@ -914,6 +915,8 @@ def run_pipeline(
         decision["proof"] = proof.record()
     if gaffer is not None and gaffer.replan is not None:
         decision["replan"] = gaffer.replan
+    if gaffer is not None and gaffer.chip_rule is not None:
+        decision["chip_rule"] = gaffer.chip_rule
     if checks:
         decision["checks"] = [check.record() for check in checks]
     if gaffer is not None:
@@ -2303,6 +2306,7 @@ def _consult(
             NO_VIEW,
             TIME_BUDGET_SECONDS,
             ManagerDecision,
+            rule_fallback_chip,
             run_manager,
         )
         from aigaffer.manager.tools import NO_CHIP
@@ -2311,13 +2315,20 @@ def _consult(
         return None
 
     def solver_view(reason: str, searches: int = 0) -> ManagerDecision:
-        """The solver's own week, labelled with why it is being read instead."""
+        """The solver's own week, labelled with why it is being read instead,
+        with the chip the chip rule binds on it, if any (the agent's own
+        fallback plays the same: :func:`~aigaffer.manager.agent.rule_fallback_chip`)."""
+        chip = rule_fallback_chip(solved, inputs)
         return ManagerDecision(
             plan=solved.choice,
             lineup=solved.lineup,
             captain=solved.lineup.captain,
             vice=solved.lineup.vice,
-            chip=NO_CHIP,
+            chip=chip,
+            chip_rule=None if chip == NO_CHIP else {
+                "chip": chip, "status": "fallback", "refused": False, "news": [],
+                "proven": solved.choice.path.proven if solved.choice.path is not None else None,
+            },
             chip_justification="",
             rationale=NO_VIEW,
             adjustments=[],
@@ -2380,6 +2391,10 @@ def _consult(
             replanner=lambda board, pin: solve_window(
                 board, pin_chip=pin, time_limit=REPLAN_TIME_LIMIT, label="re-plan"
             ),
+            # What the chip rule reads for news against a chip it binds: the
+            # model's own minutes and the ledger as this run judged it.
+            minutes=xmins,
+            ledger={} if news is None else dict(news.entries),
         )
     except Exception as error:  # the gaffer is a luxury; the report is not
         decision = solver_view(f"unexpected {type(error).__name__}")
@@ -2490,6 +2505,7 @@ def _continuity(
             section=earlier_section(
                 earlier,
                 facts,
+                declined_binds=_rule_binds(earlier.declined, inputs, solved),
                 now=clock,
                 name=name,
                 plan_id=next(
@@ -2509,6 +2525,21 @@ def _continuity(
     except Exception as error:  # memory, not the week
         print(EARLIER_UNREADABLE.format(reason=type(error).__name__))
         return None
+
+
+def _rule_binds(kind: str | None, inputs: PipelineInputs, solved: SolveResult) -> bool:
+    """Whether the chip rule binds ``kind`` on this run's calendar: the
+    earlier call declined it, and declining it again now takes news. The
+    manager package is imported here, inside the function, as everywhere in
+    this module. Never raises: unknown is no."""
+    if kind is None:
+        return False
+    try:
+        from aigaffer.manager.chip_rule import binds
+
+        return binds(kind, held=held_by_rules(inputs), calendar=solved.calendar, event=inputs.event.id)
+    except Exception:  # a line of the briefing, not the week
+        return False
 
 
 def _continuity_line(
@@ -3119,6 +3150,14 @@ NOT_CURRENT = "replan: the printed plan's week-1 chip differs from the chip play
 CHECKS_SKIPPED = "checks skipped: {reason}"
 
 
+REPLAN_NOT_HIS = "re-plan: the pinned answer is not the gaffer's opening; not adopted"
+# The paragraph a week opens on when the re-plan he refused is sent after all:
+# his words argued for moves that are not the ones sent, and the phone opens
+# on the first paragraph.
+OFFERED_HEADING = "WHAT WAS SENT"
+OFFERED_HIS = "WHAT I WROTE"
+
+
 def _replan(
     gaffer: "ManagerDecision | None",
     solved: SolveResult,
@@ -3127,19 +3166,24 @@ def _replan(
     run_started: float,
 ) -> "ManagerDecision | None":
     """The decision, re-planned when its plan assumes a chip this week it
-    does not play and the conversation spent no re-plan of its own.
+    does not play and the conversation spent no re-plan that settled it.
 
     That is two decisions in practice. A labelled fallback, which leaves the
-    chip to the owner (``none``) on the solver's own pick: the solver is asked
-    its week again with no chip this week, and that answer — moves, path, net
-    and eleven — is the fallback's, since there is no gaffer whose moves it
-    could overrule. And a gaffer's decision made too late in his budget for
-    the conversation to re-plan: his moves stand, and the answer is adopted
-    only when it sends exactly them (:func:`~aigaffer.manager.agent.
-    same_opening`). Anything else — no board, no time, no answer, a failure —
-    is the decision marked not re-planned, and the report prints neither its
-    net nor its road. One window solve at most, never after
-    :data:`REPLAN_BY_SECONDS` of the run, and never raising.
+    chip to the owner (``none``) on the solver's own pick — the chip rule did
+    not bind it — so the solver is asked its week again with no chip this
+    week, and that answer — moves, path, net and eleven — is the fallback's,
+    since there is no gaffer whose moves it could overrule. And a gaffer's
+    decision the conversation could not settle (too late to re-plan, a re-plan
+    he refused, one that failed): his moves stand, and the window is re-planned
+    around exactly them (``solve_window(moves=...)``), the answer checked to be
+    his opening (:func:`~aigaffer.manager.agent.same_opening`) before it is
+    adopted. If that cannot run or answer, the re-plan he was offered, when
+    there was one, is the week sent — a complete plan without the chip, said so
+    in the paragraph the report opens on. Only with neither — no board, no
+    time, no answer, a failure, and nothing offered — is the decision marked
+    not re-planned, and the report prints neither its net nor its road. One
+    window solve here at most, never after :data:`REPLAN_BY_SECONDS` of the
+    run, and never raising.
     """
     if gaffer is None or gaffer.replan_spent:
         return gaffer
@@ -3156,47 +3200,103 @@ def _replan(
         "offered": None, "adopted": None, "proven": None, "objective": None,
         "reason": None,
     }
-    done = replace(gaffer, replan_spent=True)
-    if board is None:
-        record["reason"] = "no window board to re-plan on"
-        return replace(done, replan=record)
-    if monotonic() + REPLAN_TIME_LIMIT > run_started + REPLAN_BY_SECONDS:
-        record["reason"] = "out of run time"
-        print(REPLAN_SKIPPED.format(reason="out of run time"))
-        return replace(done, replan=record)
-    try:
-        answer = solve_window(
-            board, pin_chip=(chip, True), time_limit=REPLAN_TIME_LIMIT, label="re-plan"
-        )
-    except Exception as error:  # the re-plan, not the week
-        print(REPLAN_SKIPPED.format(reason=type(error).__name__))
-        record["reason"] = f"the re-plan failed ({type(error).__name__})"
-        return replace(done, replan=record)
-    if answer is None:
-        record["reason"] = "the re-plan reached no plan"
-        return replace(done, replan=record)
-    fresh = answer[0]
-    record.update(
-        proven=fresh.path.proven if fresh.path is not None else None,
-        objective=fresh.objective,
-    )
+    # What the conversation knew, kept: the plan it offered him, by id.
+    if gaffer.replan:
+        record["offered"] = gaffer.replan.get("offered")
+    done = replace(gaffer, replan_spent=True, replan_offer=None)
     # An adopted plan is filed under an id of its own beside the plans the
     # decision was chosen from, so the snapshot finds it by identity rather
     # than by squad — which would find the plan it replaces.
     registry = dict(gaffer.registry or initial_plan_ids(solved))
+
+    def unsettled(reason: str) -> "ManagerDecision":
+        """No pinned answer: the plan he was offered, if any; else stale."""
+        offer = gaffer.replan_offer
+        if fallback or offer is None:
+            record["reason"] = reason
+            return replace(done, replan=record)
+        return _send_offer(done, offer, inputs, projections, record, registry, reason)
+
+    if board is None:
+        return unsettled("no window board to re-plan on")
+    if monotonic() + REPLAN_TIME_LIMIT > run_started + REPLAN_BY_SECONDS:
+        print(REPLAN_SKIPPED.format(reason="out of run time"))
+        return unsettled("out of run time")
+    moves = None if fallback else (list(plan.transfers_in), list(plan.transfers_out))
+    try:
+        answer = solve_window(
+            board, pin_chip=(chip, True), time_limit=REPLAN_TIME_LIMIT, label="re-plan",
+            **({} if moves is None else {"moves": moves}),
+        )
+    except Exception as error:  # the re-plan, not the week
+        print(REPLAN_SKIPPED.format(reason=type(error).__name__))
+        return unsettled(f"the re-plan failed ({type(error).__name__})")
+    if answer is None:
+        return unsettled("the re-plan reached no plan")
+    fresh = answer[0]
     filed = max(registry, default=-1) + 1
     if fallback:
+        record.update(
+            proven=fresh.path.proven if fresh.path is not None else None,
+            objective=fresh.objective,
+        )
         lineup = _solver_lineup(inputs, gaffer.projections or projections, fresh)
         record.update(status=REPLANNED, adopted="fallback", offered=filed)
         return replace(
             done, plan=fresh, lineup=lineup, captain=lineup.captain,
             vice=lineup.vice, replan=record, registry={**registry, filed: fresh},
         )
-    if same_opening(fresh, plan, chip):
-        record.update(status=REPLANNED, adopted="same_moves", offered=filed)
-        return replace(done, plan=fresh, replan=record, registry={**registry, filed: fresh})
-    record["reason"] = "the re-planned opening is not the gaffer's"
-    return replace(done, replan=record)
+    if not same_opening(fresh, plan, chip):
+        print(REPLAN_NOT_HIS)
+        return unsettled("the re-planned opening is not the gaffer's")
+    record.update(
+        status=REPLANNED, adopted="pinned", offered=filed,
+        proven=fresh.path.proven if fresh.path is not None else None,
+        objective=fresh.objective,
+    )
+    return replace(done, plan=fresh, replan=record, registry={**registry, filed: fresh})
+
+
+def _send_offer(
+    done: "ManagerDecision",
+    offer: Plan,
+    inputs: PipelineInputs,
+    projections: dict[int, PlayerProjection],
+    record: dict,
+    registry: dict[int, Plan],
+    reason: str,
+) -> "ManagerDecision":
+    """The re-planned plan he was offered, sent because the window could not
+    be re-planned around his own moves: its moves and eleven, his armbands
+    where both are in it, and a first paragraph that says so — his words,
+    which argued for other moves, kept under it."""
+    from aigaffer.manager.agent import REPLANNED
+
+    lineup = _solver_lineup(inputs, done.projections or projections, offer)
+    if done.captain in lineup.xi and done.vice in lineup.xi and done.captain != done.vice:
+        lineup = replace(lineup, captain=done.captain, vice=done.vice)
+    filed = next((pid for pid, plan in registry.items() if plan is offer), None)
+    if filed is None:
+        filed = max(registry, default=-1) + 1
+        registry = {**registry, filed: offer}
+    record.update(
+        status=REPLANNED, adopted="offered", offered=filed, reason=reason,
+        proven=offer.path.proven if offer.path is not None else None,
+        objective=offer.objective,
+    )
+    said = chip_label(done.plan.path.week1_chip) if done.plan.path is not None else "chip"
+    opening = (
+        f"I declined the {said} and kept my own moves, but the window could not be"
+        f" re-planned around them without the {said} this week, so the solver's"
+        " re-planned week is sent instead: its moves, with the chip left out."
+    )
+    rationale = f"{OFFERED_HEADING}\n{opening}"
+    if done.rationale.strip():
+        rationale += f"\n\n{OFFERED_HIS}\n{done.rationale.strip()}"
+    return replace(
+        done, plan=offer, lineup=lineup, captain=lineup.captain, vice=lineup.vice,
+        replan=record, registry=registry, rationale=rationale,
+    )
 
 
 def _solver_lineup(
@@ -3236,6 +3336,13 @@ def _checks(
 
         decided = gaffer is not None and gaffer.source == BY_MANAGER
         replan = gaffer.replan if gaffer is not None else None
+        # His reasons are checked only against a week they argued for: not
+        # the chip rule's, and not a re-plan he refused that was sent anyway.
+        rule = gaffer.chip_rule if gaffer is not None else None
+        his_words = decided and not (
+            (rule is not None and rule.get("status") == "played")
+            or (replan is not None and replan.get("adopted") == "offered")
+        )
         found = run_checks(
             event=event,
             window_end=max(projected_events(projections), default=event),
@@ -3247,8 +3354,8 @@ def _checks(
             calendar=calendar,
             chips=solved.chips,
             wildcard_raw=solved.wildcard.raw if solved.wildcard is not None else None,
-            rationale=gaffer.rationale if decided else "",
-            chip_justification=gaffer.chip_justification if decided else "",
+            rationale=gaffer.rationale if his_words else "",
+            chip_justification=gaffer.chip_justification if his_words else "",
             lineup=lineup,
             names={pid: player.web_name for pid, player in players.items()},
             squad=[*choice.squad, *lineup.xi, *lineup.bench],
@@ -3259,7 +3366,7 @@ def _checks(
                 and replan.get("adopted") == "fallback"
             ),
         )
-        return [check for check in found if decided or check.id != "C6"]
+        return [check for check in found if his_words or check.id != "C6"]
     except Exception as error:  # a warning, never the week
         print(CHECKS_SKIPPED.format(reason=type(error).__name__))
         return []

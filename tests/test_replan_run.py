@@ -57,9 +57,14 @@ def no_chip_twin(plan, objective=REPLANNED_NET):
     return twin, path
 
 
+MOVES: list = []
+
+
 def run(tmp_path, monkeypatch, decide, answer_for=None, error=None, **cfg):
-    """One deadline run; the report, the record and the stub's calls."""
+    """One deadline run; the report, the record and the stub's calls. The
+    moves each solve was pinned to, if any, go to ``MOVES``."""
     calls: list = []
+    MOVES.clear()
     if decide is not None:
         gaffer = stub_gaffer(monkeypatch, decide)
         settings = gaffer_cfg(tmp_path, **cfg)
@@ -67,8 +72,9 @@ def run(tmp_path, monkeypatch, decide, answer_for=None, error=None, **cfg):
         gaffer = None
         settings = config(state_dir=tmp_path / "state", **cfg)
 
-    def fake(board, *, count=None, pin_chip=None, time_limit=45, label=None):
+    def fake(board, *, count=None, pin_chip=None, time_limit=45, label=None, moves=None):
         calls.append((board, pin_chip, time_limit))
+        MOVES.append(moves)
         if error is not None:
             raise error
         consult = gaffer.consults[0] if gaffer is not None and gaffer.consults else None
@@ -152,15 +158,18 @@ def declines(consult):
     return decided(consult, plan=consult.solve0.choice)
 
 
-def test_a_late_decline_with_the_same_opening_is_adopted(fh_pick, monkeypatch, tmp_path):
+def test_a_late_decline_is_re_planned_around_his_own_moves(fh_pick, monkeypatch, tmp_path):
     report, record, calls = run(tmp_path, monkeypatch, declines, roll_twin)
 
     assert record["replan"]["status"] == REPLANNED
-    assert record["replan"]["adopted"] == "same_moves"
+    assert record["replan"]["adopted"] == "pinned"
     assert record["objective"] == REPLANNED_NET
+    # Pinned to exactly his opening.
+    assert MOVES == [(record["transfers_in"], record["transfers_out"])]
+    assert "not re-planned" not in report
 
 
-def test_a_late_decline_with_another_opening_keeps_his_moves_not_re_planned(fh_pick, monkeypatch, tmp_path):
+def test_a_pinned_answer_that_is_not_his_opening_is_never_adopted(fh_pick, monkeypatch, tmp_path, capsys):
     def other(consult):
         twin, _ = no_chip_twin(consult.solve0.choice)
         moved = next(
@@ -175,6 +184,7 @@ def test_a_late_decline_with_another_opening_keeps_his_moves_not_re_planned(fh_p
     assert record["replan"]["status"] == NOT_REPLANNED
     assert record["replan"]["reason"] == "the re-planned opening is not the gaffer's"
     assert "net not re-planned" in report
+    assert orchestrator.REPLAN_NOT_HIS in capsys.readouterr().out
 
 
 def test_a_decision_the_conversation_already_re_planned_is_not_solved_again(fh_pick, monkeypatch, tmp_path):
@@ -256,3 +266,117 @@ def test_the_phones_road_ahead_reads_the_adopted_re_plan(fh_pick, monkeypatch, t
 
     text = weekplan._road_and_chips(snapshot(tmp_path))
     assert "GW4: Free Hit" in text
+
+
+# --- a decline the conversation could not settle: his moves, or his offer ----------
+
+
+def pending(consult, *, offer=True):
+    """He refused the re-plan offered him and finalized the free-hit pick's
+    roll again: his moves stand, the offer rides along (agent._pending)."""
+    from aigaffer.manager.agent import PENDING_PIN
+
+    decision = declines(consult)
+    other = next(
+        p for p in consult.solve0.plans
+        if set(p.transfers_in) != set(consult.solve0.choice.transfers_in)
+    )
+    twin, _ = no_chip_twin(other, objective=777.0)
+    return replace(
+        decision,
+        replan={"status": PENDING_PIN, "where": "conversation", "pin": ["none", True],
+                "offered": 9, "adopted": None, "proven": True, "objective": 777.0, "reason": "x"},
+        replan_offer=twin if offer else None,
+    )
+
+
+def test_a_refused_offer_is_re_planned_around_his_moves_first(fh_pick, monkeypatch, tmp_path):
+    report, record, calls = run(tmp_path, monkeypatch, pending, roll_twin)
+
+    assert record["replan"]["adopted"] == "pinned"
+    assert record["objective"] == REPLANNED_NET
+    assert "WHAT WAS SENT" not in record["rationale"]
+
+
+def test_with_no_pinned_answer_the_offer_he_refused_is_sent_and_says_so(fh_pick, monkeypatch, tmp_path):
+    report, record, calls = run(
+        tmp_path, monkeypatch, pending, roll_twin, error=RuntimeError("cbc")
+    )
+
+    assert record["replan"]["status"] == REPLANNED
+    assert record["replan"]["adopted"] == "offered"
+    assert record["objective"] == 777.0
+    assert record["week1_chip"] == "none"
+    assert record["rationale"].startswith("WHAT WAS SENT\nI declined the Free Hit")
+    assert "net not re-planned" not in report
+    # The phone and the report open on what was sent, not on his roll.
+    assert "the solver's re-planned week is sent instead" in report
+    assert not any(check["id"] == "C6" for check in record.get("checks", []))
+
+
+def test_out_of_run_time_the_offer_he_refused_is_sent(fh_pick, monkeypatch, tmp_path):
+    monkeypatch.setattr(orchestrator, "REPLAN_BY_SECONDS", 0)
+
+    report, record, calls = run(tmp_path, monkeypatch, pending, roll_twin)
+
+    assert calls == []
+    assert record["replan"]["adopted"] == "offered"
+    assert record["replan"]["reason"] == "out of run time"
+
+
+def test_with_no_answer_and_nothing_offered_it_is_not_re_planned(fh_pick, monkeypatch, tmp_path):
+    report, record, calls = run(
+        tmp_path, monkeypatch, lambda consult: pending(consult, offer=False), lambda c: None
+    )
+
+    assert record["replan"]["status"] == NOT_REPLANNED
+    assert "net not re-planned" in report
+
+
+# --- the chip rule's week, through the pipeline ------------------------------------
+
+
+def ruled(consult):
+    """The chip rule played the pick's free hit over his decline (agent._rule_week)."""
+    from aigaffer.manager.agent import RULE_REASON, rule_justification, rule_rationale
+
+    decision = decided(consult, plan=consult.solve0.choice, chip="free_hit")
+    return replace(
+        decision,
+        chip_justification=rule_justification("free_hit"),
+        rationale=rule_rationale("free_hit", "WHAT I DID\nRolling, no chip. The Free Hit can wait until GW19."),
+        change_reason=RULE_REASON,
+        chip_rule={"chip": "free_hit", "status": "played", "refused": True, "news": [], "proven": True},
+    )
+
+
+def test_the_rules_week_is_sent_as_the_free_hit_with_nothing_stale(fh_pick, monkeypatch, tmp_path):
+    report, record, calls = run(tmp_path, monkeypatch, ruled, roll_twin)
+
+    assert calls == []
+    assert record["chip"] == "free_hit" == record["week1_chip"]
+    assert record["chip_rule"]["status"] == "played"
+    assert "replan" not in record
+    assert "GW2: Free Hit (this week)" in report
+    assert "The chip rule plays the Free Hit this week" in report
+    assert not any(check["id"] in ("C2", "C6") for check in record.get("checks", []))
+
+
+def test_a_manager_that_cannot_be_asked_hands_back_the_rules_chip(fh_pick, monkeypatch, tmp_path):
+    from aigaffer.manager import agent
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no manager")
+
+    monkeypatch.setattr(agent, "run_manager", broken)
+    monkeypatch.setattr(agent, "rule_fallback_chip", lambda solved, inputs: "free_hit")
+    store = Store(tmp_path / "aigaffer.db")
+    orchestrator.run_pipeline(
+        gaffer_cfg(tmp_path), make_client(pipeline_routes()), store, "deadline", send=False,
+        now=PAST_THE_FLOOR,
+    )
+    record = store.decision(2, "deadline")
+
+    assert record["chip"] == "free_hit"
+    assert record["chip_rule"]["status"] == "fallback"
+    assert "replan" not in record
