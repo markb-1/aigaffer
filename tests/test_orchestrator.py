@@ -366,6 +366,25 @@ def test_the_window_answers_and_the_recommendation_carries_its_path(scout_run):
         assert isinstance(move["chip"], str), "the forecast reads the path's chip weeks"
 
 
+def test_the_record_keeps_every_later_weeks_armband_and_points(scout_run):
+    # Every gameweek after this one, moves or none — the decision record
+    # keeps the chosen plan's, ids and rounded points, as the snapshot does.
+    decision = scout_run.store.last_runs(1)[0]["decision"]
+
+    weeks = decision["weeks"]
+    assert [week["gw"] for week in weeks] == sorted(week["gw"] for week in weeks)
+    assert weeks[0]["gw"] == decision["event"] + 1
+    assert {move["event"] for move in decision["path"]} <= {week["gw"] for week in weeks}
+    for week in weeks:
+        assert set(week) == {
+            "gw", "captain", "vice", "captain_xp", "vice_xp",
+            "solver_captain", "solver_captain_xp", "xp",
+        }
+        assert all(isinstance(week[key], int) for key in ("captain", "vice", "solver_captain"))
+        assert week["captain"] != week["vice"]
+        assert week["xp"] >= 0
+
+
 def test_the_report_says_where_the_recommendation_is_going(scout_run):
     ahead = bullets(scout_run.report, "The road ahead")
     decision = scout_run.store.last_runs(1)[0]["decision"]

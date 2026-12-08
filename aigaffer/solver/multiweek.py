@@ -408,6 +408,29 @@ class WeekArmband:
     xp: float
 
 
+def armbands_record(path: "PlannedPath | None") -> list[dict]:
+    """``path.weekly_armband`` as a snapshot and the decision record keep it:
+    one entry a later gameweek, in window order, ids and points rounded to the
+    hundredth. Both worlds that print it read these rounded numbers, so a
+    report and a detailed report can never disagree about a near-tie. Empty
+    for no path, or a path without armbands."""
+    if path is None:
+        return []
+    return [
+        {
+            "gw": event,
+            "captain": week.captain,
+            "vice": week.vice,
+            "captain_xp": round(week.captain_xp, 2),
+            "vice_xp": round(week.vice_xp, 2),
+            "solver_captain": week.solver_captain,
+            "solver_captain_xp": round(week.solver_captain_xp, 2),
+            "xp": round(week.xp, 2),
+        }
+        for event, week in sorted(path.weekly_armband.items())
+    ]
+
+
 def _week_armband(
     eleven: list[int],
     fifteen: list[int],

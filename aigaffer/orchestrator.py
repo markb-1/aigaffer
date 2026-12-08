@@ -901,6 +901,11 @@ def run_pipeline(
     # report's job and would age worse than the ids do.
     if choice.path is not None:
         decision["path"] = [_planned(move) for move in choice.path.moves]
+        # Every later week's armband and points (moves or none), as the
+        # snapshot keeps them; no key on a path that read none.
+        weeks = multiweek.armbands_record(choice.path)
+        if weeks:
+            decision["weeks"] = weeks
         # Whether the solve behind the plan going out proved it: the plan's
         # own word, so a plan the gaffer picked off the shortlist, or one put
         # together after him, says what is true of it and not of another.

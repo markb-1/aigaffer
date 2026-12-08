@@ -39,6 +39,7 @@ from aigaffer.detailed.skipped import skipped_transfers
 from aigaffer.model.xp import PlayerProjection, projected_events
 from aigaffer.recent import recent
 from aigaffer.report.render import POSITIONS
+from aigaffer.solver.multiweek import armbands_record
 from aigaffer.solver.optimizer import Plan, resolve
 
 # The order a gameweek's runs happen in. "The latest" snapshot is the last of
@@ -364,7 +365,7 @@ def _plan(plan: Plan, resolved: bool) -> dict:
     snapshot written before it has no key, which readers take as None.
     """
     path = plan.path
-    return {
+    record = {
         "in": list(plan.transfers_in),
         "out": list(plan.transfers_out),
         "hits": plan.hits,
@@ -393,6 +394,13 @@ def _plan(plan: Plan, resolved: bool) -> dict:
         "resolved": resolved,
         "week1_chip": path.week1_chip if path is not None else None,
     }
+    # Each later week's armband and points, when the path read them: a plan
+    # without them is written exactly as it always was, and readers take no
+    # key as none kept.
+    weeks = armbands_record(path)
+    if weeks:
+        record["weeks"] = weeks
+    return record
 
 
 def _revive(snapshot: dict) -> dict:
