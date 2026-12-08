@@ -374,6 +374,32 @@ def test_one_retry_then_unavailable():
     assert len(client.requests) == 2
 
 
+def test_unavailable_says_which_field_the_last_answer_got_wrong():
+    # Our own word for the field, never the error's text: that names players.
+    bad = answer(captain="")
+    client = FakeClient([reply(use(ANSWER, bad, "tu_1")), reply(use(ANSWER, bad, "tu_2"))])
+    with pytest.raises(ReasonsUnavailable) as raised:
+        write_reasons(CFG, snap(), client=client)
+    assert str(raised.value) == "invalid answer: captain"
+
+    # The last error is the one named.
+    client = FakeClient([
+        reply(use(ANSWER, bad, "tu_1")),
+        reply(use(ANSWER, answer(**transfer("Cucurella is the better pick by 3.00.")), "tu_2")),
+    ])
+    with pytest.raises(ReasonsUnavailable, match="^invalid answer: transfers$"):
+        write_reasons(CFG, snap(), client=client)
+
+    for wrong, field in ((answer(chips="# Chips"), "chips"), (answer(plan=""), "plan")):
+        client = FakeClient([reply(use(ANSWER, wrong, "tu_1")), reply(use(ANSWER, wrong, "tu_2"))])
+        with pytest.raises(ReasonsUnavailable, match=f"^invalid answer: {field}$"):
+            write_reasons(CFG, snap(), client=client)
+
+    client = FakeClient([reply(use("other", {}, "tu_1")), reply(use("other", {}, "tu_2"))])
+    with pytest.raises(ReasonsUnavailable, match="^invalid answer: tool$"):
+        write_reasons(CFG, snap(), client=client)
+
+
 def test_an_api_error_is_unavailable():
     import anthropic
     import httpx
