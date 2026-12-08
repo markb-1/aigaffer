@@ -23,15 +23,19 @@ solver's pick when no gaffer ran, "reason unavailable" when one did and left
 no words.
 """
 
+from aigaffer.chips import TRIPLE_CAPTAIN
+from aigaffer.data.schedule import games_text
 from aigaffer.detailed.snapshot import SOLVER
 from aigaffer.recent import dropped, dropped_text, minutes_text
 from aigaffer.report.render import (
     ADVISORY,
     HIT_POINTS,
     NO_CHIP,
+    NO_MOVES,
     NOT_APPLIED,
     NOT_REPLANNED,
     OVERRULED,
+    armband_tail,
     built_for,
     chip_label,
     noted,
@@ -343,15 +347,52 @@ def _road_ahead(cur: dict) -> list[str]:
     """
     chosen = cur["plans"][cur["chosen"]]
     path = chosen.get("path") or []
+    weeks = chosen.get("weeks") or []
     played = chip(cur)
     now = [f"- GW{cur['gw']}: {chip_label(played)} (this week)"] if played != NO_CHIP else []
-    if not path:
+    if not path and not weeks:
         return [*now, *([""] if now else []), "No moves planned after this week."]
     if stale(chosen):
         sentence = NOT_REPLANNED.format(built_for=built_for(chosen.get("week1_chip")))
         return [*now, *([""] if now else []), sentence]
-    road = [f"- GW{move['gw']}: {planned(cur, move)}" for move in path]
+    if weeks:
+        by_week = {move["gw"]: move for move in path}
+        road = [f"- GW{week['gw']}: {_week_road(cur, by_week.get(week['gw']), week)}" for week in weeks]
+        shown = {week["gw"] for week in weeks}
+        road += [f"- GW{move['gw']}: {planned(cur, move)}" for move in path if move["gw"] not in shown]
+    else:
+        road = [f"- GW{move['gw']}: {planned(cur, move)}" for move in path]
     return [*now, *road, "", ADVISORY]
+
+
+def _week_road(cur: dict, move: dict | None, week: dict) -> str:
+    """One later week with its armband, as the gameweek report words it:
+    the moves (or ``no moves``), then :func:`armband_tail` with the week's chip
+    and, on a triple-captain week, the captain's opponents off his row."""
+    moved = planned(cur, {**move, "chip": NO_CHIP}) if move is not None else ""
+    played = (move.get("chip") or NO_CHIP) if move is not None else NO_CHIP
+    return f"{moved or NO_MOVES} — " + armband_tail(
+        week, played, lambda pid: name(cur, pid), _games(cur, week["captain"], week["gw"])
+    )
+
+
+def _games(cur: dict, pid: int, gw: int) -> str | None:
+    """A man's opponents in ``gw`` off his row (``LEE(h)``), or None."""
+    row = cur["players"].get(pid)
+    games = row["f"].get(gw) if row is not None else None
+    return games_text([tuple(game) for game in games]) if games else None
+
+
+def tc_on(cur: dict, move: dict) -> str:
+    """`` — Triple Captain on Haaland`` for a path move that plays the triple
+    captain, when the snapshot kept that week's armband; nothing otherwise.
+    The phone's week plan carries this and no other armband."""
+    if move.get("chip") != TRIPLE_CAPTAIN:
+        return ""
+    week = next((w for w in cur["plans"][cur["chosen"]].get("weeks") or [] if w["gw"] == move["gw"]), None)
+    if week is None:
+        return ""
+    return f" on {name(cur, week['captain'])}"
 
 
 def planned(cur: dict, move: dict) -> str:

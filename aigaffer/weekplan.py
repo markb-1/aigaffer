@@ -74,6 +74,7 @@ from aigaffer.detailed.render import (
     name,
     planned,
     stale,
+    tc_on,
     what_changed,
     window,
 )
@@ -643,7 +644,7 @@ def _road_and_chips(cur: dict) -> str:
     if path and stale(chosen):
         lines.append(NOT_REPLANNED.format(built_for=built_for(chosen.get("week1_chip"))))
     else:
-        lines += [f"GW{move['gw']}: {planned(cur, move)}" for move in path] or [NO_ROAD]
+        lines += [f"GW{move['gw']}: {planned(cur, move)}{tc_on(cur, move)}" for move in path] or [NO_ROAD]
 
     played = chip(cur)
     lines += ["", f"Chip this week: {chip_label(played)}" if played != "none" else "No chip this week."]

@@ -41,12 +41,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from aigaffer.chips import CHIP_ORDER, held_by_rules, held_for
+from aigaffer.chips import CHIP_ORDER, FREE_HIT, TRIPLE_CAPTAIN, held_by_rules, held_for
 from aigaffer.config import EARLY_SEASON_GWS
 from aigaffer.data.free_transfers import MAX_FREE_TRANSFERS, after_roll
 from aigaffer.data.models import Event, Player
 from aigaffer.data.schedule import games_text, opponents
 from aigaffer.data.table import TeamRow, table_lines, table_record
+from aigaffer.fielding import fielded_lineup
 from aigaffer.model.xp import PlayerProjection, projected_events
 from aigaffer.recent import dropped, recent, recent_text
 from aigaffer.report.render import (
@@ -84,7 +85,7 @@ if TYPE_CHECKING:  # the orchestrator imports the manager, so never the reverse
     from aigaffer.news_ledger import LedgerView
     from aigaffer.orchestrator import PipelineInputs, SolveResult
     from aigaffer.review import LastWeek
-    from aigaffer.solver.multiweek import PlannedMove
+    from aigaffer.solver.multiweek import PlannedMove, WeekArmband
 
 # What the API's one-letter status codes mean. Everything but "a" is shouted,
 # because a squad list is fifteen lines long and the one that matters is the
@@ -425,6 +426,7 @@ def build_briefing(
         *_table(table, held, solve, board),
         _squad(held, board, event, solve.draft_mode, solve.lineup, pick),
         _team_sheet(solve.lineup, board, event, pick),
+        *_free_hit_xi(inputs, numbered, solve.choice, solve.lineup, board, event),
         *_minutes_check(held, solve, board),
         *([] if not earlier else [earlier]),
         _candidates(numbered, board, pick),
@@ -921,10 +923,6 @@ def _team_sheet(lineup: Lineup, board: _Board, event: int, pick: int | None) -> 
     substitution list.
     """
     whose = "the recommended plan" if pick is None else f"plan {pick}"
-    rows: dict[int, list[str]] = defaultdict(list)
-    for pid in _ranked(lineup.xi, board, event):
-        rows[board.players[pid].element_type].append(_named(pid, board))
-
     lines = [
         "## Solver XI",
         "",
@@ -936,22 +934,92 @@ def _team_sheet(lineup: Lineup, board: _Board, event: int, pick: int | None) -> 
         f" GW{event}'s xP and news alone. The window totals are for transfers.",
         "",
     ]
-    lines += [
-        f"- {label}: " + ", ".join(rows[position])
-        for position, label in POSITIONS.items()
-    ]
-    lines.append(
+    return "\n".join([*lines, *_lineup_lines(lineup, board, event)])
+
+
+def _lineup_lines(lineup: Lineup, board: _Board, event: int) -> list[str]:
+    """An eleven by position (ranked on ``event``), its armbands, its bench."""
+    rows: dict[int, list[str]] = defaultdict(list)
+    for pid in _ranked(lineup.xi, board, event):
+        rows[board.players[pid].element_type].append(_named(pid, board))
+    return [
+        *(
+            f"- {label}: " + ", ".join(rows[position])
+            for position, label in POSITIONS.items()
+        ),
         f"- Captain: {_named(lineup.captain, board)}"
-        f" | vice: {_named(lineup.vice, board)}"
-    )
-    lines.append(
+        f" | vice: {_named(lineup.vice, board)}",
         "- Bench: "
         + ", ".join(
             f"{order}. {_named(pid, board)}"
             for order, pid in enumerate(lineup.bench, start=1)
+        ),
+    ]
+
+
+def _free_hit_xi(
+    inputs: "PipelineInputs",
+    numbered: list[tuple[int, Plan]],
+    choice: Plan,
+    lineup: Lineup,
+    board: _Board,
+    event: int,
+) -> list[str]:
+    """The team a free hit this week takes the field with, or nothing.
+
+    Built by :func:`~aigaffer.fielding.fielded_lineup`, the function the run
+    fields the week with and the checks read it by, so the eleven, captain
+    and vice here are the ones his reasons will be held to. A free hit the
+    owner has already entered is his team, whatever the plans say. Otherwise
+    each briefed plan that plays a free hit this week gets its team — once
+    for plans that share one — because the Solver XI above is the standing
+    squad, which does not play that week.
+    """
+    executed = inputs.executed
+    if executed is not None and executed.chip == FREE_HIT and executed.freehit_xi:
+        team = fielded_lineup(
+            FREE_HIT, choice, lineup, board.players, board.projections, event, executed,
         )
-    )
-    return "\n".join(lines)
+        return ["\n".join([
+            f"## Free Hit XI (GW{event})",
+            "",
+            "You have entered a Free Hit this week: whichever plan you finalize,"
+            " this is the team that takes the field, with these armbands.",
+            "",
+            *_lineup_lines(team, board, event),
+        ])]
+    teams: dict[tuple[int, ...], list[int]] = {}
+    plans: dict[tuple[int, ...], Plan] = {}
+    for plan_id, plan in numbered:
+        path = plan.path
+        if path is None or path.week1_chip != FREE_HIT or not path.week1_freehit_squad:
+            continue
+        key = tuple(sorted(path.week1_freehit_squad))
+        teams.setdefault(key, []).append(plan_id)
+        plans.setdefault(key, plan)
+    if not teams:
+        return []
+    lines = [f"## Free Hit XI (GW{event})"]
+    for key, ids in teams.items():
+        team = fielded_lineup(
+            FREE_HIT, plans[key], lineup, board.players, board.projections, event, executed
+        )
+        who = (
+            f"Plan {ids[0]} plays"
+            if len(ids) == 1
+            else "Plans " + ", ".join(str(i) for i in ids[:-1]) + f" and {ids[-1]} play"
+        )
+        lines += [
+            "",
+            f"{who} the Free Hit this week. If you finalize "
+            + ("it" if len(ids) == 1 else "one of them")
+            + " with the chip, this is the team that takes the field, with these"
+            " armbands — not the Solver XI above, which is the standing squad and"
+            " plays only if the Free Hit is not played.",
+            "",
+            *_lineup_lines(team, board, event),
+        ]
+    return ["\n".join(lines)]
 
 
 def resolved_lineup(
@@ -1277,7 +1345,10 @@ def _path(plan: Plan, board: _Board) -> str:
     """
     if plan.path is None or not plan.path.moves:
         return ""
-    return " | path: " + ", ".join(_planned(move, board) for move in plan.path.moves)
+    worn = plan.path.weekly_armband
+    return " | path: " + ", ".join(
+        _planned(move, board, worn.get(move.event)) for move in plan.path.moves
+    )
 
 
 def _bench_buys(plan: Plan, board: _Board) -> str:
@@ -1308,7 +1379,9 @@ def _ft_kept(plan: Plan) -> str:
     return f" | keeps {plan.path.ft_kept} FTs (+{plan.path.ft_credit:.1f})"
 
 
-def _planned(move: "PlannedMove", board: _Board) -> str:
+def _planned(
+    move: "PlannedMove", board: _Board, worn: "WeekArmband | None" = None
+) -> str:
     """One future gameweek: who comes in, who goes, what it costs, and the chip.
 
     The hit rides on the line when there is one and stays off it when there is
@@ -1317,12 +1390,27 @@ def _planned(move: "PlannedMove", board: _Board) -> str:
     window means to play that week rides on it too — the whole point of showing
     the path is the argument it makes for the opening, and a planned wildcard or
     free hit three gameweeks out is a large part of that argument.
+
+    A triple captain names its man when the path read that week's armband
+    (``worn``): the one the week's lineup would captain, and the man the
+    window priced the week on when that is someone else — so his reasons
+    can name the right one. Other weeks' armbands stay off the line.
     """
     names = [f"+{_safe(board.players[pid].web_name)}" for pid in move.transfers_in]
     names += [f"-{_safe(board.players[pid].web_name)}" for pid in move.transfers_out]
     taken = f" ({plural(move.hits, 'hit')})" if move.hits else ""
-    chip = f" [{chip_label(move.chip)}]" if move.chip != NO_CHIP else ""
+    label = chip_label(move.chip)
+    if move.chip == TRIPLE_CAPTAIN and worn is not None:
+        label += f" on {_web_name(worn.captain, board)}"
+        if worn.solver_captain != worn.captain:
+            label += f" (priced on {_web_name(worn.solver_captain, board)})"
+    chip = f" [{label}]" if move.chip != NO_CHIP else ""
     return f"GW{move.event} " + " ".join(names) + taken + chip
+
+
+def _web_name(pid: int, board: _Board) -> str:
+    player = board.players.get(pid)
+    return _safe(player.web_name) if player is not None else f"player {pid}"
 
 
 def _listed(pids: list[int], board: _Board) -> str:

@@ -47,7 +47,7 @@ from aigaffer.detailed.snapshot import (
     write_snapshot,
 )
 from aigaffer.model.xp import PlayerProjection
-from aigaffer.solver.multiweek import PlannedMove, PlannedPath
+from aigaffer.solver.multiweek import PlannedMove, PlannedPath, WeekArmband
 from aigaffer.solver.optimizer import Plan
 
 ARS, LEE, WOL, CHE = 1, 2, 3, 4
@@ -698,3 +698,49 @@ def test_a_record_from_before_proofs_keeps_neither():
     kept = snapshot()["decision"]
 
     assert "proven" not in kept and "proof" not in kept
+
+
+# --- the armband of each later week -----------------------------------------
+
+
+def _with_armbands(plan: Plan) -> Plan:
+    armbands = {
+        9: WeekArmband(
+            solver_captain=1, solver_captain_xp=6.004, captain=2, vice=5,
+            captain_xp=5.996, vice_xp=5.0, xp=25.0,
+        ),
+        10: WeekArmband(
+            solver_captain=2, solver_captain_xp=5.5, captain=2, vice=1,
+            captain_xp=5.5, vice_xp=4.0, xp=13.0,
+        ),
+    }
+    return replace(plan, path=replace(plan.path, weekly_armband=armbands))
+
+
+def test_a_plan_keeps_each_later_weeks_armband_and_points():
+    plan = snapshot(plans={0: _with_armbands(SWAP), 1: ROLL})["plans"][0]
+
+    assert plan["weeks"] == [
+        {
+            "gw": 9, "captain": 2, "vice": 5, "captain_xp": 6.0, "vice_xp": 5.0,
+            "solver_captain": 1, "solver_captain_xp": 6.0, "xp": 25.0,
+        },
+        {
+            "gw": 10, "captain": 2, "vice": 1, "captain_xp": 5.5, "vice_xp": 4.0,
+            "solver_captain": 2, "solver_captain_xp": 5.5, "xp": 13.0,
+        },
+    ]
+
+
+def test_a_plan_with_no_armbands_keeps_no_weeks_key():
+    # A single-week plan, or a path built before armbands were read: the plan
+    # is written exactly as it always was.
+    plans = snapshot()["plans"]
+    assert "weeks" not in plans[0]
+    assert "weeks" not in plans[1]
+
+
+def test_the_armbands_read_back_as_they_were_built(tmp_path):
+    built = snapshot(plans={0: _with_armbands(SWAP), 1: ROLL})
+    write_snapshot(tmp_path, 8, "early", built)
+    assert latest_snapshot(tmp_path)["plans"][0]["weeks"] == built["plans"][0]["weeks"]

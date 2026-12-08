@@ -58,6 +58,7 @@ import pytest
 from aigaffer.chips import held_by_rules
 from aigaffer.data.models import Bootstrap, ChipRule, Event, Fixture, Pick, Player, Squad
 from aigaffer.executed import Executed
+from aigaffer.fielding import fielded_lineup
 from aigaffer.manager.briefing import (
     WILDCARD_ROUGH_GUARD,
     EARLY_SEASON_GWS,
@@ -77,7 +78,7 @@ from aigaffer.model.xp import PlayerProjection
 from aigaffer.orchestrator import PipelineInputs, SolveResult
 from aigaffer.review import LastWeek
 from aigaffer.solver.lineup import ChipEvs, Lineup
-from aigaffer.solver.multiweek import PlannedMove, PlannedPath
+from aigaffer.solver.multiweek import PlannedMove, PlannedPath, WeekArmband
 from aigaffer.solver import optimizer
 from aigaffer.solver.optimizer import BENCH_BUY_CHARGE, WINDOW, Plan
 from aigaffer.solver.plans import PRICED, WildcardNow
@@ -1745,3 +1746,146 @@ def test_the_numbers_line_says_xmins_already_average_the_last_five():
     text = " ".join(text.split())
     assert "xMins is the mean of the matches in last 5 times FPL's chance of playing" in text
     assert "already averages" not in text
+
+
+# --- the armbands of the plans: a later triple captain, a free hit now -------
+
+
+def tc_armband(captain: int, solver: int | None = None) -> WeekArmband:
+    return WeekArmband(
+        solver_captain=captain if solver is None else solver, solver_captain_xp=9.0,
+        captain=captain, vice=13, captain_xp=9.0, vice_xp=8.0, xp=72.0,
+    )
+
+
+def tc_plan(armband: WeekArmband) -> Plan:
+    moves = [*PLANNED, PlannedMove(event=5, transfers_in=[], transfers_out=[], hits=0, chip="triple_captain")]
+    return replace(
+        ONE,
+        path=PlannedPath(
+            moves=moves, objective=ONE.objective, weekly_xp={},
+            weekly_armband={5: armband},
+        ),
+    )
+
+
+def test_a_later_triple_captain_names_its_man_on_the_plan_line():
+    line = format_plans([(0, tc_plan(tc_armband(8)))], PLAYERS, CLUBS, XP).splitlines()[0]
+
+    assert line.endswith("[Triple Captain on Hume]")
+
+
+def test_a_triple_captain_priced_on_another_man_says_which():
+    # The window counted a defender's third armband; the week's lineup would
+    # give it to Hume. The gaffer sees both, so neither his prose nor the
+    # checks have to guess.
+    line = format_plans([(0, tc_plan(tc_armband(8, solver=17)))], PLAYERS, CLUBS, XP).splitlines()[0]
+
+    assert line.endswith("[Triple Captain on Hume (priced on Quinn)]")
+
+
+def test_a_path_without_armbands_names_no_triple_captain():
+    moves = [PlannedMove(event=5, transfers_in=[], transfers_out=[], hits=0, chip="triple_captain")]
+    line = format_plans([(0, with_path(ONE, moves))], PLAYERS, CLUBS, XP).splitlines()[0]
+
+    assert line.endswith("[Triple Captain]")
+
+
+FH_SQUAD = [5, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+
+
+def free_hitting(plan: Plan = ONE, squad: list[int] = FH_SQUAD) -> Plan:
+    return replace(
+        plan,
+        path=PlannedPath(
+            moves=[], objective=plan.objective, weekly_xp={}, week1_chip="free_hit",
+            week1_freehit_squad=list(squad), week1_freehit_xi=list(squad[:11]),
+        ),
+    )
+
+
+def test_a_free_hit_this_week_shows_the_team_it_fields_with_its_armbands():
+    # The plan plays a free hit now: the Solver XI is the standing squad, which
+    # will not play. The block shows the free hit's eleven and its armbands —
+    # the very lineup the run fields, and the checks read.
+    plan = free_hitting()
+    text = briefing(solve=solved(plans=[plan, TWO, ROLL], choice=plan))
+    fielded = fielded_lineup("free_hit", plan, LINEUP, PLAYERS, XP, EVENT.id)
+
+    block = section(text, "Free Hit XI")
+    assert block[0].startswith("Plan 0 plays the Free Hit this week.")
+    assert block[-2] == (
+        f"- Captain: {PLAYERS[fielded.captain].web_name} (id {fielded.captain})"
+        f" | vice: {PLAYERS[fielded.vice].web_name} (id {fielded.vice})"
+    )
+    assert fielded.captain == 16
+    assert all(f"(id {pid})" in "\n".join(block) for pid in fielded.xi)
+    assert headings(text).index(f"## Free Hit XI (GW{EVENT.id})") == headings(text).index("## Solver XI") + 1
+
+
+def test_plans_sharing_a_free_hit_team_show_it_once():
+    first, second = free_hitting(ONE), free_hitting(TWO)
+    text = briefing(solve=solved(plans=[first, second, ROLL], choice=first))
+
+    block = section(text, "Free Hit XI")
+    assert block[0].startswith("Plans 0 and 1 play the Free Hit this week.")
+    assert sum(line.startswith("- Captain:") for line in block) == 1
+
+
+def test_a_free_hit_on_a_plan_that_is_not_the_pick_is_shown_too():
+    other = free_hitting(TWO)
+    text = briefing(solve=solved(plans=[ONE, other, ROLL], choice=ONE))
+
+    assert section(text, "Free Hit XI")[0].startswith("Plan 1 plays the Free Hit this week.")
+
+
+def test_no_free_hit_no_block():
+    assert "## Free Hit XI" not in briefing()
+
+
+def test_an_entered_free_hit_shows_the_team_he_entered():
+    # The owner has already entered his free hit: the run fields his team and
+    # his armbands, whatever the plans say, and so does the block.
+    xi = FH_SQUAD[:11]
+    executed = Executed(
+        gw=EVENT.id, mode="deadline", recorded_at="2025-08-21T10:00:00+00:00",
+        transfers_in=[], transfers_out=[], squad_after=SQUAD, chip="free_hit",
+        captain=18, vice=19, buy_prices={}, sell_prices={}, bank_after=28,
+        ft_after=1, ft_before=1, verdicts=[],
+        freehit_squad=FH_SQUAD, freehit_xi=xi,
+    )
+    inputs = replace(pipeline_inputs(), executed=executed)
+    text = briefing(inputs=inputs)
+
+    block = section(text, "Free Hit XI")
+    assert block[0].startswith("You have entered a Free Hit this week")
+    assert block[-2] == "- Captain: Reid (id 18) | vice: Salas (id 19)"
+
+
+def test_the_vice_the_block_shows_is_the_vice_the_checks_hold_him_to():
+    # C6 reads the fielded lineup. A gaffer who names the vice the block shows
+    # draws no check line; one who guesses another man does.
+    from aigaffer.checks import run_checks
+
+    plan = free_hitting()
+    text = briefing(solve=solved(plans=[plan, TWO, ROLL], choice=plan))
+    fielded = fielded_lineup("free_hit", plan, LINEUP, PLAYERS, XP, EVENT.id)
+    shown = PLAYERS[fielded.vice].web_name
+    assert f"| vice: {shown} (id {fielded.vice})" in text
+    guess = next(pid for pid in fielded.xi if pid not in (fielded.captain, fielded.vice) and PLAYERS[pid].element_type == 3)
+
+    def c6(rationale: str) -> list[str]:
+        return [
+            check.text
+            for check in run_checks(
+                event=EVENT.id, window_end=EVENT.id + 5, choice=plan, chip="free_hit",
+                executed=None, solver_choice=plan, solver_chip="free_hit", calendar=None,
+                chips=CHIPS, wildcard_raw=None, rationale=rationale,
+                chip_justification="Free Hit this week.", lineup=fielded,
+                names={pid: p.web_name for pid, p in PLAYERS.items()}, squad=FH_SQUAD,
+            )
+            if check.id == "C6" and "vice" in check.text
+        ]
+
+    assert c6(f"{shown} is the vice.") == []
+    assert c6(f"{PLAYERS[guess].web_name} is the vice.") != []

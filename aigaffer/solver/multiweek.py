@@ -207,7 +207,7 @@ back, so the window can only under-count that corner, never promise money it
 does not have.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pulp
 
@@ -222,6 +222,7 @@ from aigaffer.chips import (
 from aigaffer.data.free_transfers import MAX_FREE_TRANSFERS
 from aigaffer.data.models import Player
 from aigaffer.model.xp import PlayerProjection
+from aigaffer.solver.lineup import attacking_evs, pick_lineup
 from aigaffer.solver.optimizer import (
     BENCH_BUY_CHARGE,
     DEFENDER,
@@ -368,6 +369,110 @@ class PlannedMove:
     chip: str = "none"
 
 
+# Two captain-variable values closer than this are the same value: CBC hands
+# a continuous variable back with dust on it (0.9999999, 1e-7), and the
+# armband must not be picked by the dust.
+ARMBAND_DUST = 1e-6
+
+
+@dataclass(frozen=True)
+class WeekArmband:
+    """Who wears the armband in one later gameweek of the window, read off the
+    solve after it is over. Nothing here feeds the solve.
+
+    ``solver_captain`` is the window's own armband — the man its ``captain``
+    variable put it on, or on a free-hit week the free-hit eleven's best by
+    points — and ``solver_captain_xp`` his points that week: the man the
+    week's projected points were priced on. The window captains on points at
+    any position; the lineup a run actually fields does not
+    (:func:`~aigaffer.solver.lineup.pick_lineup`: midfielders and forwards
+    only, on the attacking ceiling). So ``captain`` and ``vice`` are the
+    armbands that rule gives the week's fifteen — the free hit's on a
+    free-hit week — which is who the bot would captain that week, and what a
+    reader is shown; ``captain_xp``/``vice_xp`` are their projected points.
+    The two captains are usually one man; when they are not, a reader is told
+    the week was priced on the other.
+
+    ``xp`` is the week's projected points as shown: ``weekly_xp``'s, the chip
+    effect included, except on a free-hit week, where ``weekly_xp`` counts the
+    free hit's weighted bench too and ``xp`` is its eleven and armband only, so
+    every week of the road is on one basis. All undecayed.
+    """
+
+    solver_captain: int
+    solver_captain_xp: float
+    captain: int
+    vice: int
+    captain_xp: float
+    vice_xp: float
+    xp: float
+
+
+def armbands_record(path: "PlannedPath | None") -> list[dict]:
+    """``path.weekly_armband`` as a snapshot and the decision record keep it:
+    one entry a later gameweek, in window order, ids and points rounded to the
+    hundredth. Both worlds that print it read these rounded numbers, so a
+    report and a detailed report can never disagree about a near-tie. Empty
+    for no path, or a path without armbands."""
+    if path is None:
+        return []
+    return [
+        {
+            "gw": event,
+            "captain": week.captain,
+            "vice": week.vice,
+            "captain_xp": round(week.captain_xp, 2),
+            "vice_xp": round(week.vice_xp, 2),
+            "solver_captain": week.solver_captain,
+            "solver_captain_xp": round(week.solver_captain_xp, 2),
+            "xp": round(week.xp, 2),
+        }
+        for event, week in sorted(path.weekly_armband.items())
+    ]
+
+
+def _week_armband(
+    eleven: list[int],
+    fifteen: list[int],
+    points: dict[int, float],
+    worn: dict[int, float] | None,
+    players: dict[int, Player],
+    attacking: dict[int, float] | None,
+    xp: float,
+) -> WeekArmband | None:
+    """One later week's :class:`WeekArmband`, or None if the week cannot say.
+
+    ``eleven`` and ``fifteen`` are the team the week fields (the free hit's on
+    a free-hit week), ``points`` that week's undecayed projections, ``worn``
+    the solved ``captain`` values per player — None on a free-hit week, where
+    the free hit's armband is its eleven's best by points (with its eleven
+    fixed, any optimal free-hit armband sits on that maximum). Ties go to the
+    higher points, then the lower id. ``xp`` is the week's shown points.
+    Pure, and total: it never raises into a solve that has already succeeded.
+    """
+    if len(eleven) < 2 or any(pid not in players for pid in fifteen):
+        return None
+    if worn is None:
+        solver = min(eleven, key=lambda pid: (-points.get(pid, 0.0), pid))
+    else:
+        top = max(worn.get(pid, 0.0) for pid in eleven)
+        solver = min(
+            (pid for pid in eleven if worn.get(pid, 0.0) >= top - ARMBAND_DUST),
+            key=lambda pid: (-points.get(pid, 0.0), pid),
+        )
+    positions = {pid: players[pid].element_type for pid in fifteen}
+    lineup = pick_lineup(fifteen, positions, points, attacking)
+    return WeekArmband(
+        solver_captain=solver,
+        solver_captain_xp=points.get(solver, 0.0),
+        captain=lineup.captain,
+        vice=lineup.vice,
+        captain_xp=points.get(lineup.captain, 0.0),
+        vice_xp=points.get(lineup.vice, 0.0),
+        xp=xp,
+    )
+
+
 @dataclass
 class PlannedPath:
     """The gameweeks after the one being decided.
@@ -377,8 +482,15 @@ class PlannedPath:
     window's, the same number the plan carries, and ``weekly_xp`` is each
     gameweek's XI and captain undecayed — with the chip's effect folded in where
     one is played, so a bench-boost week shows its whole fifteen and a triple-
-    captain week its third armband — so a reader can see where the points the
-    plan is chasing actually are.
+    captain week its third armband, and a free-hit week the free hit's whole
+    one-week score, its bench weighted as the window weights a bench — so a
+    reader can see where the points the plan is chasing actually are.
+
+    ``weekly_armband`` is, for each gameweek after the first, who wears the
+    armband (:class:`WeekArmband`), keyed by gameweek like ``weekly_xp``: every
+    later week of the window, moves or none. The first week has none — it is
+    the plan's own, captained by its lineup. Empty on a path built before it
+    was kept, and readers then show no armbands at all.
 
     ``week1_chip`` is the chip the window plays in the gameweek being decided,
     or ``"none"``: :class:`~aigaffer.solver.optimizer.Plan` has no chip field of
@@ -436,6 +548,7 @@ class PlannedPath:
     ft_kept: int = 0
     ft_credit: float = 0.0
     transfer_cost: float = 0.0
+    weekly_armband: dict[int, WeekArmband] = field(default_factory=dict)
 
 
 def optimize_path(
@@ -1201,6 +1314,7 @@ def optimize_path(
     charge_paid = 0.0
     benched_buys: dict[int, int] = {}
     weekly_xp: dict[int, float] = {}
+    weekly_armband: dict[int, WeekArmband] = {}
     path_moves: list[PlannedMove] = []
     opening: list[int] = []
     opening_xi: list[int] = []
@@ -1302,6 +1416,13 @@ def optimize_path(
                 benched_buys[p] = benched_buys.get(p, 0) + 1
 
         weekly_xp[event] = week_xp
+        if w > 1:
+            worn = _read_armband(
+                fh_on, best_oneweek_squad.get(w), chosen, eleven, captain[w],
+                players, projections, event, week_xp,
+            )
+            if worn is not None:
+                weekly_armband[event] = worn
         objective += decay ** (w - 1) * week_score
         hits += taken
         bought += len(incoming)
@@ -1368,6 +1489,7 @@ def optimize_path(
         ft_kept=ft_kept,
         ft_credit=ft_credit,
         transfer_cost=transfer_cost,
+        weekly_armband=weekly_armband,
     )
     plan = Plan(
         squad=opening,
@@ -1392,6 +1514,50 @@ def optimize_path(
         path=path,
     )
     return plan, path
+
+
+def _read_armband(
+    fh_on: bool,
+    free_hit_team: tuple[list[int], list[int]] | None,
+    fifteen: list[int],
+    eleven: list[int],
+    worn: dict[int, pulp.LpVariable],
+    players: dict[int, Player],
+    projections: dict[int, PlayerProjection],
+    event: int,
+    week_xp: float,
+) -> WeekArmband | None:
+    """A later week's armband off the solved window (:func:`_week_armband`).
+
+    On a free-hit week the team is the free hit's, and the week's shown
+    points are its eleven and armband rather than ``week_xp``, which carries
+    the free hit's weighted bench as well. Otherwise the standing fifteen and
+    the solved ``captain`` values. Broad on purpose: this is read-out after a
+    solve that has already succeeded, and a week it cannot read is a week
+    shown without an armband, never a window lost.
+    """
+    try:
+        attacking = attacking_evs(projections, event)
+        if fh_on:
+            if free_hit_team is None:
+                return None
+            fh_fifteen, fh_eleven = free_hit_team
+            points = {p: _projected(projections, p, event) for p in fh_fifteen}
+            found = _week_armband(
+                fh_eleven, fh_fifteen, points, None, players, attacking, 0.0
+            )
+            if found is None:
+                return None
+            shown = sum(points[p] for p in fh_eleven) + found.solver_captain_xp
+            return replace(found, xp=shown)
+        points = {p: _projected(projections, p, event) for p in fifteen}
+        values = {p: worn[p].value() or 0.0 for p in eleven if p in worn}
+        return _week_armband(
+            eleven, fifteen, points, values, players, attacking, week_xp
+        )
+    except Exception as error:  # noqa: BLE001 — see the docstring
+        print(f"armband read-out skipped for GW{event}: {type(error).__name__}")
+        return None
 
 
 def _projected(

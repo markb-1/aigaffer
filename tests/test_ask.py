@@ -61,6 +61,7 @@ from aigaffer.manager.ask_writer import (
     ask_briefing,
     earlier_block,
     find_player,
+    plan_detail,
     validate_answer,
 )
 from aigaffer.manager.tools import ToolError
@@ -885,3 +886,33 @@ def test_the_prompt_carries_the_club_facts_rules_after_the_table_sentence():
     assert "naming the competition" in ASK_FACTS
     assert "leave it out" in ASK_FACTS
     assert "never one you remember" in ASK_FACTS
+
+
+# --- the plan tool carries each later week's armband ------------------------
+
+
+def test_the_plan_tool_names_each_later_weeks_captain_and_points():
+    # "Who is the triple captain on?" has an answer: every later week's
+    # armband by name, the week's points, and the man the window priced the
+    # week on when that is someone else. The week being decided is not among
+    # them — its captain is the plan's own, on the sheet.
+    shot = board()
+    shot["plans"][0] = {
+        **shot["plans"][0],
+        "path": [{"gw": 9, "in": [], "out": [], "chip": "triple_captain", "hits": 0}],
+        "weeks": [
+            {"gw": 9, "captain": 3, "vice": 1, "captain_xp": 3.0, "vice_xp": 2.0,
+             "solver_captain": 4, "solver_captain_xp": 3.1, "xp": 71.6},
+        ],
+    }
+
+    detail = plan_detail(shot, 0)
+
+    assert detail["weeks"] == [
+        {"gw": 9, "captain": "Haaland", "vice": "Saka", "xp": 71.6, "priced_on": "Justin"},
+    ]
+    assert all(week["gw"] != shot["gw"] for week in detail["weeks"])
+
+
+def test_the_plan_tool_on_an_old_snapshot_has_no_weeks():
+    assert "weeks" not in plan_detail(board(), 0)
