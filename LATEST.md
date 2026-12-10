@@ -1,63 +1,92 @@
-# AI Gaffer — GW15 early look
+# AI Gaffer — GW15 scout
 
-## ⚡ FREE HIT THIS WEEK — a temporary team; it reverts next week
+## ⚡ TRIPLE CAPTAIN THIS WEEK — play it in the app before the deadline
 
 Deadline: Sat 12 Dec 2026 13:30 UTC
 
 ## Do this
 
-Changed from Monday's early look: now play the Free Hit, because the Free Hit expires after GW19 and no team news makes this week a dud.
+Changed from Tuesday's early look: now sell Mbeumo, buy Wirtz, play the Triple Captain, because the chip rule plays it: no team news….
 ⏰ Make these by Sat 12 Dec 2026 13:30 UTC — GW15
-PLAY FREE HIT
-Free Hit XI (this week only): see the XI below — a temporary team; it reverts next week
-CAPTAIN Haaland · VICE B.Fernandes
+PLAY TRIPLE CAPTAIN
+Still to change from your GW14 team after the transfers: vice Tavernier → Gibbs-White · start Tzolakis, Vuskovic, Wirtz, bench Verbruggen, Hill, Muharemović · bench order Hill, Muharemović, Lewis-Potter (skip any you've already done)
+SELL Mbeumo (MID MUN £7.7m) → BUY Wirtz (MID LIV £8.0m)
+CAPTAIN Haaland · VICE Gibbs-White
+Set lineup: Wirtz starts — see the XI below
 
 ## Recommendation
 
-Roll the transfer.
+1 transfer, no hit, £0.6m left in the bank.
+
+Mbeumo → Wirtz · MID · £8.0m
+```
+GW  Out       In
+15  cry  3.4  LEE  4.8
+16  ars  2.8  TOT  5.1
+17  NFO  3.3  hul  4.5
+18  SUN  3.4  avl  4.7
+19  bha  2.9  COV  5.4
+20  NEW  3.4  sun  4.7
+=       19.0      29.2
+```
+- +1.5 this week, +10.2 over 6 weeks
+- Next best: O.Dango 27.6 (£6.2m), Barnes 27.1 (£6.4m)
 
 ## The Gaffer's view
 
+WHAT THE RULE DID
+The chip rule plays the Triple Captain this week. I would have held the Triple Captain back, but I had no team news against it — no minutes changed and no injury, ban or doubt on the players it turns on — and the chip calendar has no later week worth saving it for.
+
+WHAT I WROTE BEFORE THE RULE
 WHAT I DID
-I played the Free Hit on plan 0, which makes no permanent transfers. That means 2 free transfers carry into GW16 as 3. Haaland is captain (Man City v Chelsea at home) and Gibbs-White is vice.
+I kept Tuesday's call: no transfers, and the Free Hit this week. Haaland (home to Chelsea) is captain. Tuesday's vice was B.Fernandes, but the system only accepts a vice from the standing eleven, so Gabriel (home to Bournemouth) is vice. Gabriel is in the Free Hit team too. The two free transfers roll, so there are three next week. Our normal squad comes back for GW16, when the plan uses the Triple Captain on Haaland at home to Hull.
 
 WHAT I LEARNED
-I ran one search per club for the players marked re-check: Arsenal, Bournemouth, Aston Villa, Leeds, Man City, Nottingham Forest and Hull. Most results were old pages from last season, and none said anything new about our players' fitness. A Bournemouth article from four days ago said Tavernier was dropped midweek because of illness. He has played 75 minutes since, which is what the model already uses. Another piece said five Bournemouth players would be banned for the Arsenal game if they were booked against Hull; I didn't confirm which players. Liverpool's own match page says Mac Allister and Barcola are suspended for Liverpool v Leeds. That only matters for the Wirtz plans, and it doesn't rule him out. Hull's top scorer McBurnie is suspended against Tottenham, which slightly weakens Hull's attack but doesn't affect Tzolakis. I changed nobody's expected minutes, so I didn't re-run the solver. One thing I couldn't settle: N.Jackson played only 59 minutes last time, and the model has him at 74.
+- Haaland: previews this week expect him to lead the line at home to Chelsea, and nothing says he is a doubt.
+- Gabriel: a preview this week says Arsenal are without Saka and Zubimendi, and it expects Gabriel to play.
+- Liverpool v Leeds: the Sports Mole injury lists from 9 December show nothing against Wirtz or Calvert-Lewin.
+- Bournemouth: the preview lists Tavernier among their attacking options, with no fitness note.
+- Hull: Stroud is a calf doubt. There is nothing on Tzolakis.
+- Gibbs-White: a betting page had an undated line saying he was absent "to avoid risk". I checked it, and it matches his October muscle problem. He has played 90 minutes in each of his last five matches, so I left his minutes alone.
+- N.Jackson: Villa played PSG in the Champions League midweek, and he only managed 59 minutes last time. I cut his expected minutes from 74 to 70. He is not in the Free Hit team.
+- I used the whole search budget. My first round of searches mostly turned up last season's pages, so Konsa, Hill, Groß and Mbeumo had no dated club confirmation. I found no news of a fresh injury to any of them either.
 
 WHY THIS PLAN
-Plan 0 is the solver's choice at 268.4 net. Wirtz plus Mukiele with a Triple Captain (plan 1) scores 0.1 less, which is noise. The plan that plays the Wildcard now (plan 2) is 2.0 behind, and Wirtz for Mbeumo alone (plan 3) is 2.5 behind. Rolling the transfers matches Monday's call. The difference is the chip: Monday turned the Free Hit down, but it expires after GW19 and the calendar has nothing later to save it for. This run's rules only let me turn it down again for real team news, and I found none. The Free Hit team picked for this week isn't shown in the briefing. I've assumed it keeps Haaland and Gibbs-White, since they are plan 0's captain and vice.
+After my adjustment, the solver's top pick is a Triple Captain this week plus Mbeumo-to-Wirtz. It is only 0.3 net ahead of this plan, which is noise. You may already have acted on Tuesday's advice, and nothing new justifies changing it. Plans 2 and 3 make two or three transfers and both finish behind on net, with no injury forcing either move. The Free Hit has to be used by GW19 anyway.
 
-Playing the free hit. The solver built plan 0 around playing the first-set Free Hit this week. The chip panel gives it +4.0 points for GW15, and the calendar shows a bar of 0.0, so no later week in the window is worth keeping it for. The chip expires after GW19, so holding it gains nothing past that point. The other first-set chips already have weeks: Triple Captain in GW16 and Wildcard in GW17. The only thing we give up is the option of a Free Hit in GW18 or GW19, and the solver found nothing in those weeks worth as much. Monday's early look turned the Free Hit down. Turning it down again needs team news that makes this week a poor one for the chip, and I found none. Our team comes back unchanged next week, ready for the Triple Captain in GW16.
+Playing the triple captain. The chip rule plays it: the chip calendar has no later week worth saving the Triple Captain for, and there was no team news against it.
 
-8 web searches. Decided by the gaffer.
+Minutes he overruled:
 
-## Checks
+- Set N.Jackson to 70 mins — Villa played PSG in the Champions League midweek (Coventry v Villa early team news piece, 1 day old) ahead of the Sunday trip to Coventry; with that load and his 59 minutes last time, his minutes come down a little. No injury reported.
 
-- Check: the reasons name Gibbs-White as vice; the vice is B.Fernandes.
+15 web searches. Decided by the gaffer.
 
-## Starting XI (5-4-1) — Free Hit XI (this week only)
+## Starting XI (3-4-3)
 
 - GKP: Tzolakis
-- DEF: Gabriel, De Cuyper, Vuskovic, Mukiele, Mendy
-- MID: B.Fernandes (V), Groß, Wirtz, Barnes
-- FWD: Haaland (C)
-- Bench: 1. Walton (GKP), 2. Rudoni (MID), 3. Muniz (FWD), 4. Emegha (FWD)
+- DEF: Gabriel, Vuskovic, Konsa
+- MID: Groß, Gibbs-White (V), Wirtz, Tavernier
+- FWD: Haaland (C), Calvert-Lewin, N.Jackson
+- Bench: 1. Verbruggen (GKP), 2. Hill (DEF), 3. Muharemović (DEF), 4. Lewis-Potter (MID)
 
 ## Candidate plans
 
 xP and net are the whole window, decayed and with the armband in; net is after hits, any bench-buy charge and a small cost a transfer, plus a credit for free transfers kept; transfers and hits shown are this week's unless the row says otherwise.
 
-- 0 transfers | 0 hits | 266.4 xP | 268.4 net | chip now: Free Hit  <- recommended
-- 2 transfers | 0 hits | 267.2 xP | 268.3 net | chip now: Triple Captain (not played)
-- 3 transfers | 0 hits | 265.0 xP | 266.5 net | chip now: Wildcard (not played)
-- 1 transfer | 0 hits | 264.5 xP | 266.0 net
+- 1 transfer | 0 hits | 266.4 xP | 268.1 net | chip now: Triple Captain  <- recommended
+- 0 transfers | 0 hits | 265.6 xP | 267.7 net | chip now: Free Hit (not played)
+- 2 transfers | 0 hits | 266.0 xP | 266.7 net | chip now: Triple Captain
+- 3 transfers | 0 hits | 265.3 xP | 265.2 net | chip now: Wildcard (not played)
 
 ## The road ahead
 
-- GW15: Free Hit (this week)
-- GW16: out Konsa (£4.8m), in Silva (£5.2m) — 1 FT, no hit — Triple Captain
-- GW17: out Hill (£5.8m), Lewis-Potter (£5.5m), N.Jackson (£7.1m), Muharemović (£5.3m), Mbeumo (£7.7m), in O.Dango (£6.2m), Thomas (£4.0m), Barry (£5.7m), B.Fernandes (£11.6m), Mendy (£4.1m) — 5 FTs, no hit — Wildcard
-- GW20: Bench Boost
+- GW15: Triple Captain (this week)
+- GW16: no moves — captain Haaland — ~62 pts
+- GW17: out Konsa (£4.8m), Hill (£5.8m), Tavernier (£7.0m), Lewis-Potter (£5.6m), N.Jackson (£7.1m), Muharemović (£5.3m), Wirtz (£8.0m), in O.Dango (£6.2m), Rudoni (£5.1m), Branthwaite (£5.5m), Barry (£5.7m), B.Fernandes (£11.6m), Silva (£5.2m), Mendy (£4.1m) — 7 FTs, no hit — Wildcard — captain Haaland — ~60 pts
+- GW18: no moves — captain Haaland — ~59 pts
+- GW19: no moves — Free Hit — captain Haaland — ~64 pts
+- GW20: no moves — Bench Boost — captain B.Fernandes — ~76 pts
 
 Advisory — re-planned every run; only this week's moves are ever made.
 
@@ -68,15 +97,15 @@ Points each chip would add this gameweek — except the wildcard, which is a win
 - Bench boost: +15.4
 - Triple captain: +6.2
 - Free hit: +4.0
-- Wildcard: -0.1 over GW15–20 vs the best plan, which plays it in GW17 (rough — the solve without it stopped on the time limit)
+- Wildcard: -1.4 over GW15–20 vs the best plan, which plays it in GW17 (rough — both solves stopped on the time limit)
 
-Planned this gameweek: Free Hit. The solver's plan plays it now, not only prices it — see the Do this block.
+Planned this gameweek: Triple Captain. The solver's plan plays it now, not only prices it — see the Do this block.
 
 ## Chip calendar
 
-- Triple Captain (GW1–19): planned for GW16 (bar 0.0 there)
+- Triple Captain (GW1–19): played this week (bar 0.0)
 - Wildcard (GW2–19): planned for GW17; this week's bar 0.0, falling to 0 as GW19 nears
-- Free Hit (GW2–19): played this week (bar 0.0)
+- Free Hit (GW2–19): planned for GW19 (bar 0.0 there)
 - Bench Boost (GW20–38): planned for GW20 (bar 10.7 there); its best week past the window is GW22 (+11.4)
 - Triple Captain (GW20–38): saved for GW26, worth +6.1 there
 - Wildcard (GW20–38): playable from GW20
@@ -87,7 +116,7 @@ The first set expires after GW19.
 ## Watchlist
 
 - B.Fernandes (MID, MUN, £11.6m) — 30.5 xP
-- Wirtz (MID, LIV, £8.0m) — 29.2 xP
 - Isak (FWD, LIV, £9.4m) — 29.0 xP
 - De Cuyper (DEF, BHA, £5.7m) — 28.5 xP
 - O.Dango (MID, BRE, £6.2m) — 27.6 xP
+- Silva (DEF, BOU, £5.2m) — 27.3 xP

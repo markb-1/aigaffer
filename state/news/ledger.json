@@ -57,22 +57,22 @@
     "tier": 2
   },
   "166": {
-    "category": "nailed",
-    "checked_at": "2026-12-04T17:35:02.984289+00:00",
-    "expected_minutes": 85.0,
+    "category": "rotation",
+    "checked_at": "2026-12-10T01:35:08.504745+00:00",
+    "expected_minutes": 70.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
       "news_added": null,
       "status": "a"
     },
-    "gw": 14,
-    "note": "Carried fresh entry: nailed.",
+    "gw": 15,
+    "note": "Villa played PSG in the Champions League midweek (Coventry v Villa early team news piece, 1 day old) ahead of the Sunday trip to Coventry; with that load and his 59 minutes last time, his minutes come down a little. No injury reported.",
     "player_id": 166,
-    "quote_date": "2026-12-03",
+    "quote_date": "2026-12-09",
     "return_gw": null,
-    "run": "deadline",
-    "source": "earlier run",
+    "run": "scout",
+    "source": "Coventry City vs Aston Villa early team news (local press, 9 Dec 2026)",
     "tier": 2
   },
   "173": {
