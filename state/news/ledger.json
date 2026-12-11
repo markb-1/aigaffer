@@ -58,7 +58,7 @@
   },
   "166": {
     "category": "rotation",
-    "checked_at": "2026-12-10T01:35:08.504745+00:00",
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
     "expected_minutes": 70.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -67,13 +67,13 @@
       "status": "a"
     },
     "gw": 15,
-    "note": "Villa played PSG in the Champions League midweek (Coventry v Villa early team news piece, 1 day old) ahead of the Sunday trip to Coventry; with that load and his 59 minutes last time, his minutes come down a little. No injury reported.",
+    "note": "In the predicted Villa XI for Coventry (11 Dec), but he has been taken off early often (59 mins last time), so held at 70 as the earlier entry had it.",
     "player_id": 166,
-    "quote_date": "2026-12-09",
+    "quote_date": "2026-12-11",
     "return_gw": null,
-    "run": "scout",
-    "source": "Coventry City vs Aston Villa early team news (local press, 9 Dec 2026)",
-    "tier": 2
+    "run": "deadline",
+    "source": "Coventry v Aston Villa prediction preview",
+    "tier": 3
   },
   "173": {
     "category": "doubt",
@@ -95,27 +95,27 @@
     "tier": 1
   },
   "31": {
-    "category": "nailed",
-    "checked_at": "2026-12-01T00:35:03.108339+00:00",
-    "expected_minutes": 85.0,
+    "category": "rotation",
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "expected_minutes": 68.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
       "news": "",
       "news_added": "2026-11-05T20:30:09.025008Z",
       "status": "a"
     },
-    "gw": 13,
-    "note": "Starts at centre-back next to Gabriel in the 1 Dec predicted Arsenal XI at Brentford.",
+    "gw": 15,
+    "note": "Arseblog (11 Dec) covers Arteta's press conference on Konsa's substitution in the midweek defeat; fans' commentary suggests Saliba may be reintegrated into the XI. Konsa was benched once already in GW13 for Saliba. Rotation risk, so trimmed slightly from 72.",
     "player_id": 31,
-    "quote_date": "2026-12-01",
+    "quote_date": "2026-12-11",
     "return_gw": null,
     "run": "deadline",
-    "source": "Arsenal predicted lineup vs Brentford (1 Dec 2026)",
-    "tier": 3
+    "source": "Arseblog News, Arteta pre-Bournemouth presser",
+    "tier": 2
   },
   "346": {
     "category": "nailed",
-    "checked_at": "2026-12-04T17:35:02.984289+00:00",
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
     "expected_minutes": 88.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -123,13 +123,13 @@
       "news_added": "2026-11-05T18:30:07.960444Z",
       "status": "a"
     },
-    "gw": 14,
-    "note": "Carried fresh entry: nailed.",
+    "gw": 15,
+    "note": "Started and scored against Ipswich on 5 Dec (Liverpool FC team-news page lists Leeds' last XI); no injury news found.",
     "player_id": 346,
-    "quote_date": "2026-12-03",
+    "quote_date": "2026-12-05",
     "return_gw": null,
     "run": "deadline",
-    "source": "earlier run",
+    "source": "Liverpool FC official team news page",
     "tier": 2
   },
   "388": {
@@ -172,7 +172,7 @@
   },
   "411": {
     "category": "nailed",
-    "checked_at": "2026-11-24T18:35:03.363662+00:00",
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -180,14 +180,33 @@
       "news_added": "2026-10-19T13:00:10.543876Z",
       "status": "a"
     },
-    "gw": 12,
-    "note": "Started and led the line against Fulham on 21 Nov, with a goal disallowed. No fitness issue reported since.",
+    "gw": 15,
+    "note": "Yahoo Sports Man City v Chelsea preview (11 Dec) has Haaland leading the line in the predicted XI; FPL Friday team-news round-up reports no City injury updates.",
     "player_id": 411,
-    "quote_date": "2026-11-21",
+    "quote_date": "2026-12-11",
     "return_gw": null,
-    "run": "early",
-    "source": "ESPN match report and line-ups, Man City 1-1 Fulham, 21 Nov 2026",
-    "tier": 2
+    "run": "deadline",
+    "source": "Yahoo Sports predicted XI; FPL GW15 Friday round-up",
+    "tier": 3
+  },
+  "427": {
+    "category": "rotation",
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "expected_minutes": 72.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 15,
+    "note": "Two Crystal Palace v Man Utd previews (ESPN team news, a prediction site, both dated 11 Dec) have Mbeumo in the predicted XI on the right; last 5 minutes are erratic (82 21 45 45 75), so 72 rather than 90.",
+    "player_id": 427,
+    "quote_date": "2026-12-11",
+    "return_gw": null,
+    "run": "deadline",
+    "source": "ESPN / predicted line-ups, Crystal Palace v Man Utd preview",
+    "tier": 3
   },
   "480": {
     "category": "nailed",
@@ -210,7 +229,7 @@
   },
   "572": {
     "category": "nailed",
-    "checked_at": "2026-11-27T00:35:03.196251+00:00",
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -218,51 +237,51 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 12,
-    "note": "Started and kept a clean sheet in the 2-0 win over Brighton on Sun 22 Nov; in Squawka predicted XI at Palace. No injury reported.",
+    "gw": 15,
+    "note": "Hull's first-choice keeper: kept a clean sheet with eight saves in the 2-0 win at Bournemouth last time. No injury news.",
     "player_id": 572,
-    "quote_date": "2026-11-22",
+    "quote_date": "2026-12-05",
     "return_gw": null,
     "run": "deadline",
-    "source": "Rotowire / Squawka predicted line-up",
+    "source": "Match reports / player news",
     "tier": 3
   },
   "60": {
     "category": "nailed",
-    "checked_at": "2026-12-04T17:35:02.984289+00:00",
-    "expected_minutes": 89.0,
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
       "news_added": null,
       "status": "a"
     },
-    "gw": 14,
-    "note": "Carried fresh entry: nailed starter.",
+    "gw": 15,
+    "note": "Predicted XI in the Arsenal v Bournemouth previews (11 Dec) has Hill at centre-back.",
     "player_id": 60,
-    "quote_date": "2026-12-02",
+    "quote_date": "2026-12-11",
     "return_gw": null,
     "run": "deadline",
-    "source": "earlier run",
-    "tier": 2
+    "source": "Predicted line-ups, Arsenal v Bournemouth previews",
+    "tier": 3
   },
   "68": {
-    "category": "ill",
-    "checked_at": "2026-12-04T17:35:02.984289+00:00",
-    "expected_minutes": 75.0,
+    "category": "nailed",
+    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "expected_minutes": 78.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
       "news_added": null,
       "status": "a"
     },
-    "gw": 14,
-    "note": "Carried fresh entry: ill earlier in week, expected to start but managed.",
+    "gw": 15,
+    "note": "Several Arsenal v Bournemouth previews (11 Dec) have Tavernier in the predicted XI; the earlier illness looks past. He was one booking from a ban a week ago, but he is still listed, so not banned.",
     "player_id": 68,
-    "quote_date": "2026-12-03",
+    "quote_date": "2026-12-11",
     "return_gw": null,
     "run": "deadline",
-    "source": "earlier run",
+    "source": "Predicted line-ups, Arsenal v Bournemouth previews",
     "tier": 3
   },
   "8": {
