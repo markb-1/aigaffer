@@ -74,8 +74,10 @@ def carried_team(
     ``event_id`` is the gameweek being planned. The picks must be the one
     before it, the team that carries into it. ``chips_used`` is the season's
     chip history: in the gameweek after a free hit the served picks are the
-    temporary team and the squad reverts to one not in hand, so that
-    week has no carried team. Malformed picks, or an auto-sub that doesn't
+    temporary team, and ``squad`` is the one that reverts
+    (:func:`~aigaffer.data.owned_squad.owned_squad`), stamped with the free
+    hit's gameweek; the team entered behind it is not claimed, so that week
+    has no carried team. Malformed picks, or an auto-sub that doesn't
     sit the way FPL serves one, are None too.
     """
     if squad is None or squad.event != event_id - 1:

@@ -94,6 +94,7 @@ class FplClient:
                 (sub["element_in"], sub["element_out"])
                 for sub in data.get("automatic_subs") or []
             ],
+            active_chip=data.get("active_chip"),
         )
 
     def transfers(self, team_id: int) -> list[dict]:

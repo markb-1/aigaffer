@@ -204,8 +204,9 @@ def _gate(cfg: Config, client: FplClient, kind: str) -> str | tuple[int, Execute
     about and the recorded week to solve from.
 
     The recorder's three requests (:func:`aigaffer.recording.transfers_made`)
-    and no more. The squad is the current gameweek's picks: after a deadline
-    that is the squad he entered, and the question is about the next one.
+    and no more. The current gameweek's picks are read only to see that he has
+    a squad: the solve takes its own (:func:`aigaffer.orchestrator.prepare_week`),
+    which after a free hit is the one that reverts.
     The recorded week is read from its text file without the database
     (:func:`aigaffer.store.read_executed`) — an atomic file, written only by
     this inbox, one message at a time.

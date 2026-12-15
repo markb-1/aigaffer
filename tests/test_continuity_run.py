@@ -27,6 +27,7 @@ from tests.test_orchestrator import (
     stub_gaffer,
     unavailable,
 )
+from tests.test_owned_squad import FREE_HIT_IDS
 
 SECTION = "## Your earlier call this gameweek"
 
@@ -300,6 +301,43 @@ def test_the_briefing_says_when_he_has_entered_the_call(monkeypatch, tmp_path, s
     assert ("He has entered it" in handed(gaffer).section) is of_this_call
     # Both lines, the squad it works from and the call it is, in one text.
     assert "Working from" in report and opening(report).startswith("Same call as ")
+
+
+def test_a_call_solved_from_a_squad_not_in_hand_is_no_earlier_call(monkeypatch, tmp_path, store, phone):
+    # The live case: the early look was solved from the free hit's one-week
+    # team. Its sales and its chip are advice for fifteen he does not own, so
+    # he is neither shown that call nor held to it, and the owner is not told
+    # that anything changed from it.
+    gaffer = stub_gaffer(monkeypatch)
+    run(tmp_path, store, "early")
+    edit(store, squad_before=FREE_HIT_IDS, chip="wildcard")
+    no_earlier_call(gaffer, run(tmp_path, store, "scout"))
+
+
+@pytest.mark.parametrize("entered", [True, False])
+def test_a_call_from_the_squad_before_his_moves_stands_only_if_those_moves_are_it(
+    monkeypatch, tmp_path, store, phone, entered
+):
+    # Once he has entered a call, the squad in hand is the one it left, not
+    # the one it was solved from. It is still his call, told by its stamp; a
+    # call he did not enter, solved from the squad he has since moved on from,
+    # is not.
+    stub_gaffer(monkeypatch, moved)
+    run(tmp_path, store, "early")
+    verdict = store.latest_verdict(2, ("early",))
+    record = verdict.decision
+    came, went = record["transfers_in"], record["transfers_out"]
+    stamp = verdict.ts if entered else "2025-08-19T00:00:00+00:00"
+    store.save_executed(Executed(
+        gw=2, mode="early", recorded_at=stamp, transfers_in=came, transfers_out=went,
+        squad_after=sorted((set(record["squad_before"]) - set(went)) | set(came)), chip="none",
+        captain=record["captain"], vice=record["vice"], buy_prices={}, sell_prices={},
+        bank_after=0, ft_after=0, ft_before=1, verdicts=[["early", stamp]],
+    ))
+    gaffer = stub_gaffer(monkeypatch)
+    run(tmp_path, store, "scout")
+    assert came, "a call with no moves would prove nothing"
+    assert (handed(gaffer) is not None) is entered
 
 
 def test_the_rule_binds_check_for_the_briefing_line_is_total():

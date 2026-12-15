@@ -33,6 +33,7 @@ from aigaffer.chips import FREE_HIT, WILDCARD
 from aigaffer.config import Config
 from aigaffer.data.fpl_api import FplClient
 from aigaffer.data.models import Bootstrap, Player, Squad
+from aigaffer.data.owned_squad import owned_squad
 from aigaffer.executed import NO_CHIP, Executed, StaleVerdict, Verdict
 from aigaffer.ledger import observe, selling_price
 from aigaffer.report.render import POSITIONS, chip_label, entered_moves, plural, price
@@ -457,12 +458,14 @@ def transfers_made(
     """The inbox's handler for "Transfers made": fetch, lock, record, push.
 
     Three requests and no more — the bootstrap, the picks and the chip
-    history — because the full fetch is two hundred and the inbox runs every
-    minute. They are made before the lock is taken: the lock is shared with
-    the hourly tick and is held only for what touches the state — the pull,
-    the row (a text file, ``state/executed/gw{n}.json``), the commit and the
-    push. A push that fails is said on the log and the reply still goes; the
-    row is committed locally and the next hourly tick pushes it.
+    history, plus the reverted week's picks in the week after a free hit
+    (:func:`~aigaffer.data.owned_squad.owned_squad`) — because the full fetch
+    is two hundred and the inbox runs every minute. They are made before the
+    lock is taken: the lock is shared with the hourly tick and is held only
+    for what touches the state — the pull, the row (a text file,
+    ``state/executed/gw{n}.json``), the commit and the push. A push that fails
+    is said on the log and the reply still goes; the row is committed locally
+    and the next hourly tick pushes it.
 
     ``sent_at`` and ``now`` must be timezone-aware: they are compared with the
     stored UTC timestamps.
@@ -481,6 +484,9 @@ def transfers_made(
         except httpx.HTTPStatusError:
             squad = None
     chips_used = [] if squad is None else client.chips_used(cfg.team_id)
+    # The squad the verdicts were solved from: after a free hit, the one that
+    # reverts, which costs a fourth request in that week alone.
+    squad = owned_squad(client, cfg.team_id, squad, chips_used)
 
     with state_lock(lock_path):
         sync.pull()

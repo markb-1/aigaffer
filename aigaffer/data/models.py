@@ -250,6 +250,10 @@ class Squad(BaseModel):
     are what undo it (:func:`aigaffer.report.still_to_change.carried_team`).
     Verified against the live endpoint on 2026-12-06. Empty for a squad
     built by hand, and for a gameweek no one was subbed in.
+
+    ``active_chip`` is the chip the gameweek was played on, by the API's name
+    for it, or None. Served with the picks, so it cannot disagree with them,
+    as the chip history, a request of its own, could.
     """
 
     picks: list[Pick]
@@ -257,6 +261,7 @@ class Squad(BaseModel):
     event: int
     standing: Standing | None = None
     automatic_subs: list[tuple[int, int]] = []
+    active_chip: str | None = None
 
     @property
     def player_ids(self) -> list[int]:
