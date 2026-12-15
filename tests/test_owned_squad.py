@@ -98,6 +98,32 @@ def test_the_week_after_a_free_hit_plans_from_the_squad_that_comes_back():
     assert transport.counts[picks_path(1)] == 1
 
 
+def test_the_picks_own_word_is_enough_when_the_chip_history_lags():
+    # Two endpoints: the history may not list the chip yet, but the picks say
+    # which chip they were played on and cannot disagree with themselves.
+    client, transport = counting_client(
+        {picks_path(1): REAL, picks_path(2): {**FREE_HIT, "active_chip": "freehit"}}
+    )
+    served = client.picks(TEAM_ID, 2)
+
+    squad = owned_squad(client, TEAM_ID, served, [])
+
+    assert sorted(squad.player_ids) == sorted(PICKS_15_IDS)
+    assert squad.bank == 28 and squad.event == 2
+    assert transport.counts[picks_path(2)] == 1
+
+
+@pytest.mark.parametrize("chip", ["wildcard", "3xc", "bboost", None])
+def test_another_chip_on_the_picks_is_the_served_squad(chip):
+    client, transport = counting_client(
+        {picks_path(1): REAL, picks_path(2): {**FREE_HIT, "active_chip": chip}}
+    )
+    served = client.picks(TEAM_ID, 2)
+
+    assert owned_squad(client, TEAM_ID, served, []) is served
+    assert transport.counts[picks_path(1)] == 0
+
+
 def test_no_free_hit_is_the_served_squad_and_no_extra_request():
     client, transport = counting_client({picks_path(1): REAL, picks_path(2): FREE_HIT})
     served = client.picks(TEAM_ID, 2)

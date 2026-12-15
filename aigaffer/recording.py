@@ -459,10 +459,10 @@ def transfers_made(
 
     Three requests and no more — the bootstrap, the picks and the chip
     history, plus the reverted week's picks in the week after a free hit
-    (:func:`~aigaffer.data.owned_squad.owned_squad`) — because the full fetch is two hundred and the inbox runs every
-    minute. They are made before the lock is taken: the lock is shared with
-    the hourly tick and is held only for what touches the state — the pull,
-    the row (a text file, ``state/executed/gw{n}.json``), the commit and the
+    (:func:`~aigaffer.data.owned_squad.owned_squad`) — because the full fetch
+    is two hundred and the inbox runs every minute. They are made before the
+    lock is taken: the lock is shared with the hourly tick and is held only
+    for what touches the state — the pull, the row (a text file, ``state/executed/gw{n}.json``), the commit and the
     push. A push that fails is said on the log and the reply still goes; the
     row is committed locally and the next hourly tick pushes it.
 

@@ -27,6 +27,10 @@ def owned_squad(
     weeks. No free hit, no squad, nothing asked: the served squad as it came,
     and no request beyond the ones the caller already made.
 
+    The week was a free hit if either the chip history or the picks
+    themselves say so. They are separate requests, and a history that lagged
+    the picks would otherwise pass the temporary team off as the owned one.
+
     What the returned squad keeps from each week:
 
     - ``picks`` (so ``player_ids``), ``bank`` and ``automatic_subs`` are the
@@ -40,6 +44,7 @@ def owned_squad(
       prices; :func:`~aigaffer.report.still_to_change.carried_team` has no
       entered team for it. Stamped with the earlier week, the ledger would
       reconcile a gameweek long gone.
+    - ``active_chip`` goes with ``event``: the free-hit week's.
     - ``standing`` is the free-hit week's points and rank — the season so
       far, which counts the free hit — with the reverted week's bank and
       value, the money of the squad he actually owns.
@@ -60,6 +65,8 @@ def owned_squad(
         for chip in chips_used
         if chip.get("name") == CHIP_API_NAMES[FREE_HIT]
     }
+    if squad.active_chip == CHIP_API_NAMES[FREE_HIT]:
+        free_hits.add(squad.event)
     if squad.event not in free_hits:
         return squad
     week = squad.event - 1
@@ -78,4 +85,5 @@ def owned_squad(
         event=squad.event,
         standing=standing,
         automatic_subs=reverted.automatic_subs,
+        active_chip=squad.active_chip,
     )
