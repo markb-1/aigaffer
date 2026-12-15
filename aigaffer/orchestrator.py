@@ -2462,6 +2462,12 @@ def _continuity(
     which is every run as it was before this existed. What has changed since
     has a net of its own inside that one, because a bad snapshot costs only
     the facts and never the call.
+
+    A call solved from a squad he does not hold is no call either: the test
+    :func:`aigaffer.recording._base` puts to a verdict before recording it. An
+    early look at a free hit's temporary team would otherwise be shown to the
+    gaffer as his own, and the rule would hold him to its chip. The exception
+    is a call he has entered, which is *why* the squad has moved on from it.
     """
     if solved.draft_mode or inputs.squad is None:
         return None
@@ -2470,6 +2476,13 @@ def _continuity(
     if earlier is None:
         return None
     try:
+        executed = inputs.executed
+        stamps = [] if executed is None else [
+            datetime.fromisoformat(ts) for _, ts in executed.verdicts
+        ]
+        entered = earlier.ts in stamps
+        if not entered and earlier.squad_before != set(inputs.squad.player_ids):
+            return None
         facts: dict[int, list[tuple[str, str]]] | None = None
         used: dict[int, float] = {}
         try:
@@ -2493,10 +2506,6 @@ def _continuity(
             player = inputs.players.get(pid)
             return player.web_name if player is not None else f"player {pid}"
 
-        executed = inputs.executed
-        stamps = [] if executed is None else [
-            datetime.fromisoformat(ts) for _, ts in executed.verdicts
-        ]
         panel = asdict(solved.chips) if solved.chips is not None else {}
         # The wildcard's guard reads the raw window figure, which survives an
         # unproven solve, so the guard does not open merely because the panel
@@ -2527,7 +2536,7 @@ def _continuity(
                     ),
                     None,
                 ),
-                entered=earlier.ts in stamps,
+                entered=entered,
                 relevant=set().union(*(
                     {*plan.squad, *plan.transfers_out} for plan in solved.plans
                 )) | earlier.squad,
