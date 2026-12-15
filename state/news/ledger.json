@@ -153,7 +153,7 @@
   },
   "4": {
     "category": "nailed",
-    "checked_at": "2026-11-24T18:35:03.363662+00:00",
+    "checked_at": "2026-12-15T18:35:08.999758+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -161,18 +161,18 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 12,
-    "note": "Started at Newcastle on 21 Nov and played the full match.",
+    "gw": 16,
+    "note": "90 mins in each of last five; no current-season injury news found (injury pages returned were from Dec 2025).",
     "player_id": 4,
-    "quote_date": "2026-11-21",
+    "quote_date": "2026-12-13",
     "return_gw": null,
     "run": "early",
-    "source": "Premier League match centre, Newcastle 2-2 Arsenal",
-    "tier": 2
+    "source": "minutes record; Arsenal v Man Utd previews",
+    "tier": 3
   },
   "411": {
     "category": "nailed",
-    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "checked_at": "2026-12-15T18:35:08.999758+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -180,13 +180,13 @@
       "news_added": "2026-10-19T13:00:10.543876Z",
       "status": "a"
     },
-    "gw": 15,
-    "note": "Yahoo Sports Man City v Chelsea preview (11 Dec) has Haaland leading the line in the predicted XI; FPL Friday team-news round-up reports no City injury updates.",
+    "gw": 16,
+    "note": "Man City v Hull preview: City have no fresh fitness concerns and will lean on Haaland.",
     "player_id": 411,
-    "quote_date": "2026-12-11",
+    "quote_date": "2026-12-15",
     "return_gw": null,
-    "run": "deadline",
-    "source": "Yahoo Sports predicted XI; FPL GW15 Friday round-up",
+    "run": "early",
+    "source": "Manchester City vs Hull City prediction preview",
     "tier": 3
   },
   "427": {
@@ -227,9 +227,9 @@
     "source": "earlier run",
     "tier": 3
   },
-  "572": {
+  "566": {
     "category": "nailed",
-    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "checked_at": "2026-12-15T18:35:08.999758+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -237,18 +237,37 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 15,
-    "note": "Hull's first-choice keeper: kept a clean sheet with eight saves in the 2-0 win at Bournemouth last time. No injury news.",
-    "player_id": 572,
-    "quote_date": "2026-12-05",
+    "gw": 16,
+    "note": "Antonio Silva in predicted BOU XI v COV; not on injury list.",
+    "player_id": 566,
+    "quote_date": "2026-12-14",
     "return_gw": null,
-    "run": "deadline",
-    "source": "Match reports / player news",
+    "run": "early",
+    "source": "Bournemouth vs Coventry prediction/lineups preview",
     "tier": 3
+  },
+  "572": {
+    "category": "nailed",
+    "checked_at": "2026-12-15T18:35:08.999758+00:00",
+    "expected_minutes": 90.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 16,
+    "note": "Started and was Man of the Match in Hull 2-0 Tottenham on Mon 14 Dec; no fitness issue reported.",
+    "player_id": 572,
+    "quote_date": "2026-12-14",
+    "return_gw": null,
+    "run": "early",
+    "source": "Flashscore match report / confirmed lineups",
+    "tier": 2
   },
   "60": {
     "category": "nailed",
-    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "checked_at": "2026-12-15T18:35:08.999758+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -256,18 +275,18 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 15,
-    "note": "Predicted XI in the Arsenal v Bournemouth previews (11 Dec) has Hill at centre-back.",
+    "gw": 16,
+    "note": "In predicted BOU XI v COV; not on injury list.",
     "player_id": 60,
-    "quote_date": "2026-12-11",
+    "quote_date": "2026-12-14",
     "return_gw": null,
-    "run": "deadline",
-    "source": "Predicted line-ups, Arsenal v Bournemouth previews",
+    "run": "early",
+    "source": "Bournemouth vs Coventry prediction/lineups preview",
     "tier": 3
   },
   "68": {
     "category": "nailed",
-    "checked_at": "2026-12-11T19:35:09.282625+00:00",
+    "checked_at": "2026-12-15T18:35:08.999758+00:00",
     "expected_minutes": 78.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -275,13 +294,13 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 15,
-    "note": "Several Arsenal v Bournemouth previews (11 Dec) have Tavernier in the predicted XI; the earlier illness looks past. He was one booking from a ban a week ago, but he is still listed, so not banned.",
+    "gw": 16,
+    "note": "BOU v COV preview: Tavernier 'in good shape', six league goals; BOU absentees are Araujo, Toth, Juanlu only. Starts but subbed often; Carabao Cup QF at Liverpool Wed 16 Dec adds slight rotation risk.",
     "player_id": 68,
-    "quote_date": "2026-12-11",
+    "quote_date": "2026-12-14",
     "return_gw": null,
-    "run": "deadline",
-    "source": "Predicted line-ups, Arsenal v Bournemouth previews",
+    "run": "early",
+    "source": "Bournemouth vs Coventry prediction/lineups preview",
     "tier": 3
   },
   "8": {

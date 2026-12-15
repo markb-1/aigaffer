@@ -7,9 +7,9 @@ that plan to a Claude agent that reads the week's team news and may overrule
 it. The verdict goes to your phone. It advises and never acts: no transfer is
 ever made for you, and the final tap in the app is yours.
 
-📋 **Latest verdict: [GW15](GW15.md)** <!-- latest-verdict -->
+📋 **Latest verdict: [GW16](GW16.md)** <!-- latest-verdict -->
 
-🏆 **After GW14:** 863 pts · world rank 382,302 · Ireland rank 13,438 <!-- season-standing -->
+🏆 **After GW15:** 923 pts · world rank 457,380 · Ireland rank 15,982 <!-- season-standing -->
 
 ## What you get, and when
 
