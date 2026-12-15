@@ -5794,15 +5794,16 @@ def test_a_line_that_fails_costs_the_line_not_the_text(monkeypatch, tmp_path, ca
 
 
 def test_the_week_after_a_free_hit_has_no_line(tmp_path):
-    # The picks served are the temporary team; the squad reverts to one this
-    # run cannot see, so there is nothing honest to diff against.
-    routes = pipeline_routes()
-    routes[HISTORY_PATH] = {
-        **HISTORY_JSON, "chips": [*HISTORY_JSON["chips"], {"name": "freehit", "event": 1}],
-    }
+    # The picks served are the temporary team. The run plans from the squad
+    # that reverts (tests/test_owned_squad.py), but the team *entered* behind
+    # it is not in hand, so there is nothing honest to diff against.
+    from tests.test_owned_squad import free_hit_world
+
     cfg = config(state_dir=tmp_path / "state")
     store = Store(cfg.state_dir / "aigaffer.db")
-    alert = run_pipeline(cfg, make_client(routes), store, "reminder", send=False, save=False)
+    alert = run_pipeline(
+        cfg, make_client(free_hit_world()), store, "reminder", send=False, save=False
+    )
     assert _still_lines(alert) == []
 
 

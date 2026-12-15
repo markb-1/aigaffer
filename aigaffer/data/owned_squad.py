@@ -46,8 +46,8 @@ def owned_squad(
 
     The bank is the pre-chip bank by FPL's rule (a free hit's sales and
     signings are undone whole). On the one live free hit checked, 2026-12-15,
-    the free-hit week and the week before both served a bank of 0.9m, so the
-    API could not tell the two readings apart there.
+    the free-hit week and the week before served the same bank, so the API
+    could not tell the two readings apart there.
 
     A reverted week the API will not serve raises, rather than falling back to
     the temporary team: that fallback is the bug this exists to fix, and a
