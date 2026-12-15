@@ -102,6 +102,7 @@ from aigaffer.config import (
 )
 from aigaffer.data.fpl_api import FplClient
 from aigaffer.data.free_transfers import compute_free_transfers
+from aigaffer.data.owned_squad import owned_squad
 from aigaffer.data.table import TeamRow, league_table, table_record
 from aigaffer.data.models import (
     Bootstrap,
@@ -1984,6 +1985,9 @@ def fetch_inputs(
     # the manager's chip panel spends it later, and the entry endpoints do not
     # answer at all for a manager who has no squad.
     chips_used = [] if squad is None else client.chips_used(cfg.team_id)
+    # In the week after a free hit the current picks are the chip's one-week
+    # team; the squad the coming deadline starts from is the one that reverts.
+    squad = owned_squad(client, cfg.team_id, squad, chips_used)
     free_transfers = _free_transfers(client, cfg.team_id, squad, event, chips_used)
 
     # The fixtures come before the histories now, because the histories are cut
@@ -2649,7 +2653,11 @@ def _within(hours: float, window: tuple[float, float]) -> bool:
 def _current_squad(
     client: FplClient, team_id: int, bootstrap: Bootstrap
 ) -> Squad | None:
-    """The fifteen we hold, or None if there is no such thing yet.
+    """The current gameweek's picks, or None if there is no such thing yet.
+
+    The fifteen we hold, except in the week after a free hit, when they are
+    the chip's temporary team: :func:`fetch_inputs` hands them, with the chip
+    history, to :func:`~aigaffer.data.owned_squad.owned_squad` for that.
 
     Pre-season there is no current gameweek to ask about, and a manager who
     joined mid-season 404s on a gameweek he did not play. Both mean there is
