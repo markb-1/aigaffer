@@ -286,7 +286,7 @@
   },
   "68": {
     "category": "nailed",
-    "checked_at": "2026-12-15T18:35:08.999758+00:00",
+    "checked_at": "2026-12-15T22:24:59.667590+00:00",
     "expected_minutes": 78.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -295,12 +295,12 @@
       "status": "a"
     },
     "gw": 16,
-    "note": "BOU v COV preview: Tavernier 'in good shape', six league goals; BOU absentees are Araujo, Toth, Juanlu only. Starts but subbed often; Carabao Cup QF at Liverpool Wed 16 Dec adds slight rotation risk.",
+    "note": "Fresh entry from earlier run: nailed starter for Bournemouth, ~78 mins expected (carried as it stands).",
     "player_id": 68,
     "quote_date": "2026-12-14",
     "return_gw": null,
     "run": "early",
-    "source": "Bournemouth vs Coventry prediction/lineups preview",
+    "source": "Predicted line-ups (earlier run)",
     "tier": 3
   },
   "8": {

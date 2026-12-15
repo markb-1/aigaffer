@@ -1,25 +1,20 @@
 # GW16 Detailed Report
 
-Deadline: Sat 19 Dec 2026 11:00 UTC · Last updated: early run Tue 15 Dec 2026 18:35 UTC
+Deadline: Sat 19 Dec 2026 11:00 UTC · Last updated: early run Tue 15 Dec 2026 22:24 UTC
 
-## ⚡ WILDCARD THIS WEEK — play it in the app before the deadline
+## ⚡ TRIPLE CAPTAIN THIS WEEK — play it in the app before the deadline
 
 ## Do this
 
 ⏰ Make these by Sat 19 Dec 2026 11:00 UTC — GW16
-PLAY WILDCARD
-SELL Emegha (FWD CHE £4.9m) → BUY Isak (FWD LIV £9.3m)
-SELL Walton (GKP IPS £4.4m) → BUY Trafford (GKP LEE £5.2m)
-SELL B.Fernandes (MID MUN £11.7m) → BUY Tavernier (MID BOU £6.9m)
-SELL Barnes (MID NEW £6.5m) → BUY O.Dango (MID BRE £6.3m)
-SELL Vuskovic (DEF BHA £5.5m, sells £5.2m) → BUY Hill (DEF BOU £5.9m)
-SELL Mukiele (DEF SUN £5.3m) → BUY Silva (DEF BOU £5.2m)
+PLAY TRIPLE CAPTAIN
+SELL Konsa (DEF ARS £4.6m) → BUY Silva (DEF BOU £5.2m)
 CAPTAIN Haaland · VICE Groß
-Set lineup: Hill, Tavernier, O.Dango, Isak, Trafford, Silva start — see the XI below
+Set lineup: Silva starts — see the XI below
 
 ## What changed
 
-**early — Tue 15 Dec 2026 18:35 UTC**
+**early — Tue 15 Dec 2026 22:24 UTC (re-run)**
 
 - First look
 
@@ -27,203 +22,136 @@ Set lineup: Hill, Tavernier, O.Dango, Isak, Trafford, Silva start — see the XI
 
 **WHAT I DID**
 
-I played the wildcard (plan 5). Out go Emegha, Walton, B.Fernandes, Barnes, Vuskovic and Mukiele. In come Hill, Silva and Tavernier (BOU), O.Dango (BRE), Isak (LIV) and Trafford (LEE). No hits. Haaland is captain v HUL at home and Groß is vice.
+I sold Konsa and bought Silva (Bournemouth, £5.2m) with one free transfer. That takes no hit and still carries free transfers forward. I played the Triple Captain on Haaland for Man City v Hull at home, with Groß as vice-captain.
 
 **WHAT I LEARNED**
 
-- Bournemouth (v COV, home): a 14 Dec preview has Hill and Antonio Silva in the predicted XI. It says Tavernier is in good shape with six league goals. BOU's absentees are Araujo, Toth and Juanlu, none of them ours.
-- Tavernier's minutes: I set him to 78, up from the model's 71. He starts but gets substituted. Liverpool and Bournemouth both play a Carabao Cup quarter-final on Wed 16 Dec, which adds some rotation risk for Tavernier, Hill, Silva, Isak and Wirtz. I didn't cut anyone for it.
-- Brentford: O.Dango started in the 4-2-3-1 at Fulham, and the injuries there are all defenders.
-- Leeds: Trafford started in Saturday's draw at Anfield.
-- Man City: no fresh fitness concerns for the HUL game, so Haaland stays on 90.
-- Hull: Tzolakis started v Spurs on Mon 14 Dec and was Man of the Match, with Mendy also in that XI.
-- Brighton: the injury list (Mitoma, Ferguson, Dunk, Yalcouyé, Yohanna) doesn't include Groß or De Cuyper.
-- Gabriel and Isak: the injury pages that came up were all from December 2025, so I ignored them. Gabriel has played 90 in each of his last five. Isak played 79 in the GW15 stalemate with Leeds, and reports called him poor.
-The only number I actually moved was Tavernier's (71 to 78). Hill, Silva, Haaland, Tzolakis and Gabriel I confirmed at 90.
-Still unsure: Isak's form and minutes after the cup game. He is being heavily sold and his price is falling, so he may be a little cheaper by the deadline. Hill is being heavily bought, and his price may rise before the deadline.
-
-LINEUP (plan 5, GW16)
-- XI: Trafford; Gabriel, Hill, Silva, De Cuyper; Groß, Wirtz, Tavernier, O.Dango; Haaland, Isak.
-- Bench: Tzolakis, Muniz, Rudoni, Mendy.
+- Searches: my first batch of searches broke on a coding error and used up most of the turn's allowance. The rest of the run turned up little.
+- Konsa: I found nothing on why he played 0 minutes in GW15, his second 0 in three matches, and 199k managers are selling him. Last week's review said to cut him hard after he was dropped, so I would not count on him. He wasn't in the XI anyway.
+- Mbeumo: he spoke to the press this week about United's relegation fight, with no word of an injury.
+- Brighton: a match preview lists Dunk, Mitoma, Ferguson, Yalcouyé and Yohanna as unavailable for Brighton v Ipswich. None of them are ours, and with Dunk out, Vuskovic's place looks no weaker.
+- Leeds: a local report credits Muharemović with helping keep a clean sheet in the 0-0 at Anfield, so he looks a regular.
+- Brentford: Lewis-Potter starred in the 2-0 win at Fulham.
+- Not checked: I found nothing current on N.Jackson (Villa), Gibbs-White (Forest) or Calvert-Lewin (Leeds). I left them on the model's minutes, so treat those three as unverified.
+- Minutes changed: only Tavernier, from 71 to 78. That carries over an earlier run's fresh entry that he is a regular starter.
+- Silva: the earlier run listed him as nailed on 14 Dec, and he has played 90 minutes in each of his last five.
 
 **WHY THIS PLAN**
 
-The wildcard expires after GW19 and the solver found no better week to play it. After my adjustments this plan leads the roll (plan 8) by 1.7 and the best two-transfer plan (plan 6) by 0.5. The roll would only push the same rebuild to GW17. Playing it now gets the BOU and Leeds players in for good home fixtures this week, and it sets up the solver's path: triple captain on Haaland in GW17 and bench boost in GW20. The edge is small and the wildcard EV is rough. Still, a chip that expires either way is not a reason to roll. Nothing I found makes any player we're buying a doubt.
+On the numbers, the transfer beats rolling by only 0.4. That alone would not be a reason to move. What tips it is Konsa himself: he has been dropped twice in three games and his price is falling. The solver's road ahead sells him next week even if we roll now. Silva is a nailed starter on a cheap fixture run, and Bournemouth host Coventry, whose defence is the worst in the league (1.52 on the model's ratings), so it makes sense to make the move now. The ownership trend on Konsa means waiting could also cost us another £0.1m.
 
-Expected points over the window: 267.28 xP; net 269.14 (after hits and charges, plus the credit for free transfers kept); 0 hits; bank £0.9m.
+I passed on two other options. Swapping Mbeumo for O.Dango (plan 5) scores slightly lower, and the solver's road ahead fixes Mbeumo in next week's wildcard anyway. The three-move wildcard plan (plan 7) also scores lower, and it would waste the Triple Captain's last good spot.
 
-Solver: proven the best plan from its opening moves (confirmation solve: 54 s).
+On the Triple Captain: the chip expires after GW19, the solver sees no better week, and the EV panel puts it at +5.5. Haaland is as nailed as anyone in the game. Hull defend well, so treat this as a decent spot for the chip rather than a great one.
+
+Expected points over the window: 268.80 xP; net 270.05 (after hits and charges, plus the credit for free transfers kept); 0 hits; bank £0.9m.
+
+Solver: proven the best plan from its opening moves.
 
 Minutes he overruled:
 
-- Set Tavernier to 78 mins — BOU v COV preview: Tavernier 'in good shape', six league goals; BOU absentees are Araujo, Toth, Juanlu only. Starts but subbed often; Carabao Cup QF at Liverpool Wed 16 Dec adds slight rotation risk.
-- Set Hill to 90 mins — In predicted BOU XI v COV; not on injury list.
-- Set Silva to 90 mins — Antonio Silva in predicted BOU XI v COV; not on injury list.
-- Set Haaland to 90 mins — Man City v Hull preview: City have no fresh fitness concerns and will lean on Haaland.
-- Set Tzolakis to 90 mins — Started and was Man of the Match in Hull 2-0 Tottenham on Mon 14 Dec; no fitness issue reported.
-- Set Gabriel to 90 mins — 90 mins in each of last five; no current-season injury news found (injury pages returned were from Dec 2025).
+- Set Tavernier to 78 mins — Fresh entry from earlier run: nailed starter for Bournemouth, ~78 mins expected (carried as it stands).
 
-12 web searches. Decided by the gaffer.
+13 web searches. Decided by the gaffer.
 
 ## Transfers
 
-### Emegha → Isak
+### Konsa → Silva
 
 | | Player | Price | Last 5 | GW16 | GW17 | GW18 | GW19 | GW20 | GW21 | Total | Weighted |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Out | Emegha (FWD, CHE) | £4.9m | 63 45 90 29 25 | AVL(h) 1.72 | cov(a) 1.88 | ips(a) 1.88 | NEW(h) 1.71 | cry(a) 1.72 | SUN(h) 1.70 | 10.61 | 7.37 |
-| In | Isak (FWD, LIV) | £9.3m | 84 90 90 63 79 | TOT(h) 4.86 | hul(a) 4.17 | avl(a) 4.53 | COV(h) 5.30 | sun(a) 4.49 | CRY(h) 5.20 | 28.55 | 19.58 |
-
-Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on. Last 5 is his minutes in his last five matches played, oldest first, as of this run; a blank gameweek has no entry, so a 0 is a match his club played without him. The model's expected minutes are the mean of these matches times FPL's chance of playing, so a 0 here is already in them.
-
-Isak over Emegha: +12.21 weighted (+17.94 plain) over the window. Emegha has a hamstring injury with a 50% chance of playing and only 25.2 expected minutes, worth 1.72 against Aston Villa. Isak starts at home to Spurs on 4.86 and hosts Coventry in GW19 on 5.30. That adds +12.21 weighted (+17.94 plain) over the window, the biggest gain of the rebuild.
-
-### Walton → Trafford
-
-| | Player | Price | Last 5 | GW16 | GW17 | GW18 | GW19 | GW20 | GW21 | Total | Weighted |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Out | Walton (GKP, IPS) | £4.4m | 90 90 90 90 90 | bha(a) 2.20 | BRE(h) 2.45 | CHE(h) 2.42 | ars(a) 2.01 | COV(h) 3.09 | bou(a) 2.31 | 14.48 | 9.90 |
-| In | Trafford (GKP, LEE) | £5.2m | 90 90 90 90 90 | FUL(h) 5.07 | avl(a) 4.19 | hul(a) 4.45 | EVE(h) 5.08 | MCI(h) 4.17 | tot(a) 4.65 | 27.61 | 19.21 |
-
-Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on. Last 5 is his minutes in his last five matches played, oldest first, as of this run; a blank gameweek has no entry, so a 0 is a match his club played without him. The model's expected minutes are the mean of these matches times FPL's chance of playing, so a 0 here is already in them.
-
-Trafford over Walton: +9.31 weighted (+13.13 plain) over the window. Walton is away at Brighton for 2.20 this week. Trafford is at home to Fulham for 5.07, started Saturday's draw at Anfield, and hosts Everton in GW19 for 5.08. That adds +9.31 weighted (+13.13 plain) over the window.
-
-### B.Fernandes → Tavernier
-
-| | Player | Price | Last 5 | GW16 | GW17 | GW18 | GW19 | GW20 | GW21 | Total | Weighted |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Out | B.Fernandes (MID, MUN) | £11.7m | 90 90 90 90 90 | ars(a) 4.48 | NFO(h) 5.28 | SUN(h) 5.46 | bha(a) 4.62 | NEW(h) 5.38 | avl(a) 4.97 | 30.19 | 20.77 |
-| In | Tavernier (MID, BOU) | £6.9m | 90 90 28 75 71 | COV(h) 5.50 | tot(a) 4.42 | cry(a) 4.66 | AVL(h) 4.63 | bha(a) 4.11 | IPS(h) 5.10 | 28.42 | 19.88 |
-
-Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on. Last 5 is his minutes in his last five matches played, oldest first, as of this run; a blank gameweek has no entry, so a 0 is a match his club played without him. The model's expected minutes are the mean of these matches times FPL's chance of playing, so a 0 here is already in them.
-
-Tavernier over B.Fernandes: -0.89 weighted (-1.77 plain) over the window. This one costs -0.89 weighted (-1.77 plain). Fernandes is away at Arsenal for 4.48, while Tavernier hosts Coventry for 5.50, so this week is a gain. Selling Fernandes frees £4.8m, and that money pays for Isak and Trafford. Tavernier is in good shape with six league goals. I set him to 78 minutes.
-
-### Barnes → O.Dango
-
-| | Player | Price | Last 5 | GW16 | GW17 | GW18 | GW19 | GW20 | GW21 | Total | Weighted |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Out | Barnes (MID, NEW) | £6.5m | 90 90 90 90 75 | bre(a) 4.01 | MCI(h) 4.13 | NFO(h) 4.44 | che(a) 4.24 | mun(a) 4.38 | FUL(h) 4.53 | 25.73 | 17.63 |
-| In | O.Dango (MID, BRE) | £6.3m | 65 86 90 90 60 | NEW(h) 4.64 | ips(a) 5.02 | cov(a) 5.01 | CRY(h) 4.98 | ars(a) 4.06 | BHA(h) 4.39 | 28.10 | 19.65 |
-
-Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on. Last 5 is his minutes in his last five matches played, oldest first, as of this run; a blank gameweek has no entry, so a 0 is a match his club played without him. The model's expected minutes are the mean of these matches times FPL's chance of playing, so a 0 here is already in them.
-
-O.Dango over Barnes: +2.02 weighted (+2.37 plain) over the window. Barnes is away at Brentford for 4.01. O.Dango plays Newcastle at home for 4.64, then Ipswich away for 5.02 and Coventry away for 5.01. He started in the 4-2-3-1 at Fulham. That adds +2.02 weighted (+2.37 plain) over the window.
-
-### Vuskovic → Hill
-
-| | Player | Price | Last 5 | GW16 | GW17 | GW18 | GW19 | GW20 | GW21 | Total | Weighted |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Out | Vuskovic (DEF, BHA) | £5.5m | 90 43 90 90 90 | IPS(h) 5.08 | ful(a) 4.45 | tot(a) 4.38 | MUN(h) 4.56 | BOU(h) 4.45 | bre(a) 3.84 | 26.76 | 18.85 |
-| In | Hill (DEF, BOU) | £5.9m | 90 90 90 90 90 | COV(h) 5.27 | tot(a) 4.63 | cry(a) 4.74 | AVL(h) 4.59 | bha(a) 4.10 | IPS(h) 5.37 | 28.70 | 19.97 |
-
-Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on. Last 5 is his minutes in his last five matches played, oldest first, as of this run; a blank gameweek has no entry, so a 0 is a match his club played without him. The model's expected minutes are the mean of these matches times FPL's chance of playing, so a 0 here is already in them.
-
-Hill over Vuskovic: +1.12 weighted (+1.94 plain) over the window. Hill is at home to Coventry for 5.27 with 90 expected minutes and is in Bournemouth's predicted XI. Vuskovic gets 80.6 minutes and 5.08 against Ipswich. Hill finishes at home to Ipswich for 5.37. That adds +1.12 weighted (+1.94 plain) over the window.
-
-### Mukiele → Silva
-
-| | Player | Price | Last 5 | GW16 | GW17 | GW18 | GW19 | GW20 | GW21 | Total | Weighted |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Out | Mukiele (DEF, SUN) | £5.3m | 90 90 89 90 90 | CRY(h) 4.83 | eve(a) 4.34 | mun(a) 4.02 | HUL(h) 4.35 | LIV(h) 4.05 | che(a) 3.72 | 25.31 | 17.86 |
+| Out | Konsa (DEF, ARS) | £4.6m | 90 90 0 90 0 | MUN(h) 3.28 | cry(a) 3.25 | ful(a) 3.25 | IPS(h) 3.57 | BRE(h) 3.10 | hul(a) 3.05 | 19.50 | 13.56 |
 | In | Silva (DEF, BOU) | £5.2m | 90 90 90 90 90 | COV(h) 5.26 | tot(a) 4.53 | cry(a) 4.67 | AVL(h) 4.52 | bha(a) 3.96 | IPS(h) 5.37 | 28.31 | 19.72 |
 
 Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on. Last 5 is his minutes in his last five matches played, oldest first, as of this run; a blank gameweek has no entry, so a 0 is a match his club played without him. The model's expected minutes are the mean of these matches times FPL's chance of playing, so a 0 here is already in them.
 
-Silva over Mukiele: +1.86 weighted (+3.00 plain) over the window. Mukiele hosts Crystal Palace for 4.83 and then fades to 3.72 away at Chelsea. Silva is at home to Coventry for 5.26 and to Ipswich for 5.37, and is in Bournemouth's predicted XI. That adds +1.86 weighted (+3.00 plain) over the window.
+Silva over Konsa: +6.16 weighted (+8.81 plain) over the window. Konsa has played 0 minutes twice in three games, expects only 54 minutes and his price is falling. Silva plays 90 and hosts Coventry City first for 5.26 against Konsa's 3.28 at home to Man Utd. Over the window that is +6.16 weighted and +8.81 plain (28.31 against 19.50), using a free transfer with no hit.
 
 ## Your squad
 
 | | Player | Price | Last 5 | GW16 | GW17 | GW18 | GW19 | GW20 | GW21 | Total | Weighted |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| XI | Trafford (GKP, LEE) | £5.2m | 90 90 90 90 90 | FUL(h) 5.07 | avl(a) 4.19 | hul(a) 4.45 | EVE(h) 5.08 | MCI(h) 4.17 | tot(a) 4.65 | 27.61 | 19.21 |
+| XI | Verbruggen (GKP, BHA) | £4.9m | 90 90 90 90 90 | IPS(h) 4.88 | ful(a) 4.45 | tot(a) 4.35 | MUN(h) 4.38 | BOU(h) 4.35 | bre(a) 3.82 | 26.23 | 18.46 |
 | XI | Gabriel (DEF, ARS) | £8.3m | 90 90 90 90 90 | MUN(h) 5.45 | cry(a) 5.36 | ful(a) 5.28 | IPS(h) 5.99 | BRE(h) 5.07 | hul(a) 4.88 | 32.03 | 22.31 |
 | XI | Hill (DEF, BOU) | £5.9m | 90 90 90 90 90 | COV(h) 5.27 | tot(a) 4.63 | cry(a) 4.74 | AVL(h) 4.59 | bha(a) 4.10 | IPS(h) 5.37 | 28.70 | 19.97 |
 | XI | Silva (DEF, BOU) | £5.2m | 90 90 90 90 90 | COV(h) 5.26 | tot(a) 4.53 | cry(a) 4.67 | AVL(h) 4.52 | bha(a) 3.96 | IPS(h) 5.37 | 28.31 | 19.72 |
-| XI | De Cuyper (DEF, BHA) | £5.7m | 90 90 69 67 90 | IPS(h) 5.49 | ful(a) 4.50 | tot(a) 4.47 | MUN(h) 4.88 | BOU(h) 4.62 | bre(a) 3.84 | 27.80 | 19.65 |
+| XI | Vuskovic (DEF, BHA) | £5.5m | 90 43 90 90 90 | IPS(h) 5.08 | ful(a) 4.45 | tot(a) 4.38 | MUN(h) 4.56 | BOU(h) 4.45 | bre(a) 3.84 | 26.76 | 18.85 |
+| XI | Muharemović (DEF, LEE) | £5.4m | 90 90 90 90 90 | FUL(h) 4.93 | avl(a) 3.99 | hul(a) 4.15 | EVE(h) 4.93 | MCI(h) 3.96 | tot(a) 4.45 | 26.41 | 18.39 |
 | XI | Groß (MID, BHA) | £6.3m | 90 90 90 90 90 | IPS(h) 5.73 | ful(a) 4.92 | tot(a) 4.98 | MUN(h) 5.44 | BOU(h) 5.16 | bre(a) 4.71 | 30.94 | 21.64 |
-| XI | Wirtz (MID, LIV) | £8.1m | 90 88 90 82 90 | TOT(h) 5.15 | hul(a) 4.44 | avl(a) 4.72 | COV(h) 5.56 | sun(a) 4.82 | CRY(h) 5.46 | 30.15 | 20.69 |
+| XI | Gibbs-White (MID, NFO) | £8.0m | 90 90 90 90 90 | EVE(h) 5.03 | mun(a) 4.92 | new(a) 4.70 | FUL(h) 5.08 | HUL(h) 4.66 | mci(a) 4.32 | 28.71 | 20.07 |
 | XI | Tavernier (MID, BOU) | £6.9m | 90 90 28 75 71 | COV(h) 5.50 | tot(a) 4.42 | cry(a) 4.66 | AVL(h) 4.63 | bha(a) 4.11 | IPS(h) 5.10 | 28.42 | 19.88 |
-| XI | O.Dango (MID, BRE) | £6.3m | 65 86 90 90 60 | NEW(h) 4.64 | ips(a) 5.02 | cov(a) 5.01 | CRY(h) 4.98 | ars(a) 4.06 | BHA(h) 4.39 | 28.10 | 19.65 |
 | XI | Haaland (FWD, MCI) | £15.8m | 90 90 90 90 90 | HUL(h) 5.50 | new(a) 5.66 | eve(a) 5.53 | TOT(h) 6.21 | lee(a) 5.29 | NFO(h) 5.93 | 34.12 | 23.52 |
-| XI | Isak (FWD, LIV) | £9.3m | 84 90 90 63 79 | TOT(h) 4.86 | hul(a) 4.17 | avl(a) 4.53 | COV(h) 5.30 | sun(a) 4.49 | CRY(h) 5.20 | 28.55 | 19.58 |
+| XI | Calvert-Lewin (FWD, LEE) | £6.4m | 90 76 90 90 90 | FUL(h) 4.77 | avl(a) 4.53 | hul(a) 4.15 | EVE(h) 4.71 | MCI(h) 4.47 | tot(a) 4.56 | 27.19 | 18.86 |
 | Bench 1 | Tzolakis (GKP, HUL) | £4.7m | 90 90 90 90 90 | mci(a) 4.32 | LIV(h) 4.90 | LEE(h) 5.41 | sun(a) 5.47 | nfo(a) 5.10 | ARS(h) 4.84 | 30.04 | 20.56 |
-| Bench 2 | Muniz (FWD, FUL) | £5.3m | 82 90 71 90 90 | lee(a) 4.10 | BHA(h) 4.29 | ARS(h) 4.00 | nfo(a) 4.21 | TOT(h) 4.60 | new(a) 4.30 | 25.50 | 17.53 |
-| Bench 3 | Rudoni (MID, COV) | £5.1m | 90 62 90 90 90 | bou(a) 4.08 | CHE(h) 4.45 | BRE(h) 4.21 | liv(a) 3.96 | ips(a) 4.78 | EVE(h) 4.37 | 25.85 | 17.78 |
-| Bench 4 | Mendy (DEF, HUL) | £4.1m | 90 90 90 90 90 | mci(a) 3.73 | LIV(h) 4.38 | LEE(h) 4.88 | sun(a) 4.93 | nfo(a) 4.54 | ARS(h) 4.22 | 26.68 | 18.25 |
+| Bench 2 | N.Jackson (FWD, AVL) | £7.1m | 72 82 73 59 90 | che(a) 4.35 | LEE(h) 4.28 | LIV(h) 4.35 | bou(a) 4.22 | eve(a) 4.18 | MUN(h) 4.78 | 26.16 | 18.02 |
+| Bench 3 | Lewis-Potter (MID, BRE) | £5.6m | 73 90 78 66 75 | NEW(h) 3.91 | ips(a) 4.19 | cov(a) 4.19 | CRY(h) 4.17 | ars(a) 3.45 | BHA(h) 3.71 | 23.62 | 16.50 |
+| Bench 4 | Mbeumo (MID, MUN) | £7.6m | 21 45 45 75 90 | ars(a) 2.90 | NFO(h) 3.41 | SUN(h) 3.53 | bha(a) 2.99 | NEW(h) 3.49 | avl(a) 3.22 | 19.54 | 13.45 |
 
 Weighted counts later gameweeks for less, as the planner does; it is the total decisions are made on. Last 5 is his minutes in his last five matches played, oldest first, as of this run; a blank gameweek has no entry, so a 0 is a match his club played without him. The model's expected minutes are the mean of these matches times FPL's chance of playing, so a 0 here is already in them.
 
 ## Captain and vice
 
-- **Captain: Haaland** (34.12 over the window) — I chose Haaland on his total over the window. His 34.12 is clearly ahead of Wirtz on 30.15 and Isak on 29.55... correction, Isak on 28.55. The game that decided it is Hull at home this week, worth 5.50. City have no fresh fitness concerns, so he is on 90 minutes. Groß is vice-captain, with Ipswich at home worth 5.73.
+- **Captain: Haaland** (34.12 over the window) — I gave Haaland the armband on his total over the window. His 34.12 is well clear of Gibbs-White's 28.71 and Tavernier's 28.42. The game that decided it is Man City v Hull City at home in GW16, where he is on 5.50 with the Triple Captain played. Hull defend well, but City at home have the league's best attack and Haaland has played 90 minutes in each of his last five. Groß is vice-captain.
 - **Vice: Groß** (30.94 over the window)
-- Rivals (by total xP over the window): Wirtz (30.15), Isak (28.55)
+- Rivals (by total xP over the window): Gibbs-White (28.71), Tavernier (28.42)
 
 ## Transfers skipped
 
 | Player | Instead of | Gap (weighted) | Price | Why not | Note |
 |---|---|---|---|---|---|
-| Verbruggen | Walton | +8.56 | +0.5m | club limit | Verbruggen was +8.56 weighted at home to Ipswich, but we already have the maximum number of Brighton players. |
-| Raya | Walton | +7.97 | +1.8m | unaffordable | Raya was +7.97 weighted, but at £1.8m more he was unaffordable. |
-| Kelleher | Walton | +6.82 | +0.6m | would sit on the bench | Kelleher was +6.82 weighted but would only have sat on the bench behind Trafford. |
-| Muharemović | Mukiele | +0.53 | +0.1m | would sit on the bench | Muharemović was +0.53 weighted, with Fulham at home, but would have sat on the bench. |
-| Branthwaite | Mukiele | +0.11 | +0.2m | would sit on the bench | Branthwaite was only +0.11 weighted and would have sat on the bench. |
-| Guéhi | Mukiele | +0.11 | +0.6m | would sit on the bench | Guéhi was only +0.11 weighted at home to Hull and would have sat on the bench. |
-| Gibbs-White | Barnes | +2.44 | +1.5m | unaffordable | Gibbs-White was +2.44 weighted, but at £1.5m more he was unaffordable. |
-| Szoboszlai | Barnes | +1.96 | +0.4m | would sit on the bench | Szoboszlai was +1.96 weighted at home to Spurs but would have sat on the bench. |
-| Ødegaard | Barnes | +1.09 | +0.1m | would sit on the bench | Ødegaard was +1.09 weighted at home to Man Utd but would have sat on the bench. |
-| Calvert-Lewin | Emegha | +11.49 | +1.5m | unaffordable | Calvert-Lewin was +11.49 weighted, but at £1.5m more he was unaffordable, and Isak scores more. |
-| Evanilson | Emegha | +11.18 | +1.8m | unaffordable | Evanilson was +11.18 weighted, but at £1.8m more he was unaffordable. |
-| N.Jackson | Emegha | +10.65 | +2.2m | unaffordable | N.Jackson was +10.65 weighted, but at £2.2m more he was unaffordable. |
-| Leno | Walton | +4.52 | +0.1m | would sit on the bench | Leno was +4.52 weighted, away at Leeds, but would have sat on the bench. |
+| Trafford | Verbruggen | +0.75 | +0.5m | the plan does better without him | Trafford is only +0.75 weighted over Verbruggen and costs £0.5m more, and the plan does better without him. |
+| De Cuyper | Konsa | +6.09 | +1.1m | unaffordable | De Cuyper is +6.09 weighted over Konsa, but at £1.1m more he is unaffordable. |
+| Mendy | Konsa | +4.69 | -0.5m | would sit on the bench | Mendy is +4.69 weighted and £0.5m cheaper, but he would sit on the bench, and he opens away at Man City for 3.73. |
+| Branthwaite | Konsa | +4.41 | +0.9m | would sit on the bench | Branthwaite is +4.41 weighted at £0.9m more, but he would sit on the bench, so Silva's 90 minutes and the Coventry City fixture were worth more. |
+| B.Fernandes | Mbeumo | +7.32 | +4.1m | unaffordable | B.Fernandes is +7.32 weighted over Mbeumo, but at £4.1m more he is unaffordable. |
+| Wirtz | Mbeumo | +7.24 | +0.5m | the plan does better without him | Wirtz is +7.24 weighted at £0.5m more, but the plan does better without him, and plan 7, which brings him in, nets only 268.99. |
+| O.Dango | Mbeumo | +6.20 | -1.3m | would sit on the bench | O.Dango is +6.20 weighted and £1.3m cheaper, but he would sit on the bench, and plan 5 nets 269.79 against 270.05 for the chosen plan. |
+| Isak | N.Jackson | +1.56 | +2.2m | unaffordable | Isak is +1.56 weighted over N.Jackson, but at £2.2m more he is unaffordable. |
+| Evanilson | N.Jackson | +0.53 | -0.4m | would sit on the bench | Evanilson is only +0.53 weighted over N.Jackson and would sit on the bench. |
 
 ## The options weighed
 
 | Plan | In | Out | Hits | xP | Net | |
 |---|---|---|---|---|---|---|
-| 0 | Hill, Tavernier, O.Dango, Isak, Trafford, Silva | Emegha, Walton, B.Fernandes, Barnes, Vuskovic, Mukiele | 0 | 266.86 | 268.72 |  |
-| 1 | O.Dango, Silva | Barnes, Mendy | 0 | 266.55 | 268.42 |  |
-| 2 | Tavernier | Barnes | 0 | 266.08 | 267.95 |  |
-| 3 | none | none | 0 | 265.58 | 267.44 |  |
-| 4 | Hill, O.Dango, Silva | Barnes, Vuskovic, Mukiele | 0 | 265.35 | 267.22 |  |
-| 5 | Hill, Tavernier, O.Dango, Isak, Trafford, Silva | Emegha, Walton, B.Fernandes, Barnes, Vuskovic, Mukiele | 0 | 267.28 | 269.14 | chosen, re-solved |
-| 6 | Hill, Tavernier | B.Fernandes, Mendy | 0 | 266.79 | 268.65 | re-solved |
-| 7 | Tavernier | Barnes | 0 | 266.42 | 268.28 | re-solved |
-| 8 | none | none | 0 | 265.58 | 267.44 | re-solved |
-| 9 | Tavernier, Leno, Silva | Walton, Barnes, Mukiele | 0 | 265.34 | 267.20 | re-solved |
+| 0 | Silva | Konsa | 0 | 268.39 | 269.64 |  |
+| 1 | O.Dango, Silva | Konsa, Mbeumo | 0 | 267.51 | 269.38 |  |
+| 2 | none | none | 0 | 267.95 | 269.20 |  |
+| 3 | Wirtz, Silva, Mendy | Konsa, Muharemović, Mbeumo | 0 | 266.72 | 268.58 |  |
+| 4 | Silva | Konsa | 0 | 268.80 | 270.05 | chosen, re-solved |
+| 5 | O.Dango, Silva | Konsa, Mbeumo | 0 | 267.93 | 269.79 | re-solved |
+| 6 | none | none | 0 | 268.37 | 269.62 | re-solved |
+| 7 | Wirtz, Silva, Mendy | Konsa, Muharemović, Mbeumo | 0 | 267.13 | 268.99 | re-solved |
 
-Plan 5 nets 269.14. That beats the roll (plan 8, 267.44) by 1.7, the two-transfer plan 6 (268.65) by 0.5, and plan 0 (268.72). Rolling would only push the same rebuild back to GW17 and lose this week's Coventry and Fulham home games. A chip that expires either way is no reason to wait.
+Plan 4 nets 270.05. That beats rolling (plan 6) at 269.62 by only 0.43, so the margin alone would not justify the move. It still beat rolling because Konsa has been dropped twice in three games, his price is falling and the road ahead sells him next week anyway. Plan 5, the O.Dango-for-Mbeumo swap, nets 269.79. Plan 7, the three-move plan, nets 268.99 and would waste the Triple Captain's last good spot.
 
 ## The road ahead
 
-- GW16: Wildcard (this week)
-- GW17: out Trafford (£5.2m), in Leno (£4.5m) — 1 FT, no hit — Triple Captain on Haaland, new(a) — ~64 pts
-- GW18: no moves — captain Haaland — ~60 pts
-- GW19: out O.Dango (£6.3m), in Szoboszlai (£6.9m) — 1 FT, no hit — captain Haaland — ~64 pts
-- GW20: no moves — Bench Boost — captain Haaland — ~74 pts
-- GW21: no moves — captain Haaland — ~62 pts
+- GW16: Triple Captain (this week)
+- GW17: out Tavernier (£6.9m), Lewis-Potter (£5.6m), N.Jackson (£7.1m), Muharemović (£5.4m), Mbeumo (£7.6m), Gibbs-White (£8.0m), Vuskovic (£5.5m), in O.Dango (£6.3m), Anthony (£5.9m), Thomas-Asante (£5.0m), Ajayi (£4.2m), Wirtz (£8.1m), B.Fernandes (£11.7m), Mendy (£4.1m) — 7 FTs, no hit — Wildcard — captain Haaland — ~60 pts
+- GW18: no moves — captain Haaland — ~61 pts
+- GW19: no moves — captain Haaland — ~63 pts
+- GW20: out Anthony (£5.9m), Thomas-Asante (£5.0m), in Rudoni (£5.1m), Barry (£5.7m) — 2 FTs, no hit — Bench Boost — captain B.Fernandes — ~75 pts
+- GW21: no moves — captain Haaland — ~61 pts
 
 Advisory — re-planned every run; only this week's moves are ever made.
 
 ## Chips
 
-Chip played: Wildcard.
+Chip played: Triple Captain.
 
-I played the wildcard now. The first-set wildcard expires after GW19, and this week's bar for using it is 0.0, so there is no later week worth saving it for. Playing it gets Hill, Silva, Tavernier and Trafford in for Coventry and Fulham at home. It also sets up triple captain on Haaland in GW17 and bench boost in GW20. The wildcard EV of +0.31 is rough, but after my adjustments the plan still leads.
+I played the Triple Captain because the first-set chip expires after GW19 and no later week in the window bars higher (bar 0.0). It adds +5.50 this week on Haaland against Hull City. The wildcard is planned for GW17 and the second-set Bench Boost for GW20. The second-set Triple Captain stays saved for GW29, where it is worth +6.9.
 
 Points each chip would add this week:
-- Bench Boost: +11.66
-- Free Hit: +3.89
+- Bench Boost: +14.41
+- Free Hit: +2.06
 - Triple Captain: +5.50
-- Wildcard: +0.31 over GW16–21 vs the best plan, which plays it in GW18 (rough — the solve without it stopped on the time limit)
+- Wildcard: -0.16 over GW16–21 vs the best plan, which plays it in GW17
 
 Calendar:
-- Triple Captain (GW1–19): planned for GW17 (bar 0.0 there)
-- Wildcard (GW2–19): played this week; this week's bar 0.0, falling to 0 as GW19 nears
-- Bench Boost (GW20–38): planned for GW20 (bar 10.9 there); its best week past the window is GW22 (+11.6)
+- Triple Captain (GW1–19): played this week (bar 0.0)
+- Wildcard (GW2–19): planned for GW17; this week's bar 0.0, falling to 0 as GW19 nears
+- Bench Boost (GW20–38): planned for GW20 (bar 11.0 there); its best week past the window is GW23 (+12.0)
 - Triple Captain (GW20–38): saved for GW29, worth +6.9 there
 - Wildcard (GW20–38): playable from GW20
-- Free Hit (GW20–38): saved for GW23, worth +3.8 there
+- Free Hit (GW20–38): saved for GW25, worth +4.4 there
 - The first set expires after GW19.
