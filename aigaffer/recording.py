@@ -462,9 +462,10 @@ def transfers_made(
     (:func:`~aigaffer.data.owned_squad.owned_squad`) — because the full fetch
     is two hundred and the inbox runs every minute. They are made before the
     lock is taken: the lock is shared with the hourly tick and is held only
-    for what touches the state — the pull, the row (a text file, ``state/executed/gw{n}.json``), the commit and the
-    push. A push that fails is said on the log and the reply still goes; the
-    row is committed locally and the next hourly tick pushes it.
+    for what touches the state — the pull, the row (a text file,
+    ``state/executed/gw{n}.json``), the commit and the push. A push that fails
+    is said on the log and the reply still goes; the row is committed locally
+    and the next hourly tick pushes it.
 
     ``sent_at`` and ``now`` must be timezone-aware: they are compared with the
     stored UTC timestamps.
