@@ -8,9 +8,66 @@ of a million, exactly as the API serves them.
 
 import math
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+    field_validator,
+    model_validator,
+)
+
+
+def _or_none(value: Any, parse: ValidatorFunctionWrapHandler) -> Any:
+    """``value`` parsed, or None when it is not what the field holds."""
+    try:
+        return parse(value)
+    except ValidationError:
+        return None
+
+
+def _entries_of(model: type[BaseModel]) -> BeforeValidator:
+    """A list field that keeps the entries ``model`` can read and drops the
+    rest; anything that is not a list is an empty one."""
+
+    def readable(value: Any) -> list[BaseModel]:
+        kept = []
+        for entry in value if isinstance(value, list) else []:
+            try:
+                kept.append(model.model_validate(entry))
+            except ValidationError:
+                continue
+        return kept
+
+    return BeforeValidator(readable)
+
+
+# FPL's signals for the briefing are read leniently: they are facts a run can
+# do without, so a missing, null or changed one is no signal rather than a
+# bootstrap that will not parse and a week with no report.
+MaybeInt = Annotated[int | None, WrapValidator(_or_none)]
+
+
+class ScoutRisk(BaseModel):
+    """One of FPL's own warnings about a player: ``suspension_risk`` (one
+    booking from a ban, the numbers only in ``notes``) or ``loan_ineligible``
+    (cannot play in ``gameweek``). Checked live on 2026-12-16."""
+
+    property: str
+    notes: Annotated[str, BeforeValidator(lambda v: v if isinstance(v, str) else "")] = ""
+    gameweek: MaybeInt = None
+
+
+class PriceProjection(BaseModel):
+    """FPL's forecast for one of the next three nightly price changes:
+    ``offset`` 0 is tonight's. ``likelihood`` runs from -5 (a fall expected)
+    to 5 (a rise expected)."""
+
+    offset: int
+    likelihood: int
 
 
 class Player(BaseModel):
@@ -61,6 +118,19 @@ class Player(BaseModel):
     transfers_in_event: int = 0
     transfers_out_event: int = 0
     cost_change_event: int = 0
+    # FPL's forecast of the nightly price changes, for the same price watch.
+    price_change_projections: Annotated[
+        list[PriceProjection], _entries_of(PriceProjection)
+    ] = []
+    # FPL's own warnings and the set-piece order at his club (1 is first
+    # choice), for the briefing's cards, loans and set pieces. The API's
+    # ``yellow_cards`` is left alone on purpose: a match that ends in a red
+    # records no yellow, so it can run one short of the count a ban is judged
+    # on, which is the one in the risk's note.
+    scout_risks: Annotated[list[ScoutRisk], _entries_of(ScoutRisk)] = []
+    penalties_order: MaybeInt = None
+    corners_and_indirect_freekicks_order: MaybeInt = None
+    direct_freekicks_order: MaybeInt = None
     chance_of_playing_next_round: int | None = None
     # FPL's own words about him and when it last changed them, for one reader:
     # the news ledger's snapshot (aigaffer/news_ledger.py), which compares them
@@ -181,11 +251,41 @@ class ChipRule(BaseModel):
     stop_event: int
 
 
+def _next_price_change(payload: dict) -> datetime | None:
+    """The first of the payload's price-change times, or None.
+
+    Only the first is read, so a bad one can never promote tomorrow's into
+    tonight's place. A time with no timezone is refused: it cannot be compared
+    with a deadline that has one.
+    """
+    found: Any = payload
+    for key in ("game_config", "settings", "price_change_deadlines"):
+        found = found.get(key) if isinstance(found, dict) else None
+    if not isinstance(found, list) or not found or not isinstance(found[0], str):
+        return None
+    try:
+        when = datetime.fromisoformat(found[0])
+    except ValueError:
+        return None
+    return when if when.tzinfo is not None else None
+
+
 class Bootstrap(BaseModel):
+    """``next_price_change`` is when prices next move, lifted out of the
+    payload's ``game_config``; None when it does not say."""
+
     events: list[Event]
     teams: list[Team]
     elements: list[Player]
     chips: list[ChipRule] = []
+    next_price_change: datetime | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _lift_the_price_change(cls, payload: Any) -> Any:
+        if not isinstance(payload, dict) or "game_config" not in payload:
+            return payload
+        return {**payload, "next_price_change": _next_price_change(payload)}
 
     def next_event(self) -> Event | None:
         return next((e for e in self.events if e.is_next), None)
