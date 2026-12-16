@@ -12,6 +12,26 @@ ever made for you, and the final tap in the app is yours.
 🏆 **After GW15:** 923 pts · world rank 457,380 · Ireland rank 15,982 <!-- season-standing -->
 
 <!-- scorecard:start -->
+## How is it doing?
+
+After GW15, the team is **133 points ahead** of the average manager (923 to 790). The team's lead over the average manager looks like more than luck. None of the bot's decisions is proven good or bad yet.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="state/scorecard/points-dark.svg">
+  <img alt="Running total: after GW15 the team is 133 points ahead of the average manager" src="state/scorecard/points-light.svg">
+</picture>
+
+|  | Compared with | Points so far | Weeks the score differed | Proven? |
+| --- | --- | --- | --- | --- |
+| The team | the average manager | +133 | 13 of 15 | **Yes, better** |
+| Transfers | making none | +13 | 3 of 7 | Too early |
+| Captain | the priciest attacker in the squad | +7 | 3 of 14 | Not proven either way |
+| Captain | the planner's captain | +4 | 1 of 13 | Not proven either way |
+| The gaffer's changes | the planner left alone | −4 | 3 of 9 | Not proven either way |
+
+The **planner** is the maths that picks the plan. The **gaffer** is the Claude agent that reads the news and may change it. "The team" is the one entered, which isn't always the one advised.
+
+[The full scorecard](state/scorecard/README.md) has the ranges, the chips, the projections and every week.
 <!-- scorecard:end -->
 
 ## What you get, and when
