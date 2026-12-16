@@ -81,6 +81,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from aigaffer import runhealth
 from aigaffer.chips import (
     CHIP_ORDER,
     WILDCARD,
@@ -131,12 +132,15 @@ from aigaffer.continuity import (
 from aigaffer.continuity import UNREADABLE as EARLIER_UNREADABLE
 from aigaffer.detailed.render import render_detailed
 from aigaffer.detailed.snapshot import (
+    SOLVER,
     build_snapshot,
     load_snapshots,
     player_rows,
     snapshot_path,
     write_snapshot,
 )
+from aigaffer.evallog import build_eval, minute_calls, model_minutes, write_eval
+from aigaffer.evallog import team as eval_team
 from aigaffer.executed import Executed, apply_executed
 from aigaffer.fielding import entered_free_hit as _entered_free_hit
 from aigaffer.fielding import fielded_lineup as _fielded_lineup
@@ -311,6 +315,11 @@ OVERTAKEN = (
 # Said when the detailed report could not be built or written; the run goes
 # on without it, as it does without a ledger it could not write.
 DETAILED_SKIPPED = "detailed: report skipped ({reason})"
+# The two things kept for scoring the week later, and what the log says when
+# one could not be: the model's minutes in the decision record, and the
+# deadline run's evaluation record. The exception's class and no more.
+MODEL_MINUTES_SKIPPED = "model minutes skipped: {reason}"
+EVAL_SKIPPED = "eval log skipped: {reason}"
 # The league table is context for the gaffer and the question handler, never
 # the week: a table that will not build is a run without it, said once by the
 # exception's class alone.
@@ -568,6 +577,7 @@ def last_kickoff(fixtures: list[Fixture], current: int, before: datetime) -> dat
     return max(kickoffs, default=None)
 
 
+@runhealth.counted
 def run_pipeline(
     cfg: Config,
     client: FplClient,
@@ -939,6 +949,11 @@ def run_pipeline(
             chip_justification=gaffer.chip_justification,
             searches=gaffer.searches,
         )
+        # What the model made of the players he made calls on, under a key of
+        # its own: the calls themselves are read in half a dozen places.
+        before = _model_minutes(gaffer, xmins)
+        if before:
+            decision["model_minutes"] = before
         if gaffer.change_reason:
             decision["change_reason"] = gaffer.change_reason
     # Which run this one's call was compared with, for a later reader.
@@ -1103,6 +1118,15 @@ def run_pipeline(
             digest += f"\n{MANAGER_UNAVAILABLE}\n"
         digest += _audit_line(ledger)
         _deliver(cfg, digest)
+    # What this run knew before the deadline, for scoring it afterwards: the
+    # deadline run's alone, with the report it describes already saved and the
+    # phone already served.
+    logged = None
+    if save and mode == DEADLINE_MODE and rows is not None:
+        logged = _log_eval(
+            cfg, clock, effective, executed, solved, gaffer, choice, chip, lineup,
+            solver_chip, solver_lineup, projections, costed, xmins, rows, run_started,
+        )
     # The gaffer's reasons for the long read, last of all: a short Opus
     # conversation that can take minutes, and the phone is the thing that
     # must not wait for it. The detailed report is already on disk with
@@ -1110,6 +1134,9 @@ def run_pipeline(
     # it as it is. Only a week he decided has words of his to ask for.
     if detailed and gaffer is not None and gaffer.source == BY_MANAGER:
         _add_reasons(cfg, event, mode, gaffer)
+        # And the same record with what the reasons cost.
+        if logged is not None:
+            _relog_health(cfg, event, logged, gaffer, run_started)
     return report
 
 
@@ -3390,20 +3417,10 @@ def _run_snapshot(
       digest. A player outside it was never really projected, and storing him
       would store a confident-looking zero.
 
-    The briefing module is imported here rather than at module scope, for the
-    reason :func:`_consult` gives: the manager package is reached from inside
-    a function or not at all. It imports nothing of the SDK's, so a run with
-    the manager switched off pays nothing for it.
     """
-    from aigaffer.manager.briefing import initial_plan_ids
-
     event = effective.event
     squad_ids = list(effective.squad.player_ids)
-    plans = (
-        gaffer.registry
-        if gaffer is not None and gaffer.registry
-        else dict(initial_plan_ids(solved))
-    )
+    plans = _plans_weighed(solved, gaffer)
     freehit = (
         (freehit_squad, freehit_xi)
         if freehit_squad is not None and freehit_xi is not None
@@ -3436,6 +3453,23 @@ def _run_snapshot(
         do_this=do_this,
         table=None if table is None else table_record(table),
     )
+
+
+def _plans_weighed(
+    solved: SolveResult, gaffer: "ManagerDecision | None"
+) -> dict[int, Plan]:
+    """Every plan the week was chosen from, under the ids he saw them by.
+
+    The briefing module is imported here rather than at module scope, for the
+    reason :func:`_consult` gives: the manager package is reached from inside
+    a function or not at all. It imports nothing of the SDK's, so a run with
+    the manager switched off pays nothing for it.
+    """
+    from aigaffer.manager.briefing import initial_plan_ids
+
+    if gaffer is not None and gaffer.registry:
+        return gaffer.registry
+    return dict(initial_plan_ids(solved))
 
 
 def _chosen_id(plans: dict[int, Plan], choice: Plan) -> int:
@@ -3478,6 +3512,126 @@ def _costed_minutes(
         for adjustment in gaffer.adjustments
     }
     return {**xmins, **spent}
+
+
+def _model_minutes(
+    gaffer: "ManagerDecision", xmins: dict[int, float]
+) -> dict[str, float | None] | None:
+    """The model's own minutes for the players he made calls on. Never raises:
+    the record this goes into is made before the phone is sent anything."""
+    try:
+        return model_minutes(xmins, gaffer.adjustments, gaffer.unapplied)
+    except Exception as error:  # a number for later, not the week
+        print(MODEL_MINUTES_SKIPPED.format(reason=type(error).__name__))
+        return None
+
+
+def _log_eval(
+    cfg: Config,
+    clock: datetime,
+    effective: PipelineInputs,
+    executed: Executed | None,
+    solved: SolveResult,
+    gaffer: "ManagerDecision | None",
+    choice: Plan,
+    chip: str,
+    lineup: Lineup,
+    solver_chip: str,
+    solver_lineup: Lineup,
+    projections: dict[int, PlayerProjection],
+    costed: dict[int, PlayerProjection],
+    xmins: dict[int, float],
+    rows: dict[int, dict],
+    run_started: float,
+) -> dict | None:
+    """Write the gameweek's evaluation record (:mod:`aigaffer.evallog`) and
+    return it, or None when there is none. Never raises.
+
+    ``clock`` was read once everything had been fetched, so a clock before the
+    deadline is every fact here from before it; one that is not writes nothing,
+    which is a forced run of a week the API has yet to move on from.
+
+    ``projections`` and ``xmins`` are the model's own and ``costed`` what the
+    decision was made on. ``solver_chip`` and ``solver_lineup`` are the first
+    solve's week, as the record's ``solver_actions`` has it.
+    """
+    event = effective.event
+    try:
+        if clock >= event.deadline_time:
+            return None
+        plans = _plans_weighed(solved, gaffer)
+        record = build_eval(
+            event=event,
+            clock=clock,
+            stamp=_stamp(clock),
+            source=gaffer.source if gaffer is not None else SOLVER,
+            chosen=_plan_id(plans, choice),
+            calls=(
+                {}
+                if gaffer is None
+                else minute_calls(
+                    event.id, xmins, projections, gaffer.record, gaffer.adjustments
+                )
+            ),
+            pool=rows,
+            players=effective.players,
+            costed=costed,
+            plans=plans,
+            planner={
+                "plan": _plan_id(plans, solved.choice),
+                **eval_team(
+                    solved.choice.transfers_in, solved.choice.transfers_out,
+                    solver_chip, solver_lineup,
+                    _freehit_team(solver_chip, solved.choice, executed)[0],
+                ),
+            },
+            decided=eval_team(
+                choice.transfers_in, choice.transfers_out, chip, lineup,
+                _freehit_team(chip, choice, executed)[0],
+            ),
+            health=_health(gaffer, run_started),
+        )
+        write_eval(cfg.state_dir, event.id, record)
+        return record
+    except Exception as error:  # the record of the week, not the week
+        print(EVAL_SKIPPED.format(reason=type(error).__name__))
+        return None
+
+
+def _relog_health(
+    cfg: Config,
+    event: Event,
+    record: dict,
+    gaffer: "ManagerDecision | None",
+    run_started: float,
+) -> None:
+    """Write ``record`` again with the run's health as it now stands and not
+    one other thing: this can land after the deadline, and nothing learned
+    since may find its way in. Never raises; the first write stands."""
+    try:
+        write_eval(
+            cfg.state_dir, event.id, {**record, "health": _health(gaffer, run_started)}
+        )
+    except Exception as error:  # as above
+        print(EVAL_SKIPPED.format(reason=type(error).__name__))
+
+
+def _health(gaffer: "ManagerDecision | None", run_started: float) -> dict:
+    """What the run has spent so far (:mod:`aigaffer.runhealth`), with the
+    searches he ran and the seconds gone."""
+    return {
+        **(runhealth.record() or {}),
+        "searches": gaffer.searches if gaffer is not None else 0,
+        "run_seconds": round(monotonic() - run_started),
+    }
+
+
+def _plan_id(plans: dict[int, Plan], plan: Plan) -> int | None:
+    """:func:`_chosen_id`, with None for a plan that is not among them."""
+    try:
+        return _chosen_id(plans, plan)
+    except ValueError:
+        return None
 
 
 def _calendar_lines(

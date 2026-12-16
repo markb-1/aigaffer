@@ -26,5 +26,8 @@ state/news/.*.tmp
 state/detailed/.*.tmp
 reports/.*.tmp
 
+# The deadline run's evaluation record, interrupted the same way (write_eval).
+state/eval/.*.tmp
+
 # The replay's per-decision rows name other managers' entries; local only.
 /state/replay/

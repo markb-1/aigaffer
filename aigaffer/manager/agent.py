@@ -63,6 +63,7 @@ from aigaffer.manager.tools import (
 from aigaffer.model.xp import PlayerProjection
 from aigaffer.news_ledger import Judged
 from aigaffer.report.render import chip_label
+from aigaffer.runhealth import note_response, note_search_lines
 from aigaffer.solver.lineup import Lineup, attacking_evs, pick_lineup
 from aigaffer.solver.multiweek import PlannedPath
 from aigaffer.solver.optimizer import Plan
@@ -786,6 +787,7 @@ class _Conversation:
             if attempt and self._expired():
                 return None
             response = self.client.messages.create(**self._request())
+            note_response("decision", response)
             # Before the stop reason is read, and on every answer: a paused turn
             # opens the container just as a finished one does, and the request
             # that resumes it is already replaying the blocks that need it.
@@ -1544,6 +1546,7 @@ class _Conversation:
             health = examine(response, MAX_SEARCHES)
             for line in health.lines:
                 print(line)
+            note_search_lines(health.lines)
             if health.spent:
                 self.spent_caps.append(health.fresh_next)
             self.transient = self.transient or health.transient

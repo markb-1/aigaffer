@@ -124,6 +124,7 @@ from functools import wraps
 SOLVER_CACHE_MODULES = frozenset(
     {
         "tests.test_orchestrator",
+        "tests.test_eval_run",
         "tests.test_manager_retry",
         "tests.test_peer",
         "tests.test_continuity_run",
