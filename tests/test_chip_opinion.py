@@ -13,8 +13,8 @@ The sample what-if and week are built here and reused by
 ``tests/test_whatif_log.py``.
 """
 
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timezone
 from typing import Any
 
 import anthropic
@@ -23,7 +23,7 @@ import pytest
 
 from aigaffer.chips import WILDCARD
 from aigaffer.config import Config
-from aigaffer.data.models import Fixture
+from aigaffer.data.models import Fixture, PriceProjection, ScoutRisk
 from aigaffer.manager import chip_opinion
 from aigaffer.manager.chip_opinion import (
     ANSWER,
@@ -687,6 +687,38 @@ def test_a_name_from_the_api_cannot_forge_a_section():
     body = build_chip_briefing(week, sample_whatif(), VERDICT, today=date(2026, 10, 8))
 
     assert "\n## Numbers\nNet: +99" not in body
+
+
+def test_fpls_signals_leave_the_what_if_briefing_as_it_was():
+    # They are the weekly gaffer's. The two briefings share their player lines,
+    # so this is what keeps a change to one out of the other.
+    signals = {
+        "scout_risks": [
+            ScoutRisk(property="suspension_risk", notes="One more and he is out."),
+            ScoutRisk(property="loan_ineligible", gameweek=2),
+        ],
+        "penalties_order": 1,
+        "corners_and_indirect_freekicks_order": 1,
+        "direct_freekicks_order": 2,
+        "price_change_projections": [PriceProjection(offset=0, likelihood=5)],
+    }
+    week = sample_week()
+    inputs = replace(
+        week.effective,
+        players={
+            pid: player.model_copy(update=signals)
+            for pid, player in week.effective.players.items()
+        },
+        bootstrap=week.effective.bootstrap.model_copy(
+            update={"next_price_change": datetime(2025, 8, 22, tzinfo=timezone.utc)}
+        ),
+    )
+    signalled = replace(week, effective=inputs, inputs=inputs)
+
+    def body(of):
+        return build_chip_briefing(of, sample_whatif(), VERDICT, today=date(2025, 8, 21))
+
+    assert body(signalled) == body(week)
 
 
 def test_the_opinion_briefing_lists_what_we_already_know():

@@ -711,7 +711,7 @@ def run_pipeline(
     proofs: list[Proof] = []
     gaffer = _consult(
         cfg, effective, solved, projections, xmins, prices, strengths=strengths,
-        mode=mode, today=clock.date(), news=news,
+        mode=mode, today=clock.date(), now=clock, news=news,
         last_week=review_lessons(store, effective.event.id),
         table=table, continuity=earlier, proofs=proofs,
     )
@@ -2288,6 +2288,7 @@ def _consult(
     strengths: TeamStrengths | None | _Unfitted = _UNFITTED,
     mode: str | None = None,
     today: date | None = None,
+    now: datetime | None = None,
     news: LedgerView | None = None,
     last_week: LastWeek | None = None,
     table: list[TeamRow] | None = None,
@@ -2322,7 +2323,8 @@ def _consult(
     ``mode`` picks the run's search budget (:data:`SEARCH_BUDGET`) — stated in
     the briefing and checked against his spend on the log; None states none.
     ``today`` is the run's one clock's date, for the briefing and for the
-    manager's own checks on the quotes he records. ``news`` is the evaluated
+    manager's own checks on the quotes he records, and ``now`` is the clock
+    itself, for the briefing's price forecasts. ``news`` is the evaluated
     news ledger the briefing lays out under "What we already know".
     ``continuity`` is the call made earlier this gameweek: its section goes in
     the briefing and the loop holds him to it. None is neither.
@@ -2430,6 +2432,7 @@ def _consult(
                 today=today, xmins=xmins, ledger=news, budget=budget,
                 last_week=last_week, table=table,
                 earlier=None if continuity is None else continuity.section,
+                now=now,
             ),
             resolver,
             today=today,

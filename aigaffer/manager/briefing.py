@@ -39,7 +39,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from aigaffer.chips import CHIP_ORDER, FREE_HIT, TRIPLE_CAPTAIN, held_by_rules, held_for
@@ -117,11 +117,15 @@ RELEVANT_PER_LINE = 6
 NET_TRANSFERS_NOTEWORTHY = 50_000
 PRICE_WATCH_LINES = 10
 # FPL's own forecast of tonight's change, at the one level worth repeating:
-# "expected". Against a month of real changes (November and December 2026) that
-# level came true about nine nights in ten, and the one below it about one in
-# five. A change more than two days off is not tonight's, whatever it says.
+# "expected". Of the player forecasts made at that level on 31 nights in
+# November and December 2026, about nine in ten came true (148 of 164), and
+# about one in five at the level below. Nights when a deadline fell before the
+# change are left out of the nine in ten: they did worse, and no forecast is
+# shown on them.
 PRICE_CHANGE_EXPECTED = 5
-PRICE_CHANGE_DAYS = 2
+# Prices change at midnight in the UK, so the next change is never further off
+# than the night the clocks go back.
+LONGEST_NIGHT = timedelta(hours=25)
 FORECAST_NOTE = (
     "FPL's forecasts for tonight have come true about nine times in ten; they"
     " affect when to enter a move already decided, never whether to make it,"
@@ -406,6 +410,7 @@ def build_briefing(
     last_week: "LastWeek | None" = None,
     table: list[TeamRow] | None = None,
     earlier: str | None = None,
+    now: datetime | None = None,
 ) -> str:
     """The whole briefing as one plain-text string. Pure, but for a journal
     line when an optional part of it could not be written (:func:`_optional`).
@@ -441,6 +446,9 @@ def build_briefing(
     ``earlier`` is the section on the call made earlier this gameweek, written
     already (:func:`aigaffer.continuity.earlier_section`) and placed as it is
     before the candidates it is to be weighed against. None adds nothing.
+
+    ``now`` is the run's clock, which tells a price change still to come from
+    one that has just happened. It defaults to the real one, as ``today`` does.
 
     A draft — a run with no squad — is a different question and says so in
     its title: fifteen players from nothing, no bank to spend, no free
@@ -496,7 +504,9 @@ def build_briefing(
     # The market on a quiet day — or a payload from before the fields were
     # read — adds nothing, and the briefing stays byte-for-byte what it was.
     forecasts = _optional(
-        "price forecasts", lambda: _price_forecasts(inputs, solve, today or date.today()), {}
+        "price forecasts",
+        lambda: _price_forecasts(inputs, solve, now or datetime.now(timezone.utc)),
+        {},
     )
     watch = _price_watch(solve, board, forecasts)
     if watch is not None:
@@ -1034,7 +1044,7 @@ def _card_risks(player: Player, event: int) -> list[str]:
         if event > FIVE_BOOKINGS_UNTIL and (ban is None or ban <= 1):
             continue
         facts.append(
-            "FPL flags a suspension risk"
+            "FPL flags a suspension risk, a ban of unstated length"
             if note is None
             else f"on {int(note[1])} yellows, the next brings a {ban}-match ban"
         )
@@ -1400,7 +1410,7 @@ def _relevant(solve: "SolveResult", board: _Board) -> str:
 
 
 def _price_forecasts(
-    inputs: "PipelineInputs", solve: "SolveResult", today: date
+    inputs: "PipelineInputs", solve: "SolveResult", now: datetime
 ) -> dict[int, str]:
     """What FPL expects of tonight's price change, for the moves in hand.
 
@@ -1408,13 +1418,20 @@ def _price_forecasts(
     sells: those say when to enter a move. A fall for a man nobody is selling
     could only suggest selling him. And only a change that comes before the
     deadline, because after it the move is made or it never will be.
+
+    And only one that has not happened yet by the run's clock: for a moment
+    after midnight FPL still serves the payload from before it. The dates
+    cannot say so, since in summer the change and the evening before it fall
+    on one UTC day. A clock with no timezone is UTC, as a naive deadline is.
     """
     when = inputs.bootstrap.next_price_change
     if when is None or when >= inputs.event.deadline_time:
         return {}
-    when = when.astimezone(timezone.utc)
-    if not 0 <= (when.date() - today).days <= PRICE_CHANGE_DAYS:
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    if not timedelta(0) < when - now <= LONGEST_NIGHT:
         return {}
+    when = when.astimezone(timezone.utc)
     bought = {pid for plan in solve.plans for pid in plan.transfers_in}
     sold = {pid for plan in solve.plans for pid in plan.transfers_out}
     told = {}

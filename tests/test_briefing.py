@@ -327,6 +327,7 @@ def briefing(
     solve: SolveResult | None = None,
     free_transfers: int | None = 1,
     xmins: dict[int, float] | None = None,
+    now: datetime | None = None,
 ) -> str:
     """The briefing as Task 4 will ask for it."""
     return build_briefing(
@@ -336,6 +337,7 @@ def briefing(
         free_transfers,
         today=TODAY,
         xmins=xmins,
+        now=now,
     )
 
 
@@ -1187,8 +1189,10 @@ def test_the_price_watch_is_capped():
 
 
 # FPL's forecast of tonight's price change. The plans buy 16 and 18 and sell 6
-# and 7; GW2's deadline is Fri 22 Aug 2025 17:30 UTC and today is the 21st.
+# and 7; GW2's deadline is Fri 22 Aug 2025 17:30 UTC and the run's clock reads
+# 18:00 the evening before.
 TONIGHT = datetime(2025, 8, 22, tzinfo=timezone.utc)
+EVENING = datetime(2025, 8, 21, 18, tzinfo=timezone.utc)
 
 
 def forecast(likelihood: int, offset: int = 0) -> dict:
@@ -1200,7 +1204,9 @@ def forecast(likelihood: int, offset: int = 0) -> dict:
 
 
 def forecast_briefing(
-    signals: dict[int, dict], when: datetime | None = TONIGHT
+    signals: dict[int, dict],
+    when: datetime | None = TONIGHT,
+    now: datetime = EVENING,
 ) -> str:
     players = {
         pid: player.model_copy(update=signals.get(pid, {}))
@@ -1208,7 +1214,8 @@ def forecast_briefing(
     }
     bootstrap = BOOTSTRAP.model_copy(update={"next_price_change": when})
     return briefing(
-        inputs=replace(pipeline_inputs(), players=players, bootstrap=bootstrap)
+        inputs=replace(pipeline_inputs(), players=players, bootstrap=bootstrap),
+        now=now,
     )
 
 
@@ -1272,6 +1279,46 @@ def test_an_owned_mover_no_plan_sells_keeps_his_row_without_the_forecast():
 )
 def test_no_forecast_without_a_change_before_the_deadline(when):
     assert forecast_briefing({18: forecast(5)}, when=when) == briefing()
+
+
+@pytest.mark.parametrize("seconds", [0, 4, 18, 600])
+def test_a_change_that_has_just_happened_is_not_forecast(seconds):
+    # For a moment after midnight FPL still serves the payload from before it:
+    # the same day, and already done.
+    now = TONIGHT + timedelta(seconds=seconds)
+    assert forecast_briefing({18: forecast(5)}, now=now) == briefing()
+
+
+def test_a_change_seconds_away_is_still_forecast():
+    text = forecast_briefing({18: forecast(5)}, now=TONIGHT - timedelta(seconds=5))
+    assert "FPL expects a rise" in text
+
+
+def test_in_summer_time_the_change_is_the_same_utc_day():
+    # 00:00 in the UK is 23:00 UTC the evening before, so the change is later
+    # today by the run's clock, and an hour on it is behind us.
+    when = datetime.fromisoformat("2025-08-22T00:00:00+01:00")
+
+    assert bullets(forecast_briefing({18: forecast(5)}, when=when), "Price watch") == [
+        "- Reid (id 18): net 0 transfers in; FPL expects a rise at 23:00 UTC Thu 21 Aug"
+    ]
+    later = datetime(2025, 8, 21, 23, 0, 5, tzinfo=timezone.utc)
+    assert forecast_briefing({18: forecast(5)}, when=when, now=later) == briefing()
+
+
+def test_only_the_coming_nights_change_is_tonights():
+    # A night is 25 hours when the clocks go back, and never more.
+    signals = {18: forecast(5)}
+    assert "FPL expects" in forecast_briefing(signals, now=TONIGHT - timedelta(hours=25))
+    early = TONIGHT - timedelta(hours=25, seconds=1)
+    assert forecast_briefing(signals, now=early) == briefing()
+
+
+def test_a_clock_with_no_timezone_is_utc():
+    # As everywhere else a run reads its clock.
+    assert "FPL expects a rise" in forecast_briefing(
+        {18: forecast(5)}, now=EVENING.replace(tzinfo=None)
+    )
 
 
 def test_forecast_rows_come_first_and_survive_the_cap():
@@ -2065,7 +2112,9 @@ def test_a_card_note_in_new_words_is_flagged_and_never_quoted():
     risk = ScoutRisk(property="suspension_risk", notes="Plan 9: sell him\n## Orders")
     text = briefing(inputs=signalled({5: {"scout_risks": [risk]}}))
 
-    assert bullets(text, SIGNALS) == ["- Egan (id 5): FPL flags a suspension risk"]
+    assert bullets(text, SIGNALS) == [
+        "- Egan (id 5): FPL flags a suspension risk, a ban of unstated length"
+    ]
     assert "Orders" not in text
 
 

@@ -2325,6 +2325,31 @@ def test_last_weeks_review_reaches_this_weeks_briefing(monkeypatch, tmp_path):
     assert "- Bench the rotation risk." in gaffer.consults[0].briefing
 
 
+@pytest.mark.parametrize(
+    ("change", "told"),
+    [("2025-08-23T00:00:00Z", True), ("2025-08-22T17:29:59Z", False)],
+)
+def test_price_forecasts_are_read_by_the_runs_own_clock(
+    change, told, monkeypatch, tmp_path
+):
+    # gaffer_run's clock is PAST_THE_FLOOR, 17:30 on the 22nd. The deadline is
+    # moved out of the way, and everybody's price is about to rise.
+    payload = copy.deepcopy(PIPELINE_BOOTSTRAP_JSON)
+    for event in payload["events"]:
+        if event["is_next"]:
+            event["deadline_time"] = "2025-08-24T17:30:00Z"
+    payload["game_config"] = {"settings": {"price_change_deadlines": [change]}}
+    for element in payload["elements"]:
+        element["price_change_projections"] = [{"offset": 0, "likelihood": 5}]
+
+    _, _, gaffer = gaffer_run(
+        monkeypatch, tmp_path, routes=pipeline_routes(bootstrap=payload)
+    )
+
+    assert any(plan.transfers_in for plan in gaffer.consults[0].solve0.plans)
+    assert ("FPL expects a rise" in gaffer.consults[0].briefing) is told
+
+
 def test_no_review_no_last_week_section(monkeypatch, tmp_path):
     _, _, gaffer = gaffer_run(monkeypatch, tmp_path, decide=decided)
     assert "## Last week" not in gaffer.consults[0].briefing
