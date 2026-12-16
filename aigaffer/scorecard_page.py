@@ -35,47 +35,40 @@ PAGE = "README.md"
 START, END = "<!-- scorecard:start -->", "<!-- scorecard:end -->"
 
 # Each measure as (what is judged, what it is set against, how "better" is put,
-# how "worse" is, the unit of its weekly number).
+# how "worse" is).
 WORDS = {
-    "points": ("The team", "the average manager", "", "", "points a week"),
+    "points": ("The team", "the average manager", "", ""),
     "transfers": (
         "Transfers", "making none",
         "its transfers beat making none", "its transfers did worse than making none",
-        "points a week",
     ),
     "captain_premium": (
         "Captain", "the priciest attacker in the squad",
         "its captains beat the priciest attacker", "its captains did worse than the priciest attacker",
-        "points a week",
     ),
     "captain_planner": (
         "Captain", "the planner's captain",
         "its captains beat the planner's", "its captains did worse than the planner's",
-        "points a week",
     ),
     "gaffer_planner": (
         "The gaffer's changes", "the planner left alone",
         "the gaffer's changes beat the planner left alone",
         "the gaffer's changes did worse than the planner left alone",
-        "points a week",
     ),
     "eleven": (
         "The eleven", "its projected points",
         "the eleven scores more than it is projected to",
         "the eleven scores less than it is projected to",
-        "points a week",
     ),
     "minutes_ninety": (
         "Minutes calls", "saying 90 for everyone",
         "the gaffer's minutes calls are nearer than saying 90 for everyone",
         "the gaffer's minutes calls are further out than saying 90 for everyone",
-        "minutes a call",
     ),
     "minutes_model": (
         "Minutes calls", "the model's own minutes",
         "the gaffer's minutes calls are nearer than the model's",
         "the gaffer's minutes calls are further out than the model's",
-        "minutes a call",
     ),
 }
 # The table at the top; the others are under "More detail".
@@ -211,9 +204,12 @@ def _proven(season: _Season) -> str:
         stands = season.standing(measure)
         if stands is None or stands.verdict not in (BETTER, WORSE):
             continue
-        _, _, better, worse, unit = WORDS[measure]
+        _, _, better, worse = WORDS[measure]
         words = better if stands.verdict == BETTER else worse
-        found.append(f"{words}, by {abs(stands.mean):.1f} {unit}")
+        # The minutes section counts by the call and this by the week, and two
+        # figures for one thing are a puzzle: no figure here.
+        by = "" if measure.startswith("minutes") else f", by {abs(stands.mean):.1f} points a week"
+        found.append(words + by)
     words = "; ".join(found) + "." if found else NONE_PROVEN
     team = season.standing("points")
     # Said apart: the team is not only the bot's doing.
@@ -254,7 +250,7 @@ def _unscored(season: _Season) -> str:
         return ""
     return (
         f"{_weeks_named(season.unscored)}: not scored yet, because the numbers couldn't be"
-        " fetched. The totals here leave"
+        " fetched or didn't add up. The totals here leave"
         f" {'it' if len(season.unscored) == 1 else 'them'} out."
     )
 
@@ -307,7 +303,7 @@ def block(book: dict, state: str) -> str:
         f"{_doing(season)} {_sentence(_proven(season))}",
         _picture("points", _points_alt(season), where),
         _table(
-            ["", "Compared with", "Points so far", "Weeks that differed", "Proven?"],
+            ["", "Compared with", "Points so far", "Weeks the score differed", "Proven?"],
             _decision_rows(season, ("points", *DECISIONS), full=False),
         ),
         "The **planner** is the maths that picks the plan. The **gaffer** is the Claude agent"
@@ -403,7 +399,7 @@ def _decisions(season: _Season, drawn: bool) -> list[str]:
         " did better.",
         _table(
             ["Decision", "Compared with", "Total so far", "A week (likely range)",
-             "Weeks that differed", "Proven?"],
+             "Weeks the score differed", "Proven?"],
             _decision_rows(season, ("points", *DECISIONS), full=True),
         ),
     ]
@@ -510,40 +506,23 @@ def _minutes(season: _Season, drawn: bool) -> list[str]:
     ninety = sum(week["ninety"] for week in calls.values()) / n
     parts.append(
         "The gaffer can say how long a player will be on the pitch."
-        f" Over {_count(n, 'call')}, it was out by {miss:.1f} minutes on average. Saying 90 for"
-        f" every one of them would have been out by {ninety:.1f}."
+        f" Over {_count(n, 'call')}, the gaffer was out by {miss:.1f} minutes on average;"
+        f" saying 90 every time would have been out by {ninety:.1f}."
     )
-    stands = season.standing("minutes_model")
-    if stands is None:
+    with_model = [week for week in calls.values() if week["model_n"]]
+    if not with_model:
         parts.append(
             "The model's own minutes for the same players were first saved in GW16, so that"
             " comparison starts there."
         )
     else:
-        count = sum(week["model_n"] for week in calls.values())
-        own = sum(week["own"] for week in calls.values()) / count
-        model = sum(week["model"] for week in calls.values()) / count
+        count = sum(week["model_n"] for week in with_model)
+        own = sum(week["own"] for week in with_model) / count
+        model = sum(week["model"] for week in with_model) / count
         parts.append(
             f"On the {_count(count, 'call')} where the model's own minutes were saved, the gaffer"
             f" was out by {own:.1f} and the model by {model:.1f}."
         )
-    parts.append(
-        _table(
-            ["Minutes calls against", "Weeks", "Nearer by, a call, with each week counting once (likely range)", "Proven?"],
-            [
-                [
-                    WORDS[measure][1],
-                    str(found.weeks),
-                    f"{_signed(found.mean, 1)}"
-                    + ("" if found.low is None
-                       else f" ({_signed(found.low, 1)} to {_signed(found.high, 1)})"),
-                    PLAIN[found.verdict],
-                ]
-                for measure in ("minutes_ninety", "minutes_model")
-                if (found := season.standing(measure)) is not None
-            ],
-        )
-    )
     if drawn:
         parts.append(_picture("minutes", "How far out the minutes calls were, by week"))
     return parts

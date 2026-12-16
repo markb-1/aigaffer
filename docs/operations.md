@@ -48,7 +48,8 @@ page drawn from that file) and `state/reports/` (the diary).
 
 The scorecard is filled in by `auto` ticks with no report to send, for at most a
 minute each. A week the API wouldn't give is asked for again by a later tick.
-After six failures it waits until another week is scored. To score every week
+After six failures it waits until another week is scored. The count is kept in
+`state/eval/scorecard-tries.json`, which is not committed. To score every week
 again, delete `state/eval/scorecard.json`: the next quiet ticks rebuild it. Its
 block in the README sits between two marker comments. Remove them and the README
 is left alone.

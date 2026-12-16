@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 from aigaffer.backtest import _spearman as spearman
 from aigaffer.chips import BENCH_BOOST, CHIP_API_NAMES, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD
 from aigaffer.data.models import Bootstrap, EntryWeek, Fixture
-from aigaffer.detailed.snapshot import load_snapshots
+from aigaffer.detailed.snapshot import load_snapshot
 from aigaffer.evallog import EVAL_DIR, eval_path
 from aigaffer.executed import NO_CHIP, Executed, Verdict
 from aigaffer.recording import VERDICT_MODES
@@ -119,6 +119,12 @@ class WeekInputs:
     log: dict | None
     executed: Executed | None
     prices: dict[int, int]
+
+
+# The parts of a scored week, besides what it says of the measures.
+WEEK_KEYS = frozenset(
+    ("net", "average", "advised", "differs", "moves", "chip", "eleven", "pool", "calls")
+)
 
 
 @dataclass(frozen=True)
@@ -532,14 +538,7 @@ class _Advice:
         if fielded != fifteen:
             found.append("squad")
         elif self.record.get("bench"):
-            # The API serves a finished week with its substitutions made, each
-            # man in the other's place.
-            swapped = {went: came for came, went in entry.automatic_subs}
-            bench = [
-                swapped.get(pick.element, pick.element)
-                for pick in sorted(entry.picks, key=lambda pick: pick.position)
-                if pick.position > 11
-            ]
+            bench = _benched(entry)
             if set(bench) != set(self.record["bench"]):
                 found.append("eleven")
             elif bench != self.record["bench"]:
@@ -549,6 +548,33 @@ class _Advice:
         elif next((p.element for p in entry.picks if p.is_vice_captain), None) != self.vice:
             found.append("vice")
         return found
+
+
+def _benched(entry: EntryWeek) -> list[int]:
+    """The substitutes as they were entered, in order. The API serves a finished
+    week with its substitutions made, each man in the other's place."""
+    swapped = {went: came for came, went in entry.automatic_subs}
+    return [
+        swapped.get(pick.element, pick.element)
+        for pick in sorted(entry.picks, key=lambda pick: pick.position)
+        if pick.position > 11
+    ]
+
+
+def fielded_points(entry: EntryWeek, positions: dict[int, int], actual: Actual) -> int:
+    """The team as entered, scored by the rules everything here is scored by,
+    its chip counted and its hits not: FPL's own total, or ``actual`` is not
+    what the week's players did."""
+    bench = _benched(entry)
+    fifteen = [pick.element for pick in entry.picks]
+    captain = next(pick.element for pick in entry.picks if pick.is_captain)
+    vice = next(pick.element for pick in entry.picks if pick.is_vice_captain)
+    armband = armband_points(captain, vice, actual)
+    if entry.active_chip == CHIP_API_NAMES[BENCH_BOOST]:
+        return points_of(fifteen, actual) + armband
+    lineup = Lineup(xi=sorted(set(fifteen) - set(bench)), captain=captain, vice=vice, bench=bench)
+    points = autosub_points(lineup, positions, actual)
+    return points + (armband if entry.active_chip == CHIP_API_NAMES[TRIPLE_CAPTAIN] else 0)
 
 
 def _lineup(fifteen: set[int] | list[int], bench: list[int], captain: int, vice: int) -> Lineup:
@@ -657,6 +683,11 @@ def standing(values: list[float]) -> Standing | None:
 # --- the file -----------------------------------------------------------------
 
 BOOK = "scorecard.json"
+# How often each week has failed, kept beside it and never committed: what a
+# scheduler had trouble fetching is its own affair, and two of them committing
+# different counts would be a conflict over nothing. The committed file says
+# only which weeks are scored, so the same weeks are the same bytes.
+TRIES = "scorecard-tries.json"
 # A change to what a week records is a new version: the file is then built
 # again from the stored records, which are all still there.
 VERSION = 1
@@ -667,42 +698,52 @@ BOOK_IN_REPO = f"state/{EVAL_DIR}/{BOOK}"
 def read_book(path: Path) -> dict:
     """The weeks scored so far. A file that is not there, cannot be read or is
     another version's is an empty one: every week in it can be scored again."""
-    empty = {"v": VERSION, "weeks": {}, "tries": {}}
+    empty = {"v": VERSION, "weeks": {}}
     try:
         book = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return empty
     if not isinstance(book, dict) or book.get("v") != VERSION:
         return empty
-    weeks, tries = book.get("weeks"), book.get("tries")
+    weeks = book.get("weeks")
+    if not isinstance(weeks, dict):
+        return empty
     return {
         "v": VERSION,
-        "weeks": {
-            gw: week
-            for gw, week in (weeks if isinstance(weeks, dict) else {}).items()
-            if gw.isdigit() and isinstance(week, dict) and {"diff", "missing"} <= week.keys()
-        },
-        "tries": {
-            gw: n
-            for gw, n in (tries if isinstance(tries, dict) else {}).items()
-            if isinstance(n, int)
-        },
+        "weeks": {gw: week for gw, week in weeks.items() if gw.isdigit() and _whole(week)},
     }
+
+
+def _whole(week: object) -> bool:
+    """Has ``week`` every part the page reads? One that has not is scored again."""
+    if not isinstance(week, dict):
+        return False
+    diff, missing = week.get("diff"), week.get("missing")
+    if not isinstance(diff, dict) or not isinstance(missing, dict):
+        return False
+    return not diff or ("points" in diff and WEEK_KEYS <= week.keys())
+
+
+def read_tries(path: Path) -> dict[str, int]:
+    """How often each week has failed here; none, when that cannot be read."""
+    try:
+        tries = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(tries, dict):
+        return {}
+    return {gw: n for gw, n in tries.items() if gw.isdigit() and isinstance(n, int)}
 
 
 def _book_text(book: dict) -> str:
     """A week a line, in order, so that a new week is one line of a diff."""
 
-    def rows(items: dict) -> str:
-        lines = [
-            f"{json.dumps(gw)}: {json.dumps(items[gw], allow_nan=False)}"
-            for gw in sorted(items, key=int)
-        ]
-        return "{\n" + ",\n".join(lines) + "\n}" if lines else "{}"
-
-    return (
-        f'{{"v": {book["v"]}, "tries": {rows(book["tries"])}, "weeks": {rows(book["weeks"])}}}\n'
-    )
+    weeks = book["weeks"]
+    lines = [
+        f"{json.dumps(gw)}: {json.dumps(weeks[gw], allow_nan=False)}"
+        for gw in sorted(weeks, key=int)
+    ]
+    return f'{{"v": {book["v"]}, "weeks": {{\n' + ",\n".join(lines) + "\n}}\n"
 
 
 def write_if_changed(path: Path, text: str) -> None:
@@ -722,6 +763,8 @@ def write_if_changed(path: Path, text: str) -> None:
 # The whole tick's time for requests. The state lock is held meanwhile, and the
 # next report must never wait for a scorecard.
 BUDGET_SECONDS = 60.0
+# And for asking the peer a second time, which a slow API must not use up.
+CHECK_SECONDS = 15.0
 # After this many failures a week waits until another has been scored, then has
 # as many again: a broken week is not asked about every hour for ever.
 MAX_TRIES = 6
@@ -735,6 +778,10 @@ PEER_AHEAD = "scorecard: the peer scheduler has scored since — standing down"
 
 class TimeUp(Exception):
     """The tick's time for requests has run out."""
+
+
+class Unusable(Exception):
+    """The API answered, and the answer cannot be right."""
 
 
 class _Budget:
@@ -783,22 +830,30 @@ def scorecard_tick(
 
     ``client``'s bootstrap is the tick's own, already fetched; with no week due
     nothing else is asked. ``behind`` says whether the peer scheduler has moved
-    the file on since this checkout was made, when scoring here would only make
-    a conflict of it. Errors are printed by type: a message can carry a URL,
+    the file on since this checkout was made, when writing here would only make
+    a conflict of it: asked before the scoring, to save it, and again before the
+    writing, because the scoring can take a minute. A tick that scores nothing
+    changes nothing that is committed. Errors are printed by type: a message can carry a URL,
     and a URL the team.
     """
     try:
         budget = _Budget(seconds)
         bootstrap = budget.ask(client.bootstrap)
         path = cfg.state_dir / EVAL_DIR / BOOK
-        book = read_book(path)
-        if _next_due(book, _finals(bootstrap), set()) is not None:
+        tries_path = path.with_name(TRIES)
+        book, tries = read_book(path), read_tries(tries_path)
+        if _next_due(book, tries, _finals(bootstrap), set()) is not None:
             if behind is not None and budget.ask(behind):
                 print(PEER_AHEAD)
                 return
-            _score_due(_Records(cfg, client, store, bootstrap, budget), book)
-            if book["weeks"] or book["tries"]:
+            before = dict(tries)
+            if _score_due(_Records(cfg, client, store, bootstrap, budget), book, tries):
+                if behind is not None and _Budget(CHECK_SECONDS).ask(behind):
+                    print(PEER_AHEAD)
+                    return
                 write_if_changed(path, _book_text(book))
+            if tries != before:
+                write_if_changed(tries_path, json.dumps(tries, sort_keys=True) + "\n")
     except Exception as error:  # the scorecard is a luxury; the tick is not
         print(SKIPPED.format(reason=type(error).__name__))
         return
@@ -817,29 +872,32 @@ def _finals(bootstrap: Bootstrap) -> list[int]:
     return [event.id for event in bootstrap.events if event.finished and event.data_checked]
 
 
-def _next_due(book: dict, finals: list[int], seen: set[int]) -> int | None:
+def _next_due(
+    book: dict, tries: dict[str, int], finals: list[int], seen: set[int]
+) -> int | None:
     """The week to score next: one that has failed least, the newest of those."""
     due = [
         gw
         for gw in finals
         if str(gw) not in book["weeks"]
         and gw not in seen
-        and book["tries"].get(str(gw), 0) < MAX_TRIES
+        and tries.get(str(gw), 0) < MAX_TRIES
     ]
-    return min(due, key=lambda gw: (book["tries"].get(str(gw), 0), -gw), default=None)
+    return min(due, key=lambda gw: (tries.get(str(gw), 0), -gw), default=None)
 
 
-def _score_due(records: "_Records", book: dict) -> None:
-    """Every week due, into ``book``, until one cannot be had from the API."""
+def _score_due(records: "_Records", book: dict, tries: dict[str, int]) -> int:
+    """Every week due, into ``book``, until one cannot be had from the API; the
+    failures into ``tries``. How many were scored."""
     try:
         records.open()
     except Exception as error:
         print(SKIPPED.format(reason=type(error).__name__))
-        return
+        return 0
     finals, seen, scored = _finals(records.bootstrap), set(), 0
     # Final, and not in the team's own history yet: a moment to wait.
     seen.update(gw for gw in finals if gw > records.last_entered)
-    while (gw := _next_due(book, finals, seen)) is not None:
+    while (gw := _next_due(book, tries, finals, seen)) is not None:
         seen.add(gw)
         key = str(gw)
         try:
@@ -847,19 +905,19 @@ def _score_due(records: "_Records", book: dict) -> None:
         except Exception as error:
             # Time used up by the weeks before it is not a fault of this one's.
             if not (isinstance(error, TimeUp) and scored):
-                book["tries"][key] = book["tries"].get(key, 0) + 1
+                tries[key] = tries.get(key, 0) + 1
             print(STOPPED.format(gw=gw, reason=type(error).__name__))
-            return
+            return scored
         try:
             book["weeks"][key] = score_week(answers) if answers else _not_entered()
         except Exception as error:
-            book["tries"][key] = book["tries"].get(key, 0) + 1
+            tries[key] = tries.get(key, 0) + 1
             print(UNSCORED.format(gw=gw, reason=type(error).__name__))
             continue
         scored += 1
-        book["tries"] = {
-            other: n for other, n in book["tries"].items() if other != key and n < MAX_TRIES
-        }
+        for other in [w for w, n in tries.items() if w == key or n >= MAX_TRIES]:
+            del tries[other]
+    return scored
 
 
 def _not_entered() -> dict:
@@ -886,6 +944,8 @@ class _Records:
         history = self.budget.ask(self.client.season_history, self.cfg.team_id)
         self.entered = {row.event for row in history}
         self.fixtures = self.budget.ask(self.client.fixtures)
+        if not self.fixtures:
+            raise Unusable
 
     @property
     def last_entered(self) -> int:
@@ -893,7 +953,8 @@ class _Records:
 
     def ask(self, gw: int) -> WeekInputs | None:
         """Everything ``gw`` is scored from; None when no team was entered. Any
-        request that fails is raised: a week is scored whole or not at all."""
+        request that fails is raised, and so is an answer that cannot be right:
+        a week is scored whole or not at all, and once."""
         if gw not in self.entered:
             return None
         event = self.events[gw]
@@ -909,12 +970,18 @@ class _Records:
             if fixture.event == gw
             for team in (fixture.team_h, fixture.team_a)
         )
+        if not matches:
+            raise Unusable
+        actual = {pid: (stats.minutes, stats.total_points) for pid, stats in live.items()}
+        # The one sum that can be checked: the team's points are FPL's to say.
+        if fielded_points(entry, self.positions, actual) != entry.points:
+            raise Unusable
         week = WeekInputs(
             gw=gw,
             average=event.average_entry_score,
             entry=entry,
             before=before,
-            actual={pid: (stats.minutes, stats.total_points) for pid, stats in live.items()},
+            actual=actual,
             games={player.id: matches[player.team] for player in self.bootstrap.elements},
             positions=self.positions,
             verdict=verdict,
@@ -942,17 +1009,28 @@ class _Records:
     def _snapshot(self, gw: int, verdict: Verdict | None) -> dict | None:
         if verdict is None:
             return None
-        try:
-            found = load_snapshots(self.cfg.state_dir, gw)
-        except (OSError, ValueError):
-            return None
-        return next((snapshot for snapshot in found if snapshot["mode"] == verdict.mode), None)
+        return _sound(
+            lambda: load_snapshot(self.cfg.state_dir, gw, verdict.mode),
+            lambda snapshot: (
+                snapshot["captain"],
+                snapshot["vice"],
+                snapshot["decision"].get("chip"),
+                snapshot["plans"].get(snapshot["chosen"]),
+                [(row["x"].get(gw, 0.0) + 0.0, row["pr"] + 0) for row in snapshot["players"].values()],
+            ),
+        )
 
     def _log(self, gw: int) -> dict | None:
-        try:
-            return json.loads(eval_path(self.cfg.state_dir, gw).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        return _sound(
+            lambda: json.loads(eval_path(self.cfg.state_dir, gw).read_text(encoding="utf-8")),
+            lambda log: (
+                datetime.fromisoformat(log["ts"]) - datetime.fromisoformat(log["deadline_at"]),
+                log["health"]["run_seconds"] + 0,
+                [log["decided"][key] for key in ("in", "out", "chip", "captain", "vice")],
+                [(int(pid), forecast, owned) for pid, (forecast, owned) in log["fpl"].items()],
+                log["planner"].get("fh"),
+            ),
+        )
 
     def _prices(self, week: WeekInputs) -> dict[int, int]:
         """The attackers' prices that week, from their own histories, when no
@@ -965,7 +1043,21 @@ class _Records:
         prices = {}
         for pid in _known(advice.attackers) or []:
             rows = self.budget.ask(self.client.element_history, pid)
+            if not rows:  # everyone who was in a team has a season to show
+                raise Unusable
             known = [r for r in rows if r.round <= week.gw and r.value is not None]
             if known:
                 prices[pid] = max(known, key=lambda row: row.round).value
         return prices
+
+
+def _sound(load: Callable, read: Callable) -> dict | None:
+    """What ``load`` finds, if ``read`` can get out of it all that is used here.
+    These are records a run left behind as a courtesy: one that is missing,
+    damaged or of another shape is none at all, and must not cost the week."""
+    try:
+        found = load()
+        read(found)
+    except Exception:
+        return None
+    return found

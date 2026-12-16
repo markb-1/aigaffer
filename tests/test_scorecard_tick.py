@@ -7,6 +7,7 @@ import subprocess
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -15,6 +16,7 @@ from aigaffer import __main__ as cli
 from aigaffer import scorecard as sc
 from aigaffer import scorecard_page
 from aigaffer.data.models import Bootstrap, Fixture, GwHistory, HistoryRow, LiveStats
+from aigaffer.detailed.snapshot import snapshot_path
 from aigaffer.peer import checkout_behind
 from aigaffer.scorecard import scorecard_tick
 from aigaffer.store import Store
@@ -89,7 +91,8 @@ class Api:
 
     def live(self, gw):
         self._answer("live", gw)
-        return {pid: LiveStats(minutes=90, total_points=2) for pid in POSITIONS}
+        # Player 10 starts and has no armband: the team's points are 24 and gw.
+        return {pid: LiveStats(minutes=90, total_points=2 + gw * (pid == 10)) for pid in POSITIONS}
 
     def entry_week(self, team, gw):
         assert team == TEAM
@@ -130,6 +133,10 @@ def world(tmp_path):
         @property
         def book(self):
             return json.loads(self.path.read_text(encoding="utf-8"))
+
+        @property
+        def tries(self):
+            return sc.read_tries(self.path.with_name(sc.TRIES))
 
         def files(self):
             return {p.relative_to(self.root).as_posix(): p.read_bytes()
@@ -200,13 +207,13 @@ def test_the_first_error_ends_the_tick_and_the_week_is_left_to_ask_again(world, 
     world.tick(api)
     # Newest first: 3 was scored, 2 failed, 1 was not asked about.
     assert set(world.book["weeks"]) == {"3"}
-    assert world.book["tries"] == {"2": 1}
+    assert world.tries == {"2": 1}
     assert ("live", 1) not in api.asked
     out = capsys.readouterr().out
     assert "ConnectError" in out and str(TEAM) not in out
 
     world.tick(Api())
-    assert set(world.book["weeks"]) == {"1", "2", "3"} and world.book["tries"] == {}
+    assert set(world.book["weeks"]) == {"1", "2", "3"} and world.tries == {}
 
 
 def test_one_price_that_fails_leaves_no_permanent_gap(world):
@@ -246,7 +253,100 @@ def test_nothing_shared_means_nothing_tried(world):
     api = Api()
     api.broken["fixtures"] = down()
     world.tick(api)
+    assert not world.path.exists() and world.tries == {}
+
+
+def committed(world):
+    """The world's root as a clean checkout, with this repository's ignores."""
+    (world.root / ".gitignore").write_text(Path(".gitignore").read_text(encoding="utf-8"), encoding="utf-8")
+    git("init", "-q", cwd=world.root)
+    git("add", ".", cwd=world.root)
+    git("commit", "-qm", "start", cwd=world.root)
+
+
+def dirt(world) -> str:
+    return subprocess.run(["git", "status", "--porcelain"], cwd=world.root, capture_output=True, text=True, check=True).stdout
+
+
+@pytest.mark.parametrize("already", [0, 2], ids=["first-fill", "one-week-due"])
+def test_a_tick_that_could_score_nothing_leaves_nothing_to_commit(world, already):
+    if already:
+        world.tick(Api(finals=already))
+    committed(world)
+    api = Api()
+    api.broken["live"] = down()
+    world.tick(api)
+    assert world.tries == {"3": 1}
+    assert dirt(world) == ""
+
+
+@pytest.mark.parametrize("text", ["{half", "[]", '{"3": "x", "a": 1}'])
+def test_a_count_of_failures_that_cannot_be_read_is_none(world, text):
+    world.path.parent.mkdir(parents=True)
+    world.path.with_name(sc.TRIES).write_text(text, encoding="utf-8")
+    world.tick(Api())
+    assert set(world.book["weeks"]) == {"1", "2", "3"}
+
+
+# --- answers that are not errors and not answers either ---------------------
+
+
+def test_points_that_do_not_add_up_to_the_teams_own_are_asked_for_again(world, capsys):
+    api = Api()
+    real = api.live
+    api.live = lambda gw: {} if gw == 3 else real(gw)
+    world.tick(api)
+    assert not world.path.exists() and world.tries == {"3": 1}
+    assert "Unusable" in capsys.readouterr().out
+    world.tick(Api())
+    assert set(world.book["weeks"]) == {"1", "2", "3"}
+
+
+@pytest.mark.parametrize("chip", [None, "3xc", "bboost"])
+def test_the_teams_points_are_checked_by_the_games_own_rules(chip):
+    # 12 (captain) and 14 miss; 6 and 7 come on, 6 for 5 points. The vice, 13,
+    # wears the armband. With a bench boost nobody needs to come on.
+    actual = {pid: (90, 2) for pid in POSITIONS} | {12: (0, 0), 14: (0, 0), 6: (90, 5)}
+    expected = {None: 8 * 2 + 2 + 5 + 2 + 2, "3xc": 8 * 2 + 2 + 5 + 2 + 4, "bboost": 12 * 2 + 5 + 2}[chip]
+    # The API serves the subs made, and the armband where it was entered.
+    subbed = dict(xi=[1, 3, 4, 5, 8, 9, 10, 11, 6, 13, 7], bench=[2, 12, 14, 15], subs=[(6, 12), (7, 14)])
+    given = entry(points=0, chip=chip, **({} if chip == "bboost" else subbed))
+    assert sc.fielded_points(given, POSITIONS, actual) == expected
+
+
+def test_no_fixtures_is_an_answer_to_ask_for_again(world):
+    api = Api()
+    api.fixtures = lambda: []
+    world.tick(api)
     assert not world.path.exists()
+
+
+def test_fixtures_without_the_weeks_own_are_too(world):
+    api = Api()
+    api.fixtures = lambda: [Fixture(id=1, event=12, team_h=1, team_a=2)]
+    world.tick(api)
+    assert not world.path.exists() and world.tries == {"3": 1}
+
+
+def test_an_empty_price_history_is_not_a_price_nobody_knows(world):
+    api = Api()
+    real = api.element_history
+    api.element_history = lambda pid: [] if pid == 9 else real(pid)
+    world.tick(api)
+    assert not world.path.exists() and world.tries == {"3": 1}
+
+
+@pytest.mark.parametrize("text", ["{}", "[]", "5", "{half", '{"players": {"1": {}}, "plans": {}}', '{"fpl": 3}'])
+def test_a_malformed_record_of_the_runs_is_as_good_as_none(world, text):
+    world.tick(Api())
+    without = world.book
+    world.path.unlink()
+    (world.root / "state" / "eval" / "gw3.json").write_text(text, encoding="utf-8")
+    snapshot = snapshot_path(world.root / "state", 3, "deadline")
+    snapshot.parent.mkdir(parents=True, exist_ok=True)
+    snapshot.write_text(text, encoding="utf-8")
+    world.tick(Api())
+    assert world.book == without
 
 
 # --- when it is slow --------------------------------------------------------
@@ -261,7 +361,7 @@ def test_a_request_that_hangs_does_not_hold_the_tick(world, capsys):
     took = time.monotonic() - started
     release.set()
     assert took < 2
-    assert world.book["weeks"] == {} and world.book["tries"] == {"3": 1}
+    assert not world.path.exists() and world.tries == {"3": 1}
     assert "TimeUp" in capsys.readouterr().out
 
 
@@ -285,7 +385,7 @@ def test_a_slow_api_fills_the_weeks_over_several_ticks(world):
     world.tick(Slow(), seconds=0.4)
     some = set(world.book["weeks"])
     assert "3" in some and len(some) < 3
-    assert world.book["tries"] == {}, "running out of time is not the week's fault"
+    assert world.tries == {}, "running out of time is not the week's fault"
     for _ in range(3):
         world.tick(Slow(), seconds=0.4)
     assert set(world.book["weeks"]) == {"1", "2", "3"}
@@ -304,7 +404,7 @@ def test_a_week_that_cannot_be_scored_costs_itself_alone(world, monkeypatch, cap
 
     monkeypatch.setattr(sc, "score_week", wrong_once)
     world.tick(Api())
-    assert set(world.book["weeks"]) == {"1", "3"} and world.book["tries"] == {"2": 1}
+    assert set(world.book["weeks"]) == {"1", "3"} and world.tries == {"2": 1}
     out = capsys.readouterr().out
     assert "KeyError" in out and "secret words" not in out
 
@@ -326,7 +426,7 @@ def test_a_page_that_failed_is_drawn_by_the_next_quiet_tick(world, monkeypatch, 
     assert (world.root / "state" / "scorecard" / "README.md").exists()
 
 
-@pytest.mark.parametrize("text", ["{half a fi", "[]", '{"v": 1}', '{"v": 0, "weeks": {"1": {}}}', '{"v": 1, "weeks": {"3": 5}}'])
+@pytest.mark.parametrize("text", ["{half a fi", "[]", '{"v": 1}', '{"v": 1, "weeks": {"3": {"diff": {"points": 4}, "missing": {}}}}', '{"v": 0, "weeks": {"1": {}}}', '{"v": 1, "weeks": {"3": 5}}'])
 def test_a_file_that_cannot_be_used_is_built_again(world, text):
     world.path.parent.mkdir(parents=True)
     world.path.write_text(text, encoding="utf-8")
@@ -363,6 +463,30 @@ def test_a_checkout_the_peer_has_moved_past_stands_down(world, capsys):
     world.tick(api, behind=lambda: True)
     assert api.asked == [("bootstrap",)] and not world.path.exists()
     assert "scorecard: the peer scheduler has scored since" in capsys.readouterr().out
+
+
+def test_the_peer_is_asked_again_before_anything_is_written(world, capsys):
+    answers = iter([False, True])
+    world.tick(Api(), behind=lambda: next(answers))
+    assert not world.path.exists() and not (world.root / "state" / "scorecard").exists()
+    assert "the peer scheduler has scored since" in capsys.readouterr().out
+
+
+def test_the_second_question_has_time_of_its_own(world):
+    release, asked = threading.Event(), []
+    api = Api()
+    api.broken[("live", 2)] = release.wait
+    world.tick(api, behind=lambda: asked.append(1) or False, seconds=0.5)
+    release.set()
+    assert len(asked) == 2 and set(world.book["weeks"]) == {"3"}
+
+
+def test_a_tick_that_scored_nothing_has_nothing_to_ask_about(world):
+    asked = []
+    api = Api()
+    api.broken["live"] = down()
+    world.tick(api, behind=lambda: asked.append(1) or False)
+    assert len(asked) == 1
 
 
 def test_the_peer_is_not_asked_when_no_week_is_due(world):
@@ -414,6 +538,19 @@ def test_behind_is_a_difference_between_the_branch_and_the_checkout(tmp_path):
     git("pull", "-q", "origin", "main", cwd=backup)
     (backup / "state" / "eval" / "scorecard.json").write_text("{1}")
     assert checkout_behind(backup, "state/eval/scorecard.json") is False
+
+
+def test_the_fetch_is_cut_short_well_inside_the_ticks_time(monkeypatch, tmp_path):
+    allowed = []
+
+    def slow(args, **kwargs):
+        allowed.append(kwargs["timeout"])
+        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    assert checkout_behind(tmp_path, "x") is False
+    assert allowed == [10]
+    assert allowed[0] < sc.CHECK_SECONDS < sc.BUDGET_SECONDS
 
 
 def test_a_peer_that_cannot_be_asked_is_not_ahead(tmp_path, capsys):

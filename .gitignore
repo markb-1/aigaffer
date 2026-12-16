@@ -29,6 +29,10 @@ reports/.*.tmp
 # The deadline run's evaluation record, interrupted the same way (write_eval).
 state/eval/.*.tmp
 
+# The scorecard's own count of weeks it could not fetch (aigaffer.scorecard):
+# one scheduler's trouble, and a conflict if two of them committed it.
+state/eval/scorecard-tries.json
+
 # The scorecard's page and the README's block, the same (write_if_changed).
 state/scorecard/.*.tmp
 /.README.md.tmp

@@ -21,8 +21,8 @@ def scored(points=5, *, gw=None, missing=None, **changes) -> dict:
     return {**base, **changes}
 
 
-def book(*weeks, first=1, tries=None) -> dict:
-    return {"v": 1, "tries": tries or {}, "weeks": {str(first + i): w for i, w in enumerate(weeks)}}
+def book(*weeks, first=1) -> dict:
+    return {"v": 1, "weeks": {str(first + i): w for i, w in enumerate(weeks)}}
 
 
 def ups(measure, values, **rest):
@@ -182,7 +182,21 @@ def calls(n=5, miss=70, ninety=75, model_n=0, model=0, own=0):
 
 def test_minutes_calls_stand_beside_calling_everyone_at_ninety():
     detail = full_page(book(scored(calls=calls(5, 70, 60)), scored(calls=calls(5, 80, 90)))).split("## More detail")[1]
-    assert "15.0" in detail and "10 calls" in detail
+    section = detail.split("### Minutes calls")[1].split("###")[0]
+    assert "Over 10 calls, the gaffer was out by 15.0 minutes on average" in section
+    assert "90 every time would have been out by 15.0" in section
+    assert "|" not in section and "Nearer" not in section
+
+
+def test_proven_minutes_calls_give_no_second_figure_to_square():
+    weeks = [scored(5 * (-1) ** i, diff={"minutes_ninety": v}, calls=calls()) for i, v in enumerate(CLEAR)]
+    text = opening(full_page(book(*weeks)))
+    assert "minutes calls are nearer than saying 90 for everyone." in text
+
+
+def test_the_column_counts_weeks_the_score_differed():
+    for text in (full_page(book(scored())), block(book(scored()), "state")):
+        assert "Weeks the score differed" in text and "Weeks that differed" not in text
 
 
 def test_weeks_are_listed_with_the_reason_for_each_gap():

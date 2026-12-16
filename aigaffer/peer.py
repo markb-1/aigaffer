@@ -69,6 +69,11 @@ def peer_has_run(repo: Path, gw: int, mode: str) -> bool:
             path.unlink(missing_ok=True)
 
 
+# The question below is asked by a tick that has a minute in all, and a fetch
+# left running would still be there when the runner's own git starts.
+BEHIND_TIMEOUT_SECONDS = 10
+
+
 def checkout_behind(repo: Path, path: str) -> bool:
     """Whether the peer has pushed a ``path`` this checkout does not have.
 
@@ -78,7 +83,7 @@ def checkout_behind(repo: Path, path: str) -> bool:
     checkout's own. Fails open, like every question here.
     """
     try:
-        _git(repo, "fetch", "-q", REMOTE, BRANCH)
+        _git(repo, "fetch", "-q", REMOTE, BRANCH, timeout=BEHIND_TIMEOUT_SECONDS)
         theirs = _blob(repo, "FETCH_HEAD", path)
         if theirs is None or theirs == _blob(repo, "HEAD", path):
             return False
@@ -98,12 +103,14 @@ def _blob(repo: Path, commit: str, path: str) -> str | None:
     return listed[2] if listed else None
 
 
-def _git(repo: Path, *args: str, input: bytes | None = None) -> bytes:
+def _git(
+    repo: Path, *args: str, input: bytes | None = None, timeout: float = TIMEOUT_SECONDS
+) -> bytes:
     done = subprocess.run(
         ["git", "-C", str(repo), *args],
         check=True,
         capture_output=True,
-        timeout=TIMEOUT_SECONDS,
+        timeout=timeout,
         input=input,
         # Never a prompt: a tick with nobody at the keyboard waits out the
         # timeout on one, and a claim is never worth that.
