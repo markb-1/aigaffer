@@ -303,9 +303,10 @@ can do four things and nothing else.
    - the solver's eleven;
    - the candidate plans, numbered by the ids he will finalize by;
    - the Chip EV panel and the chip calendar;
-   - FPL's own notes on those players: who is a booking from a ban, loan weeks
-     they can't play, and who takes penalties, corners and free kicks. It's
-     background: set pieces are already in the xP;
+   - FPL's own notes on the squad and every player a plan buys or sells: who
+     is a booking from a ban, loan weeks they can't play, and who takes
+     penalties, corners and free kicks. It's background: set pieces are
+     already in the xP;
    - a ten-player watchlist and a price watch, with FPL's forecast of tonight's
      price change for a player a plan buys or sells;
    - the research list: every player any plan holds, buys or sells;
