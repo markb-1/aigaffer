@@ -1,4 +1,4 @@
-# AI Gaffer — GW16 early look
+# AI Gaffer — GW16 scout
 
 ## ⚡ TRIPLE CAPTAIN THIS WEEK — play it in the app before the deadline
 
@@ -6,6 +6,7 @@ Deadline: Sat 19 Dec 2026 11:00 UTC
 
 ## Do this
 
+Same call as Tuesday's early look.
 ⏰ Make these by Sat 19 Dec 2026 11:00 UTC — GW16
 PLAY TRIPLE CAPTAIN
 SELL Konsa (DEF ARS £4.6m) → BUY Silva (DEF BOU £5.2m)
@@ -19,48 +20,47 @@ Set lineup: Silva starts — see the XI below
 Konsa → Silva · DEF · £5.2m
 ```
 GW  Out       In
-16  MUN  3.3  COV  5.3
+16  MUN  0.9  COV  5.3
 17  cry  3.2  tot  4.5
 18  ful  3.2  cry  4.7
 19  IPS  3.6  AVL  4.5
 20  BRE  3.1  bha  4.0
 21  hul  3.0  IPS  5.4
-=       19.5      28.3
+=       17.1      28.3
 ```
-- +2.0 this week, +8.8 over 6 weeks
+- +4.3 this week, +11.2 over 6 weeks
 - Next best: Mendy 26.7 (£4.1m), Branthwaite 25.9 (£5.5m)
 - 3 from Bournemouth now: Hill, Silva, Tavernier
 
 ## The Gaffer's view
 
 WHAT I DID
-I sold Konsa and bought Silva (Bournemouth, £5.2m) with one free transfer. That takes no hit and still carries free transfers forward. I played the Triple Captain on Haaland for Man City v Hull at home, with Groß as vice-captain.
+One free transfer: Konsa (ARS) out, Silva (BOU, £5.2m) in. We keep one free transfer, so 3 carry into next week, when the solver plans the Wildcard. Haaland is captain with the Triple Captain chip, home to Hull. Groß is vice. This is the same call I gave you on Tuesday.
 
 WHAT I LEARNED
-- Searches: my first batch of searches broke on a coding error and used up most of the turn's allowance. The rest of the run turned up little.
-- Konsa: I found nothing on why he played 0 minutes in GW15, his second 0 in three matches, and 199k managers are selling him. Last week's review said to cut him hard after he was dropped, so I would not count on him. He wasn't in the XI anyway.
-- Mbeumo: he spoke to the press this week about United's relegation fight, with no word of an injury.
-- Brighton: a match preview lists Dunk, Mitoma, Ferguson, Yalcouyé and Yohanna as unavailable for Brighton v Ipswich. None of them are ours, and with Dunk out, Vuskovic's place looks no weaker.
-- Leeds: a local report credits Muharemović with helping keep a clean sheet in the 0-0 at Anfield, so he looks a regular.
-- Brentford: Lewis-Potter starred in the 2-0 win at Fulham.
-- Not checked: I found nothing current on N.Jackson (Villa), Gibbs-White (Forest) or Calvert-Lewin (Leeds). I left them on the model's minutes, so treat those three as unverified.
-- Minutes changed: only Tavernier, from 71 to 78. That carries over an earlier run's fresh entry that he is a regular starter.
-- Silva: the earlier run listed him as nailed on 14 Dec, and he has played 90 minutes in each of his last five.
+- Konsa: Arsenal's team news and FPL notes for the 13 Dec win over Bournemouth say Saliba replaced him after a poor midweek game, and Konsa stayed on the bench. With Saliba back in favour, I cut Konsa from 54 to 15 expected minutes. That confirms the reason to sell him rather than being new news.
+- N.Jackson: hat-trick and 90 minutes in Villa's 6-0 win at Coventry. Raised from 75 to 80.
+- Calvert-Lewin: has started every Leeds league game. Set to 88 (was 87).
+- Tavernier: carried over the earlier 78-minute estimate (was 71).
+- Gibbs-White: no injury news, so I left him alone. There is transfer gossip but nothing that affects minutes.
+- Mbeumo: no team news found, left as he was.
+- Silva: last checked as nailed on 14 Dec, and that entry stands.
+
+I didn't find a press-conference quote on Haaland this week, so I'm relying on his run of 90-minute games. I also had no team news for Brighton or Brentford beyond injury lists that didn't name our players.
 
 WHY THIS PLAN
-On the numbers, the transfer beats rolling by only 0.4. That alone would not be a reason to move. What tips it is Konsa himself: he has been dropped twice in three games and his price is falling. The solver's road ahead sells him next week even if we roll now. Silva is a nailed starter on a cheap fixture run, and Bournemouth host Coventry, whose defence is the worst in the league (1.52 on the model's ratings), so it makes sense to make the move now. The ownership trend on Konsa means waiting could also cost us another £0.1m.
+After the re-solve, plan 4 (the Konsa-for-Silva swap) is 0.3 ahead of rolling. On points alone that's noise. The case is Konsa: he has lost his place to Saliba and his price is falling. Silva is a 90-minute starter for Bournemouth at home to Coventry, the league's leakiest defence. Plan 5 also swaps Mbeumo for O.Dango, which gains nothing on paper (+0.0). Plan 7 plays the Wildcard now, which scores below rolling, and the solver would rather play it in GW17. Every plan takes the TC this week anyway.
 
-I passed on two other options. Swapping Mbeumo for O.Dango (plan 5) scores slightly lower, and the solver's road ahead fixes Mbeumo in next week's wildcard anyway. The three-move wildcard plan (plan 7) also scores lower, and it would waste the Triple Captain's last good spot.
-
-On the Triple Captain: the chip expires after GW19, the solver sees no better week, and the EV panel puts it at +5.5. Haaland is as nailed as anyone in the game. Hull defend well, so treat this as a decent spot for the chip rather than a great one.
-
-Playing the triple captain. Triple Captain on Haaland, Man City v Hull at home. The first-set Triple Captain is gone if it isn't played by GW19. The chip calendar shows no later week worth saving it for (bar 0.0), and the solver places it here. The EV panel puts it at +5.5 this week. The plan's road ahead uses the wildcard in GW17 and the second-set bench boost in GW20, so no double gameweek or blank before GW19 would make the chip worth more. Haaland played 90 minutes in each of his last five and was listed as nailed as recently as today (15 Dec). The fixture isn't a soft one. Hull have the best defence among the bottom half of the clubs on the model's ratings (0.82) and have conceded 0.6 a game over their last five. But City at home have the best attack in the league on the model's ratings, and no other week left in the window gives a better spot for this chip. Playing it now costs nothing: the chip would otherwise expire unused or go into a week the solver rates no higher. The second-set Triple Captain stays saved for GW29.
+Playing the triple captain. Triple Captain on Haaland, Man City v Hull at home. The chip EV panel puts it at +5.5 this week, and the calendar's bar is 0.0. This is the first-set Triple Captain, which is lost if it isn't used by GW19. The solver plans the Wildcard for GW17, so the only weeks left for this TC are GW16-19. Haaland v HUL(h) is the week it picked as the best of those. Haaland has played 90 minutes in each of his last five games and has no injury news. Hull defend well (model defence rating 0.82, 14 goals conceded in 15), so this is a decent fixture rather than a dream one. But City are at home and rated the league's best attack (1.33). Holding the chip gets nothing better: GW17-19 are all away games for City (new, eve, then TOT at home in GW19 with the wildcard squad still to settle). Using it now costs nothing from the second set, which has its own TC saved for GW29.
 
 Minutes he overruled:
 
-- Set Tavernier to 78 mins — Fresh entry from earlier run: nailed starter for Bournemouth, ~78 mins expected (carried as it stands).
+- Set Tavernier to 78 mins — Carried fresh entry: nailed starter for Bournemouth, ~78 mins expected (predicted line-ups, 14 Dec).
+- Set Konsa to 15 mins — FPL notes (13 Dec, Arsenal 4-1 Bournemouth): Saliba came in for Konsa after his poor midweek display; Konsa didn't come off the bench. Saliba now back in favour, so Konsa is a bench option v MUN.
+- Set N.Jackson to 80 mins — Scored a hat-trick and played 90 in Villa's 6-0 win at Coventry on 13 Dec; Villa's top scorer, no injury news. Starter at Chelsea.
+- Set Calvert-Lewin to 88 mins — Has started every Leeds league game this season; no injury news ahead of Fulham.
 
-13 web searches. Decided by the gaffer.
+12 web searches. Decided by the gaffer.
 
 ## Starting XI (5-3-2)
 
@@ -74,10 +74,10 @@ Minutes he overruled:
 
 xP and net are the whole window, decayed and with the armband in; net is after hits, any bench-buy charge and a small cost a transfer, plus a credit for free transfers kept; transfers and hits shown are this week's unless the row says otherwise.
 
-- 1 transfer | 0 hits | 268.8 xP | 270.1 net | chip now: Triple Captain  <- recommended (re-solved on the gaffer's minutes)
+- 1 transfer | 0 hits | 268.9 xP | 270.1 net | chip now: Triple Captain  <- recommended (re-solved on the gaffer's minutes)
 - 1 transfer | 0 hits | 268.4 xP | 269.6 net | chip now: Triple Captain  (same moves, before his changes)
 - 2 transfers | 0 hits | 267.5 xP | 269.4 net | chip now: Triple Captain
-- 0 transfers | 0 hits | 268.0 xP | 269.2 net | chip now: Triple Captain
+- 0 transfers | 0 hits | 267.9 xP | 269.2 net | chip now: Triple Captain
 - 3 transfers | 0 hits | 266.7 xP | 268.6 net | chip now: Wildcard (not played)
 
 ## The road ahead
