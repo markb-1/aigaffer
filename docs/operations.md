@@ -42,7 +42,8 @@ tables of the purchase ledger:
 
 Beside the DB are `state/news/ledger.json` (what the gaffer has learned about
 each player), `state/executed/` (what you told it you entered),
-`state/detailed/` (the per-run snapshots) and `state/reports/` (the diary).
+`state/detailed/` (the per-run snapshots), `state/eval/` (what each deadline run
+knew, kept so the week can be scored afterwards) and `state/reports/` (the diary).
 
 Wipe `state/` mid-season and the next run reseeds every squad member at his
 season-opening price. That's right for anyone held since GW1, and wrong for
