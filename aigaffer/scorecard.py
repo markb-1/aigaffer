@@ -18,16 +18,26 @@ report or text. The weeks are kept in ``state/eval/scorecard.json``, and
 :mod:`aigaffer.scorecard_page` draws the page from that file alone.
 """
 
+import json
+import os
+import threading
+import time
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from math import sqrt
+from pathlib import Path
 from statistics import mean, stdev
+from typing import TYPE_CHECKING
 
 from aigaffer.backtest import _spearman as spearman
-from aigaffer.chips import BENCH_BOOST, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD
-from aigaffer.data.models import EntryWeek
+from aigaffer.chips import BENCH_BOOST, CHIP_API_NAMES, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD
+from aigaffer.data.models import Bootstrap, EntryWeek, Fixture
+from aigaffer.detailed.snapshot import load_snapshots
+from aigaffer.evallog import EVAL_DIR, eval_path
 from aigaffer.executed import NO_CHIP, Executed, Verdict
+from aigaffer.recording import VERDICT_MODES
 from aigaffer.scoring import (
     Actual,
     armband_points,
@@ -37,6 +47,11 @@ from aigaffer.scoring import (
 )
 from aigaffer.solver.lineup import Lineup, pick_lineup
 from aigaffer.solver.optimizer import FORWARD, HIT_POINTS, MIDFIELDER
+
+if TYPE_CHECKING:
+    from aigaffer.config import Config
+    from aigaffer.data.fpl_api import FplClient
+    from aigaffer.store import Store
 
 # The comparisons with a verdict of their own, in the page's order.
 MEASURES = (
@@ -119,7 +134,7 @@ class _Team:
 
 
 def score_week(week: WeekInputs) -> dict:
-    """``week`` scored: the record :data:`state/eval/scorecard.json` keeps.
+    """``week`` scored: the record ``state/eval/scorecard.json`` keeps.
 
     ``diff`` has each measure's number — the bot's less the alternative's, so
     positive is good — and ``missing`` the reason for each it has none for. The
@@ -351,14 +366,7 @@ class _Advice:
         advised fifteen when the record has it, else the one fielded."""
         if self.draft:
             raise Missing("draft")
-        fifteen = (
-            self.fifteen
-            if self.record.get("squad_before")
-            else {pick.element for pick in self.week.entry.picks}
-        )
-        attackers = [
-            pid for pid in fifteen if self.week.positions.get(pid) in (MIDFIELDER, FORWARD)
-        ]
+        attackers = self.attackers()
         rows = self.snapshot["players"] if self.snapshot is not None else {}
         prices = {
             pid: rows[pid]["pr"] if pid in rows else self.week.prices.get(pid) for pid in attackers
@@ -373,6 +381,16 @@ class _Advice:
         # With the same second choice behind him as the week's captain had.
         second = self.vice if self.vice != dearest else self.captain
         return self._armband(self.captain, self.vice) - self._armband(dearest, second)
+
+    def attackers(self) -> list[int]:
+        fifteen = (
+            self.fifteen
+            if self.record.get("squad_before")
+            else {pick.element for pick in self.week.entry.picks}
+        )
+        return sorted(
+            pid for pid in fifteen if self.week.positions.get(pid) in (MIDFIELDER, FORWARD)
+        )
 
     def _armband(self, captain: int, vice: int) -> int:
         return armband_points(captain, vice, self.week.actual)
@@ -500,8 +518,10 @@ class _Advice:
         }
 
     def differs(self) -> list[str] | None:
-        """How the team fielded was not the one advised: ``squad``, ``eleven``
-        (with the same squad), ``captain``. None when the record cannot say."""
+        """How the team fielded was not the one advised: ``squad``; ``eleven``,
+        the same squad; ``bench``, the same eleven with the substitutes in
+        another order; ``captain``, or only the ``vice``. None when the record
+        cannot say."""
         try:
             fifteen = self.fifteen
         except Missing:
@@ -512,14 +532,22 @@ class _Advice:
         if fielded != fifteen:
             found.append("squad")
         elif self.record.get("bench"):
-            # The API serves a finished week with its substitutions made.
-            eleven = {pick.element for pick in entry.picks if pick.position <= 11}
-            for came, went in entry.automatic_subs:
-                eleven = eleven - {came} | {went}
-            if eleven != fifteen - set(self.record["bench"]):
+            # The API serves a finished week with its substitutions made, each
+            # man in the other's place.
+            swapped = {went: came for came, went in entry.automatic_subs}
+            bench = [
+                swapped.get(pick.element, pick.element)
+                for pick in sorted(entry.picks, key=lambda pick: pick.position)
+                if pick.position > 11
+            ]
+            if set(bench) != set(self.record["bench"]):
                 found.append("eleven")
+            elif bench != self.record["bench"]:
+                found.append("bench")
         if next((p.element for p in entry.picks if p.is_captain), None) != self.captain:
             found.append("captain")
+        elif next((p.element for p in entry.picks if p.is_vice_captain), None) != self.vice:
+            found.append("vice")
         return found
 
 
@@ -624,3 +652,320 @@ def standing(values: list[float]) -> Standing | None:
         high=average + wide,
         verdict=verdict,
     )
+
+
+# --- the file -----------------------------------------------------------------
+
+BOOK = "scorecard.json"
+# A change to what a week records is a new version: the file is then built
+# again from the stored records, which are all still there.
+VERSION = 1
+# The file's path in the repository, for the other scheduler's copy of it.
+BOOK_IN_REPO = f"state/{EVAL_DIR}/{BOOK}"
+
+
+def read_book(path: Path) -> dict:
+    """The weeks scored so far. A file that is not there, cannot be read or is
+    another version's is an empty one: every week in it can be scored again."""
+    empty = {"v": VERSION, "weeks": {}, "tries": {}}
+    try:
+        book = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return empty
+    if not isinstance(book, dict) or book.get("v") != VERSION:
+        return empty
+    weeks, tries = book.get("weeks"), book.get("tries")
+    return {
+        "v": VERSION,
+        "weeks": {
+            gw: week
+            for gw, week in (weeks if isinstance(weeks, dict) else {}).items()
+            if gw.isdigit() and isinstance(week, dict) and {"diff", "missing"} <= week.keys()
+        },
+        "tries": {
+            gw: n
+            for gw, n in (tries if isinstance(tries, dict) else {}).items()
+            if isinstance(n, int)
+        },
+    }
+
+
+def _book_text(book: dict) -> str:
+    """A week a line, in order, so that a new week is one line of a diff."""
+
+    def rows(items: dict) -> str:
+        lines = [
+            f"{json.dumps(gw)}: {json.dumps(items[gw], allow_nan=False)}"
+            for gw in sorted(items, key=int)
+        ]
+        return "{\n" + ",\n".join(lines) + "\n}" if lines else "{}"
+
+    return (
+        f'{{"v": {book["v"]}, "tries": {rows(book["tries"])}, "weeks": {rows(book["weeks"])}}}\n'
+    )
+
+
+def write_if_changed(path: Path, text: str) -> None:
+    """``path`` holding ``text``: left alone when it does already, and never
+    seen half-written."""
+    body = text.encode("utf-8")
+    if path.exists() and path.read_bytes() == body:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_bytes(body)
+    os.replace(temporary, path)
+
+
+# --- the tick -----------------------------------------------------------------
+
+# The whole tick's time for requests. The state lock is held meanwhile, and the
+# next report must never wait for a scorecard.
+BUDGET_SECONDS = 60.0
+# After this many failures a week waits until another has been scored, then has
+# as many again: a broken week is not asked about every hour for ever.
+MAX_TRIES = 6
+
+STOPPED = "scorecard: stopped before GW{gw} was scored ({reason})"
+UNSCORED = "scorecard: GW{gw} could not be scored ({reason})"
+SKIPPED = "scorecard: skipped ({reason})"
+NOT_DRAWN = "scorecard: the page was not drawn ({reason})"
+PEER_AHEAD = "scorecard: the peer scheduler has scored since — standing down"
+
+
+class TimeUp(Exception):
+    """The tick's time for requests has run out."""
+
+
+class _Budget:
+    """Requests, and one allowance of time for all of them.
+
+    A request's own timeout is not enough: it is per read, so a server that
+    dribbles is never late, and each is tried three times. So each is made in a
+    thread that can be left behind. The thread is a daemon and only reads.
+    """
+
+    def __init__(self, seconds: float) -> None:
+        self._ends = time.monotonic() + seconds
+
+    def ask(self, question: Callable, *args):
+        answer: dict = {}
+
+        def work() -> None:
+            try:
+                answer["value"] = question(*args)
+            except BaseException as error:  # handed to the tick, below
+                answer["error"] = error
+
+        left = self._ends - time.monotonic()
+        if left <= 0:
+            raise TimeUp
+        thread = threading.Thread(target=work, name="scorecard", daemon=True)
+        thread.start()
+        thread.join(left)
+        if "error" in answer:
+            raise answer["error"]
+        if "value" not in answer:
+            raise TimeUp
+        return answer["value"]
+
+
+def scorecard_tick(
+    cfg: "Config",
+    client: "FplClient",
+    store: "Store",
+    *,
+    behind: Callable[[], bool] | None = None,
+    seconds: float = BUDGET_SECONDS,
+) -> None:
+    """The schedule's scorecard: score what is final, draw the page, and never
+    raise.
+
+    ``client``'s bootstrap is the tick's own, already fetched; with no week due
+    nothing else is asked. ``behind`` says whether the peer scheduler has moved
+    the file on since this checkout was made, when scoring here would only make
+    a conflict of it. Errors are printed by type: a message can carry a URL,
+    and a URL the team.
+    """
+    try:
+        budget = _Budget(seconds)
+        bootstrap = budget.ask(client.bootstrap)
+        path = cfg.state_dir / EVAL_DIR / BOOK
+        book = read_book(path)
+        if _next_due(book, _finals(bootstrap), set()) is not None:
+            if behind is not None and budget.ask(behind):
+                print(PEER_AHEAD)
+                return
+            _score_due(_Records(cfg, client, store, bootstrap, budget), book)
+            if book["weeks"] or book["tries"]:
+                write_if_changed(path, _book_text(book))
+    except Exception as error:  # the scorecard is a luxury; the tick is not
+        print(SKIPPED.format(reason=type(error).__name__))
+        return
+    try:
+        # Here, because the page is drawn from this module's sums.
+        from aigaffer import scorecard_page
+
+        if book["weeks"]:
+            scorecard_page.publish(cfg.state_dir, book)
+    except Exception as error:
+        print(NOT_DRAWN.format(reason=type(error).__name__))
+
+
+def _finals(bootstrap: Bootstrap) -> list[int]:
+    """The gameweeks whose points have stopped moving."""
+    return [event.id for event in bootstrap.events if event.finished and event.data_checked]
+
+
+def _next_due(book: dict, finals: list[int], seen: set[int]) -> int | None:
+    """The week to score next: one that has failed least, the newest of those."""
+    due = [
+        gw
+        for gw in finals
+        if str(gw) not in book["weeks"]
+        and gw not in seen
+        and book["tries"].get(str(gw), 0) < MAX_TRIES
+    ]
+    return min(due, key=lambda gw: (book["tries"].get(str(gw), 0), -gw), default=None)
+
+
+def _score_due(records: "_Records", book: dict) -> None:
+    """Every week due, into ``book``, until one cannot be had from the API."""
+    try:
+        records.open()
+    except Exception as error:
+        print(SKIPPED.format(reason=type(error).__name__))
+        return
+    finals, seen, scored = _finals(records.bootstrap), set(), 0
+    # Final, and not in the team's own history yet: a moment to wait.
+    seen.update(gw for gw in finals if gw > records.last_entered)
+    while (gw := _next_due(book, finals, seen)) is not None:
+        seen.add(gw)
+        key = str(gw)
+        try:
+            answers = records.ask(gw)
+        except Exception as error:
+            # Time used up by the weeks before it is not a fault of this one's.
+            if not (isinstance(error, TimeUp) and scored):
+                book["tries"][key] = book["tries"].get(key, 0) + 1
+            print(STOPPED.format(gw=gw, reason=type(error).__name__))
+            return
+        try:
+            book["weeks"][key] = score_week(answers) if answers else _not_entered()
+        except Exception as error:
+            book["tries"][key] = book["tries"].get(key, 0) + 1
+            print(UNSCORED.format(gw=gw, reason=type(error).__name__))
+            continue
+        scored += 1
+        book["tries"] = {
+            other: n for other, n in book["tries"].items() if other != key and n < MAX_TRIES
+        }
+
+
+def _not_entered() -> dict:
+    """A week before there was a team: no numbers, and nothing to ask for."""
+    return {"diff": {}, "missing": dict.fromkeys(MEASURES, "no_entry")}
+
+
+class _Records:
+    """What the weeks are scored from: the API within ``budget``, and the store."""
+
+    def __init__(
+        self, cfg: "Config", client: "FplClient", store: "Store", bootstrap: Bootstrap, budget: _Budget
+    ) -> None:
+        self.cfg, self.client, self.store = cfg, client, store
+        self.bootstrap, self.budget = bootstrap, budget
+        self.positions = {player.id: player.element_type for player in bootstrap.elements}
+        self.events = {event.id: event for event in bootstrap.events}
+        self.entered: set[int] = set()
+        self.fixtures: list[Fixture] = []
+        self._entries: dict[int, EntryWeek] = {}
+
+    def open(self) -> None:
+        """The two answers every week shares."""
+        history = self.budget.ask(self.client.season_history, self.cfg.team_id)
+        self.entered = {row.event for row in history}
+        self.fixtures = self.budget.ask(self.client.fixtures)
+
+    @property
+    def last_entered(self) -> int:
+        return max(self.entered, default=0)
+
+    def ask(self, gw: int) -> WeekInputs | None:
+        """Everything ``gw`` is scored from; None when no team was entered. Any
+        request that fails is raised: a week is scored whole or not at all."""
+        if gw not in self.entered:
+            return None
+        event = self.events[gw]
+        verdict = self.store.latest_verdict(gw, VERDICT_MODES, at_or_before=event.deadline_time)
+        live = self.budget.ask(self.client.live, gw)
+        entry = self._entry(gw)
+        before = None
+        if verdict is not None and not verdict.decision.get("squad_before"):
+            before = self._carried_in(gw)
+        matches = Counter(
+            team
+            for fixture in self.fixtures
+            if fixture.event == gw
+            for team in (fixture.team_h, fixture.team_a)
+        )
+        week = WeekInputs(
+            gw=gw,
+            average=event.average_entry_score,
+            entry=entry,
+            before=before,
+            actual={pid: (stats.minutes, stats.total_points) for pid, stats in live.items()},
+            games={player.id: matches[player.team] for player in self.bootstrap.elements},
+            positions=self.positions,
+            verdict=verdict,
+            snapshot=self._snapshot(gw, verdict),
+            log=self._log(gw),
+            executed=self.store.executed(gw),
+            prices={},
+        )
+        return replace(week, prices=self._prices(week))
+
+    def _entry(self, gw: int) -> EntryWeek:
+        if gw not in self._entries:
+            self._entries[gw] = self.budget.ask(self.client.entry_week, self.cfg.team_id, gw)
+        return self._entries[gw]
+
+    def _carried_in(self, gw: int) -> list[int] | None:
+        """The fifteen ``gw`` began with: the last week's, or the one before a
+        free hit's, whose team went back."""
+        for before in sorted((w for w in self.entered if w < gw), reverse=True):
+            entry = self._entry(before)
+            if entry.active_chip != CHIP_API_NAMES[FREE_HIT]:
+                return sorted(pick.element for pick in entry.picks)
+        return None
+
+    def _snapshot(self, gw: int, verdict: Verdict | None) -> dict | None:
+        if verdict is None:
+            return None
+        try:
+            found = load_snapshots(self.cfg.state_dir, gw)
+        except (OSError, ValueError):
+            return None
+        return next((snapshot for snapshot in found if snapshot["mode"] == verdict.mode), None)
+
+    def _log(self, gw: int) -> dict | None:
+        try:
+            return json.loads(eval_path(self.cfg.state_dir, gw).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def _prices(self, week: WeekInputs) -> dict[int, int]:
+        """The attackers' prices that week, from their own histories, when no
+        snapshot has them: a request a man, so only for the old weeks."""
+        if week.verdict is None:
+            return {}
+        advice = _Advice(week)
+        if advice.draft or advice.snapshot is not None:
+            return {}
+        prices = {}
+        for pid in _known(advice.attackers) or []:
+            rows = self.budget.ask(self.client.element_history, pid)
+            known = [r for r in rows if r.round <= week.gw and r.value is not None]
+            if known:
+                prices[pid] = max(known, key=lambda row: row.round).value
+        return prices

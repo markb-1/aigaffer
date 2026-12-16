@@ -11,6 +11,9 @@ ever made for you, and the final tap in the app is yours.
 
 🏆 **After GW15:** 923 pts · world rank 457,380 · Ireland rank 15,982 <!-- season-standing -->
 
+<!-- scorecard:start -->
+<!-- scorecard:end -->
+
 ## What you get, and when
 
 Four reports a gameweek. Three are timed against the deadline ahead, and one
@@ -56,6 +59,9 @@ line.
   skipped and why each lost, and what changed between the week's runs.
 - `state/reports/`: the run-by-run history, including every reminder.
 - `state/detailed/`: the per-run data the detailed report is built from.
+- `state/scorecard/`: how the advice has done against simple alternatives, such
+  as making no transfer. It is drawn from `state/eval/scorecard.json`, and a
+  quiet tick adds each gameweek once its points are final.
 
 ## Talking to it on Telegram
 
@@ -86,13 +92,13 @@ answer. Only your own box reads Telegram. The details are in
 ## How it decides
 
 An expected-points model projects every relevant player fixture by fixture.
-It uses fitted team strengths, recent minutes and a shrunk per-90 rate. A
-mixed-integer solver then plans the next six gameweeks as one problem: squad,
-eleven, captain, bank, free transfers and chips in every week. It values the
-bench by order and charges for a signing who would only sit. The candidate
-plans then go to a Claude agent, the gaffer. He reads the team news on the web,
+It uses fitted team strengths, recent minutes and a shrunk per-90 rate. The
+planner, a mixed-integer solver, then plans the next six gameweeks as one
+problem: squad, eleven, captain, bank, free transfers and chips in every week.
+It values the bench by order and charges for a signing who would only sit. The
+candidate plans then go to a Claude agent, the gaffer. He reads the team news on the web,
 may overrule players' minutes and re-solve, and picks the plan to enter. If he
-can't be reached or doesn't decide, the solver's own pick goes out instead,
+can't be reached or doesn't decide, the planner's own pick goes out instead,
 labelled as such, and a deadline is never missed for want of him. The full
 story is in [docs/how-it-decides.md](docs/how-it-decides.md).
 
@@ -107,7 +113,7 @@ these repository secrets:
 | `FPL_TEAM_ID` | your FPL entry id (the number in your team's URL) |
 | `TELEGRAM_BOT_TOKEN` | from [@BotFather](https://t.me/BotFather) |
 | `TELEGRAM_CHAT_ID` | the chat to send to |
-| `ANTHROPIC_API_KEY` | optional; without it every run is the solver's alone |
+| `ANTHROPIC_API_KEY` | optional; without it every run is the planner's alone |
 
 Run one report by hand from **Actions → gaffer → Run workflow**, or locally
 without touching state or Telegram:

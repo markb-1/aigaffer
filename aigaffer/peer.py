@@ -69,6 +69,35 @@ def peer_has_run(repo: Path, gw: int, mode: str) -> bool:
             path.unlink(missing_ok=True)
 
 
+def checkout_behind(repo: Path, path: str) -> bool:
+    """Whether the peer has pushed a ``path`` this checkout does not have.
+
+    What :func:`peer_has_run` cannot say of a file that is written again and
+    again: that it is there is no news, only that it has moved on. The
+    comparison is of commits — a change not committed, or not pushed, is this
+    checkout's own. Fails open, like every question here.
+    """
+    try:
+        _git(repo, "fetch", "-q", REMOTE, BRANCH)
+        theirs = _blob(repo, "FETCH_HEAD", path)
+        if theirs is None or theirs == _blob(repo, "HEAD", path):
+            return False
+        try:
+            base = _git(repo, "merge-base", "HEAD", "FETCH_HEAD").decode().strip()
+        except subprocess.CalledProcessError:
+            return True  # a shallow clone: the two differ, and no telling how
+        return theirs != _blob(repo, base, path)
+    except (subprocess.SubprocessError, OSError) as error:
+        print(UNANSWERED.format(reason=_reason(error)))
+        return False
+
+
+def _blob(repo: Path, commit: str, path: str) -> str | None:
+    """The id of ``path``'s contents at ``commit``; None for not there."""
+    listed = _git(repo, "ls-tree", commit, "--", path).decode().split()
+    return listed[2] if listed else None
+
+
 def _git(repo: Path, *args: str, input: bytes | None = None) -> bytes:
     done = subprocess.run(
         ["git", "-C", str(repo), *args],

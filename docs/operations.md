@@ -43,7 +43,15 @@ tables of the purchase ledger:
 Beside the DB are `state/news/ledger.json` (what the gaffer has learned about
 each player), `state/executed/` (what you told it you entered),
 `state/detailed/` (the per-run snapshots), `state/eval/` (what each deadline run
-knew, kept so the week can be scored afterwards) and `state/reports/` (the diary).
+knew, and `scorecard.json`, every finished week scored), `state/scorecard/` (the
+page drawn from that file) and `state/reports/` (the diary).
+
+The scorecard is filled in by `auto` ticks with no report to send, for at most a
+minute each. A week the API wouldn't give is asked for again by a later tick.
+After six failures it waits until another week is scored. To score every week
+again, delete `state/eval/scorecard.json`: the next quiet ticks rebuild it. Its
+block in the README sits between two marker comments. Remove them and the README
+is left alone.
 
 Wipe `state/` mid-season and the next run reseeds every squad member at his
 season-opening price. That's right for anyone held since GW1, and wrong for

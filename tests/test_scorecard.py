@@ -132,6 +132,14 @@ def test_automatic_subs_are_undone_before_the_elevens_are_compared():
     assert week(entry=subbed)["differs"] == []
 
 
+def test_a_bench_in_another_order_or_another_vice_can_score_differently_too():
+    assert week(entry=entry(bench=[2, 7, 6, 15]))["differs"] == ["bench"]
+    assert week(entry=entry(vice=14))["differs"] == ["vice"]
+    # 6 came on for 14: the order entered is still the advised one.
+    subbed = entry(xi=[1, 3, 4, 5, 8, 9, 10, 11, 12, 13, 6], bench=[2, 14, 7, 15], subs=[(6, 14)])
+    assert week(entry=subbed)["differs"] == []
+
+
 def test_an_early_record_is_compared_on_last_weeks_squad():
     early = record(squad_before=None, transfers_in=[16], transfers_out=[3], bench=None)
     assert week(early, before=SQUAD)["differs"] == ["squad"]

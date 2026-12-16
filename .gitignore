@@ -29,5 +29,9 @@ reports/.*.tmp
 # The deadline run's evaluation record, interrupted the same way (write_eval).
 state/eval/.*.tmp
 
+# The scorecard's page and the README's block, the same (write_if_changed).
+state/scorecard/.*.tmp
+/.README.md.tmp
+
 # The replay's per-decision rows name other managers' entries; local only.
 /state/replay/
