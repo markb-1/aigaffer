@@ -1546,10 +1546,11 @@ class _Conversation:
             health = examine(response, MAX_SEARCHES)
             for line in health.lines:
                 print(line)
-            note_search_lines(health.lines)
             if health.spent:
                 self.spent_caps.append(health.fresh_next)
             self.transient = self.transient or health.transient
+            # Last: the two lines above are what he is told, and this is a count.
+            note_search_lines(health.lines)
         except Exception as error:  # a log line is not worth the week
             print(f"search note: tally skipped: {type(error).__name__}")
 
