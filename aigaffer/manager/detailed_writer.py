@@ -61,6 +61,7 @@ from aigaffer.manager.agent import EFFORT, MAX_RESUMPTIONS, MAX_TOKENS, _cached,
 from aigaffer.manager.client import build_review_client
 from aigaffer.manager.tools import MARKUP, ToolError
 from aigaffer.report.render import chip_label, plural, price
+from aigaffer.runhealth import note_response
 
 ANSWER = "write_detailed_reasons"
 MAX_REQUESTS = 2
@@ -553,6 +554,7 @@ class _Conversation:
         """One assistant turn, resumed as often as the server pauses it."""
         for _ in range(MAX_RESUMPTIONS + 1):
             response = self.client.messages.create(**self._request())
+            note_response("reasons", response)
             if getattr(response, "stop_reason", None) != "pause_turn":
                 return response
             self._append(response)

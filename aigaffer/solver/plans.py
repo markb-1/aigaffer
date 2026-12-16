@@ -36,6 +36,7 @@ from aigaffer.chips import HeldChip, playable_in
 from aigaffer.data.free_transfers import MAX_FREE_TRANSFERS
 from aigaffer.data.models import Player
 from aigaffer.model.xp import PlayerProjection
+from aigaffer.runhealth import note_solve
 from aigaffer.solver.multiweek import (
     FREE_HIT,
     WILDCARD,
@@ -268,6 +269,7 @@ def _logged_path(
     else:
         state = "proven" if answer[1].proven else "unproven"
     print(f"solver: window {label}: {took:.1f}s, {state}", file=sys.stderr)
+    note_solve(took, state)
     return answer
 
 

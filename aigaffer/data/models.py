@@ -6,9 +6,11 @@ never break parsing. Prices (``now_cost``, ``bank``) are integers in tenths
 of a million, exactly as the API serves them.
 """
 
+import math
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class Player(BaseModel):
@@ -75,6 +77,23 @@ class Player(BaseModel):
     expected_goals: float = 0.0
     expected_assists: float = 0.0
     defensive_contribution: float = 0.0
+    # FPL's own forecast for the coming gameweek, and the share of managers
+    # who own him, for one reader: the evaluation log (aigaffer/evallog.py).
+    # Nothing that decides reads either, so nothing about them may stop the
+    # bootstrap loading: whatever is not a finite number is None.
+    ep_next: float | None = None
+    selected_by_percent: float | None = None
+
+    @field_validator("ep_next", "selected_by_percent", mode="before")
+    @classmethod
+    def _number_or_none(cls, value: Any) -> float | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
 
 
 class Team(BaseModel):
