@@ -63,6 +63,7 @@ from aigaffer.data.models import (
     Fixture,
     Pick,
     Player,
+    PriceProjection,
     ScoutRisk,
     Squad,
 )
@@ -1183,6 +1184,115 @@ def test_the_price_watch_is_capped():
     text = market_briefing(movers)
     bullets = [b for b in section(text, "Price watch") if b.startswith("- ")]
     assert len(bullets) == 10
+
+
+# FPL's forecast of tonight's price change. The plans buy 16 and 18 and sell 6
+# and 7; GW2's deadline is Fri 22 Aug 2025 17:30 UTC and today is the 21st.
+TONIGHT = datetime(2025, 8, 22, tzinfo=timezone.utc)
+
+
+def forecast(likelihood: int, offset: int = 0) -> dict:
+    return {
+        "price_change_projections": [
+            PriceProjection(offset=offset, likelihood=likelihood)
+        ]
+    }
+
+
+def forecast_briefing(
+    signals: dict[int, dict], when: datetime | None = TONIGHT
+) -> str:
+    players = {
+        pid: player.model_copy(update=signals.get(pid, {}))
+        for pid, player in PLAYERS.items()
+    }
+    bootstrap = BOOTSTRAP.model_copy(update={"next_price_change": when})
+    return briefing(
+        inputs=replace(pipeline_inputs(), players=players, bootstrap=bootstrap)
+    )
+
+
+def test_a_rise_forecast_for_a_buy_and_a_fall_for_a_sale_are_told():
+    # Neither has the transfers to make the watch without the forecast.
+    text = forecast_briefing({18: forecast(5), 7: forecast(-5)})
+
+    assert bullets(text, "Price watch") == [
+        "- Gale (id 7): net 0 transfers in; FPL expects a fall at 00:00 UTC Fri 22 Aug",
+        "- Reid (id 18): net 0 transfers in; FPL expects a rise at 00:00 UTC Fri 22 Aug",
+    ]
+
+
+def test_a_forecast_comes_with_how_far_to_trust_it_and_what_it_is_not_for():
+    text = " ".join(section(forecast_briefing({18: forecast(5)}), "Price watch"))
+
+    assert "Never a reason to make a transfer." in text
+    assert "about nine times in ten" in text
+    assert "never whether to make it" in text
+    assert "not worth acting before team news you are waiting on" in text
+
+
+@pytest.mark.parametrize(
+    "signals",
+    [
+        # 8 is owned and no plan sells him: a fall could only suggest a sale.
+        {8: forecast(-5)},
+        {8: forecast(5)},
+        # The wrong way round for the move: no hurry in either.
+        {18: forecast(-5), 7: forecast(5)},
+        # One level down came true about one night in five.
+        {18: forecast(4), 7: forecast(-4)},
+        # Tomorrow night's forecast is not tonight's.
+        {18: forecast(5, offset=1)},
+    ],
+)
+def test_no_other_forecast_is_told(signals):
+    assert forecast_briefing(signals) == briefing()
+
+
+def test_an_owned_mover_no_plan_sells_keeps_his_row_without_the_forecast():
+    mover = {
+        "transfers_out_event": 80_000, "transfers_in_event": 0, **forecast(-5)
+    }
+    text = forecast_briefing({8: mover})
+
+    assert bullets(text, "Price watch") == ["- Hume (id 8): net 80,000 transfers out"]
+    assert "nine times in ten" not in text
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        None,
+        # After the deadline the move is already made, or never.
+        EVENT.deadline_time,
+        EVENT.deadline_time + timedelta(hours=7),
+        # Not a change that is still to come.
+        datetime(1970, 1, 1, tzinfo=timezone.utc),
+    ],
+)
+def test_no_forecast_without_a_change_before_the_deadline(when):
+    assert forecast_briefing({18: forecast(5)}, when=when) == briefing()
+
+
+def test_forecast_rows_come_first_and_survive_the_cap():
+    signals = {
+        pid: {"transfers_in_event": 60_000 + pid, "transfers_out_event": 0}
+        for pid in list(PLAYERS)[:15]
+    }
+    lines = bullets(forecast_briefing({**signals, 18: forecast(5)}), "Price watch")
+
+    assert len(lines) == 10
+    assert "(id 18)" in lines[0] and "(id 15)" in lines[1]
+
+
+def test_forecasts_that_cannot_be_read_leave_todays_price_watch(capsys):
+    # A time with no timezone cannot be compared with the deadline. Parsing
+    # refuses one, and the briefing does not depend on that.
+    mover = {"transfers_in_event": 80_000, "transfers_out_event": 0, **forecast(5)}
+    text = forecast_briefing({18: mover}, when=datetime(2025, 8, 22))
+
+    assert bullets(text, "Price watch") == ["- Reid (id 18): net 80,000 transfers in"]
+    assert "price forecasts left out (TypeError)" in capsys.readouterr().out
 
 
 # --- after "Transfers made" -------------------------------------------------

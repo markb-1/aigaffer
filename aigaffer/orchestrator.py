@@ -267,6 +267,16 @@ COST_CHANGES_MISSING = (
     " ledger's seeds may be degraded to now_cost"
 )
 
+# The same watch over FPL's own signals, which are parsed to be missed quietly.
+# Somebody always has each of them, so nobody having one is a renamed field.
+# The exception is scout_risks late on: the last loan week on the books when
+# this was written is this gameweek's, and after it nobody may be at risk.
+SIGNALS_MISSING = (
+    "aigaffer: FPL signals on no player, so missing from the briefing: {fields}"
+)
+SIGNALS_UNCHECKED = "aigaffer: FPL signals could not be checked ({reason})"
+LAST_LOAN_WEEK = 35
+
 # What the report says when a manager was asked for and never reached at all.
 # The labelled fallbacks explain themselves in the Gaffer's view section, but a
 # manager who could not even be imported leaves no decision to hang a section
@@ -2005,6 +2015,7 @@ def fetch_inputs(
         raise PipelineError("the API has no gameweek ahead")
     _warn_if_cost_changes_missing(bootstrap)
     _warn_if_chip_rules_gap(bootstrap)
+    _warn_if_signals_missing(bootstrap)
 
     players = {player.id: player for player in bootstrap.elements}
     squad = _current_squad(client, cfg.team_id, bootstrap)
@@ -2844,6 +2855,34 @@ def _warn_if_cost_changes_missing(bootstrap: Bootstrap) -> None:
         return
     if all(player.cost_change_start == 0 for player in bootstrap.elements):
         print(COST_CHANGES_MISSING)
+
+
+def _warn_if_signals_missing(bootstrap: Bootstrap) -> None:
+    """Say so, once, if a signal the briefing reads is on nobody at all.
+
+    Held back early in the season like :func:`_warn_if_cost_changes_missing`,
+    when nobody is a booking from a ban and the price forecasts are still
+    being calibrated. It never raises: it runs where an exception would cost
+    the run, over fields a run can do without.
+    """
+    try:
+        if sum(1 for event in bootstrap.events if event.finished) < EARLY_SEASON_GWS:
+            return
+        coming = bootstrap.next_event()
+        fields = ["penalties_order", "price_change_projections"]
+        if coming is None or coming.id <= LAST_LOAN_WEEK:
+            fields.append("scout_risks")
+        missing = [
+            field
+            for field in fields
+            if not any(getattr(player, field) for player in bootstrap.elements)
+        ]
+        if bootstrap.next_price_change is None:
+            missing.append("price_change_deadlines")
+        if missing:
+            print(SIGNALS_MISSING.format(fields=", ".join(missing)))
+    except Exception as error:
+        print(SIGNALS_UNCHECKED.format(reason=type(error).__name__))
 
 
 def _warn_if_chip_rules_gap(bootstrap: Bootstrap) -> None:

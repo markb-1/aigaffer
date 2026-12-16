@@ -39,7 +39,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timezone
 from typing import TYPE_CHECKING
 
 from aigaffer.chips import CHIP_ORDER, FREE_HIT, TRIPLE_CAPTAIN, held_by_rules, held_for
@@ -116,6 +116,17 @@ RELEVANT_PER_LINE = 6
 # second research list in a cached prompt.
 NET_TRANSFERS_NOTEWORTHY = 50_000
 PRICE_WATCH_LINES = 10
+# FPL's own forecast of tonight's change, at the one level worth repeating:
+# "expected". Against a month of real changes (November and December 2026) that
+# level came true about nine nights in ten, and the one below it about one in
+# five. A change more than two days off is not tonight's, whatever it says.
+PRICE_CHANGE_EXPECTED = 5
+PRICE_CHANGE_DAYS = 2
+FORECAST_NOTE = (
+    "FPL's forecasts for tonight have come true about nine times in ten; they"
+    " affect when to enter a move already decided, never whether to make it,"
+    " and £0.1m is not worth acting before team news you are waiting on."
+)
 
 # The cards, loans and set pieces section. Its notes say what each kind of
 # fact is *not* a reason for, because a new-looking fact beside a transfer
@@ -484,7 +495,10 @@ def build_briefing(
     ]
     # The market on a quiet day — or a payload from before the fields were
     # read — adds nothing, and the briefing stays byte-for-byte what it was.
-    watch = _price_watch(solve, board)
+    forecasts = _optional(
+        "price forecasts", lambda: _price_forecasts(inputs, solve, today or date.today()), {}
+    )
+    watch = _price_watch(solve, board, forecasts)
     if watch is not None:
         sections.append(watch)
     # What earlier runs found, after the relevant list it is keyed to. None
@@ -1385,7 +1399,42 @@ def _relevant(solve: "SolveResult", board: _Board) -> str:
     return "\n".join(lines)
 
 
-def _price_watch(solve: "SolveResult", board: _Board) -> str | None:
+def _price_forecasts(
+    inputs: "PipelineInputs", solve: "SolveResult", today: date
+) -> dict[int, str]:
+    """What FPL expects of tonight's price change, for the moves in hand.
+
+    Only a rise for a player some plan buys and a fall for one some plan
+    sells: those say when to enter a move. A fall for a man nobody is selling
+    could only suggest selling him. And only a change that comes before the
+    deadline, because after it the move is made or it never will be.
+    """
+    when = inputs.bootstrap.next_price_change
+    if when is None or when >= inputs.event.deadline_time:
+        return {}
+    when = when.astimezone(timezone.utc)
+    if not 0 <= (when.date() - today).days <= PRICE_CHANGE_DAYS:
+        return {}
+    bought = {pid for plan in solve.plans for pid in plan.transfers_in}
+    sold = {pid for plan in solve.plans for pid in plan.transfers_out}
+    told = {}
+    for pid in bought | sold:
+        for tonight in inputs.players[pid].price_change_projections:
+            if tonight.offset != 0:
+                continue
+            if tonight.likelihood >= PRICE_CHANGE_EXPECTED and pid in bought:
+                move = "rise"
+            elif tonight.likelihood <= -PRICE_CHANGE_EXPECTED and pid in sold:
+                move = "fall"
+            else:
+                continue
+            told[pid] = f"FPL expects a {move} at {when:%H:%M} UTC {when:%a %d %b}"
+    return told
+
+
+def _price_watch(
+    solve: "SolveResult", board: _Board, forecasts: dict[int, str]
+) -> str | None:
     """The market's movers among the relevant players, or None on a quiet day.
 
     Timing information, and only that: FPL prices move overnight on these
@@ -1395,23 +1444,31 @@ def _price_watch(solve: "SolveResult", board: _Board) -> str | None:
     manager's hearing. Capped and thresholded because the briefing is a
     cached prompt and a quiet market should cost it nothing: a payload
     from before the fields were read produces no section at all.
+
+    ``forecasts`` are FPL's own for tonight (:func:`_price_forecasts`). They
+    earn a row whatever the volumes and come first, ahead of the cap.
     """
     rows = []
     for pid in relevant_players(solve):
         player = board.players[pid]
         net = player.transfers_in_event - player.transfers_out_event
-        if abs(net) < NET_TRANSFERS_NOTEWORTHY and player.cost_change_event == 0:
+        if (
+            abs(net) < NET_TRANSFERS_NOTEWORTHY
+            and player.cost_change_event == 0
+            and pid not in forecasts
+        ):
             continue
         rows.append((abs(net), net, pid, player.cost_change_event))
     if not rows:
         return None
-    rows.sort(key=lambda row: (-row[0], row[2]))
+    rows.sort(key=lambda row: (row[2] not in forecasts, -row[0], row[2]))
     lines = [
         "## Price watch",
         "",
         "The market, for timing only — prices move nightly on volumes like"
         " these, so a buy the plan is already sure of may be cheaper tonight"
         " than at the deadline. Never a reason to make a transfer.",
+        *([FORECAST_NOTE] if forecasts else []),
         "",
     ]
     for _, net, pid, moved in rows[:PRICE_WATCH_LINES]:
@@ -1420,6 +1477,8 @@ def _price_watch(solve: "SolveResult", board: _Board) -> str | None:
         if moved:
             verb = "rose" if moved > 0 else "fell"
             line += f"; {verb} £{abs(moved) / 10:.1f}m this gameweek"
+        if pid in forecasts:
+            line += f"; {forecasts[pid]}"
         lines.append(line)
     return "\n".join(lines)
 
