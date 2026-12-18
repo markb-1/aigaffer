@@ -68,12 +68,12 @@ FAILED_FILE = "failed"
 
 TRANSFERS_MADE = "transfers made"
 CHIP_FORECAST = "chip forecast"
-# The Week plan button's label, normalised, and the short word for it. Both
+# The Week plan command, normalised, and the short word for it. Both
 # are tried before the question check, so "plan?" is a command and never a
 # question for the gaffer.
 WEEK_PLAN_WORDS = frozenset({"week plan", "plan"})
 # Every word that asks for a chip what-if, normalised, and the chip it asks
-# about. The keyboard's "Wildcard?" and "Free hit?" normalise to the first and
+# about. "Wildcard?" and "Free hit?" as typed normalise to the first and
 # third (``normalise`` strips the question mark).
 CHIP_KINDS = {
     "wildcard": WILDCARD,
@@ -99,7 +99,7 @@ ROUTES = frozenset({
     HELP_ROUTE, IGNORED_ROUTE,
 })
 
-COMMAND = "command"            # an exact command, as the buttons send it
+COMMAND = "command"            # an exact command, as the help lists it
 NO_TEXT = "no-text"            # a sticker, a photo, or only punctuation
 HELP_ASKED = "help-word"       # "help" itself
 QUESTION_MARK = "question-mark"  # a "?" (or a full-width "？") anywhere
@@ -128,7 +128,7 @@ ASK_LINE = (
 )
 
 HELP = (
-    "Tap a button below, or text me:\n"
+    "Text me any of these:\n"
     "• Transfers made — straight after you enter the latest recommendation"
     " exactly, its transfers and its chip. Later reports this gameweek then"
     " work from that squad. Don't send it if you changed anything.\n"
@@ -151,8 +151,8 @@ FORECAST_WRONG = "Something went wrong with that forecast — try again in a min
 WEEK_PLAN_OFF = "Week plan is not configured."
 WEEK_PLAN_WRONG = "Something went wrong with the week plan — try again in a minute."
 
-# What a handler answers with: one text, sent with the keyboard like every
-# reply (send_message always attaches it, hence no keyboard keyword). A
+# What a handler answers with: one text, sent like every reply (send_message
+# always clears the old keyboard, hence no keyboard keyword). A
 # what-if is handed one of these and sends its own messages through it — an
 # ack, the numbers, the gaffer's view — because it has more than one thing to
 # say and minutes between them.
@@ -188,7 +188,7 @@ def inbox_dir() -> Path:
 
 def normalise(text: str) -> str:
     """Lowercase, one space between words, no trailing punctuation — the
-    full-width "？" included, so "Wildcard？" is the button as "Wildcard?" is."""
+    full-width "？" included, so "Wildcard？" is the command as "Wildcard?" is."""
     collapsed = " ".join(text.lower().split())
     return collapsed.rstrip(string.punctuation + "\uff1f ")
 
@@ -200,7 +200,7 @@ def route(command: str, raw: str, ask_wired: bool) -> tuple[str, str]:
     question mark is looked for in the raw, because ``normalise`` strips it.
     In order, each step only for what the ones before it left:
 
-    1. an exact command goes to its button, so "plan?" is the week plan;
+    1. an exact command goes to its handler, so "plan?" is the week plan;
     2. no text at all (a sticker, only punctuation), or "help", gets the help;
     3. a "?" anywhere, or a full-width "？", goes to the gaffer — before the
        typo check, so "Transfers made yet?" is a question, not a near-miss;
@@ -254,8 +254,8 @@ def dispatch(
     already replied for itself — which is what a chip what-if does.
 
     ``chip_whatif`` None is a box wired without what-ifs (and most tests):
-    the chip words then get a line saying so, never the help, so a tap on the
-    keyboard is not answered with a list that offers the very button tapped.
+    the chip words then get a line saying so, never the help, so a chip
+    command is not answered with a list that offers the very command sent.
     The same goes for ``chip_forecast`` None and the forecast, and for
     ``week_plan`` None and the week plan, which replies for itself (five texts
     through ``reply``) and so returns None.
@@ -463,7 +463,7 @@ def simulate(
 
     The text goes through the same :func:`route` and :func:`dispatch` as a
     real one, as if from the owner's own chat, but nothing is read from or sent to
-    Telegram, the offset and the marker are never touched, and no button's
+    Telegram, the offset and the marker are never touched, and no command's
     handler runs: each says it was not run. The gaffer is asked only when
     ``ask`` is given — the CLI's ``--ask``, which hands in one whose cap and
     thread live in memory — and otherwise, if one is configured

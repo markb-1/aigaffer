@@ -687,13 +687,13 @@ def test_the_system_prompt_keeps_the_plan_and_names_the_week():
 
 
 def test_the_system_prompt_handles_a_text_that_is_not_a_question():
-    # The inbox now sends the gaffer any text that is not a button, so "thanks"
+    # The inbox now sends the gaffer any text that is not a command, so "thanks"
     # or "I made the transfers" reaches him: he says briefly it is not a
-    # question and points at the buttons, since he can neither record
+    # question and points at the commands he can text, since he can neither record
     # transfers nor play chips — and still names the gameweek, which the
     # answer check requires of every answer.
     prompt = SYSTEM_PROMPT.lower()
-    for needed in ("not a question", "record transfers", "play chips", "buttons",
+    for needed in ("not a question", "record transfers", "play chips", "commands he can text",
                    "still name the gameweek", "recommendation exactly"):
         assert needed in prompt
 

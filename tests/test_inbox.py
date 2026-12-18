@@ -42,7 +42,7 @@ from aigaffer.inbox import (
     run_inbox,
     simulate,
 )
-from aigaffer.report.telegram import KEYBOARD
+from aigaffer.report.telegram import CLEAR_KEYBOARD
 
 TOKEN = "1234:super-secret-bot-token"
 CHAT = "42"
@@ -163,7 +163,8 @@ def test_the_help_lists_the_commands():
     assert "Transfers made" in HELP and "help" in HELP
     assert "Wildcard? / Free hit?" in HELP
     assert "Nothing is recorded" in HELP and "don't send Transfers made" in HELP
-    assert HELP.startswith("Tap a button below")
+    assert HELP.startswith("Text me any of these")
+    assert "button" not in HELP.lower() and "tap" not in HELP.lower()
     assert "coming soon" not in HELP
 
 
@@ -522,8 +523,8 @@ def test_the_inbox_directory_defaults_to_the_home_dot_directory(monkeypatch, tmp
     assert inbox.inbox_dir() == tmp_path / ".aigaffer"
 
 
-# The six buttons of the persistent keyboard send their labels as plain text,
-# so each must normalise to the command the dispatcher already acts on.
+# The six commands, typed as the help lists them (and as the old keyboard's
+# buttons sent them), must each normalise to what the dispatcher acts on.
 @pytest.mark.parametrize(
     ("label", "expected"),
     [
@@ -535,7 +536,7 @@ def test_the_inbox_directory_defaults_to_the_home_dot_directory(monkeypatch, tmp
         ("Help", HELP),
     ],
 )
-def test_each_keyboard_button_reaches_its_command(label, expected):
+def test_each_typed_command_reaches_its_handler(label, expected):
     ran = []
     reply = dispatch(
         normalise(label), 7, datetime.now(UTC), no_reply,
@@ -549,16 +550,13 @@ def test_each_keyboard_button_reaches_its_command(label, expected):
     assert ran == (["the week plan ran"] if label == "Week plan" else [])
 
 
-def test_the_keyboard_labels_are_exactly_the_buttons_tested_above():
-    labels = [button["text"] for row in KEYBOARD["keyboard"] for button in row]
-
-    assert labels == [
-        "Transfers made", "Week plan", "Wildcard?", "Free hit?", "Chip forecast",
-        "Help",
-    ]
+def test_the_help_names_every_command_tested_above():
+    for label in ("Transfers made", "Week plan", "Wildcard?", "Free hit?",
+                  "Chip forecast", "help"):
+        assert label in HELP
 
 
-def test_chip_forecast_is_the_normalised_words_and_the_button(tmp_path):
+def test_chip_forecast_is_the_normalised_words_and_the_command(tmp_path):
     assert CHIP_FORECAST == "chip forecast"
     assert normalise("Chip  Forecast!") == CHIP_FORECAST
     seen = []
@@ -605,8 +603,9 @@ def test_help_lists_the_chip_forecast():
     ) in HELP.splitlines()
 
 
-def test_the_inboxs_default_reply_path_sends_with_the_keyboard(monkeypatch, tmp_path):
-    # run_inbox's default ``send`` is send_message; the keyboard rides on that.
+def test_the_inboxs_default_reply_path_clears_the_keyboard(monkeypatch, tmp_path):
+    # run_inbox's default ``send`` is send_message, which carries the
+    # clear-keyboard markup on every reply.
     bodies: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -620,7 +619,7 @@ def test_the_inboxs_default_reply_path_sends_with_the_keyboard(monkeypatch, tmp_
         send=lambda token, chat_id, text: inbox.send_message(token, chat_id, text, http=http),
     )
 
-    assert [body["reply_markup"] for body in bodies] == [KEYBOARD]
+    assert [body["reply_markup"] for body in bodies] == [CLEAR_KEYBOARD]
     assert bodies[0]["chat_id"] == CHAT
 
 
@@ -688,7 +687,7 @@ def test_existing_commands_win_over_questions(tmp_path):
 
 
 def test_help_names_how_to_ask():
-    # Any text that is not a button goes to the gaffer now, so the help no
+    # Any text that is not a command goes to the gaffer now, so the help no
     # longer asks for a question mark.
     assert ASK_LINE in HELP
     assert "question mark" not in ASK_LINE
@@ -723,7 +722,7 @@ def test_a_transfers_made_failure_keeps_its_apology_even_with_a_mark(tmp_path):
     assert phone.sent == [SOMETHING_WRONG]
 
 
-# --- The Week plan button ----------------------------------------------------
+# --- The Week plan command ---------------------------------------------------
 
 
 class WeekPlanStub:
@@ -824,7 +823,7 @@ def test_the_inbox_docstring_counts_five_things():
 # --- Routing: one function decides, for dispatch and the apology alike ------
 #
 # The order (each step only for what the steps before it left):
-#   1. an exact command          -> its button
+#   1. an exact command          -> its handler
 #   2. no text at all, or "help" -> the help
 #   3. a "?" anywhere ("？" too)  -> the gaffer
 #   4. a near-miss of a command  -> the help (difflib, cutoff 0.8, same word count)

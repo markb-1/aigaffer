@@ -95,7 +95,7 @@ from aigaffer.replay import (
     render_summary,
     replay,
 )
-from aigaffer.report.telegram import send_report
+from aigaffer.report.telegram import CLEAR_KEYBOARD, send_report
 from aigaffer.review import REVIEW_MODE, ReviewUnavailable, review_target, review_tick, run_review
 from aigaffer.scorecard import BOOK_IN_REPO, scorecard_tick
 from aigaffer.statesync import STATE_LOCK, GitStateSync
@@ -334,7 +334,9 @@ def _alert(cfg: Config, error: Exception, event_id: int | None) -> None:
     gameweek = "" if event_id is None else f" (gw {event_id})"
     message = f"aigaffer run failed: {type(error).__name__}{gameweek}"
     try:
-        send_report(cfg.telegram_token, cfg.telegram_chat_id, message)
+        send_report(
+            cfg.telegram_token, cfg.telegram_chat_id, message, reply_markup=CLEAR_KEYBOARD
+        )
     except Exception as sending:  # any failure; the alert is the last resort
         print(f"aigaffer: the alert failed too: {type(sending).__name__}")
 

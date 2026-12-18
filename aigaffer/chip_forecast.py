@@ -1,9 +1,9 @@
 """The Chip forecast: when the bot currently plans to play each chip.
 
-The owner taps **Chip forecast** (or texts the words) and gets, within
-seconds, the chip thinking of the newest report on file: which held chip the
-plan puts in which week, what the calendar is saving it for, and when it
-expires. Nothing is solved and no gaffer is asked, so it costs nothing and
+The owner texts **Chip forecast** and gets, within seconds, the chip
+thinking of the newest report on file: which held chip the plan puts in
+which week, what the calendar is saving it for, and when it expires.
+Nothing is solved and no gaffer is asked, so it costs nothing and
 answers at once; the price is that it is only as fresh as the last report,
 which the first line says (``as of Wednesday's scout (GW7)``). The plan is
 re-made every run, so the footer reminds him it is the current thinking and

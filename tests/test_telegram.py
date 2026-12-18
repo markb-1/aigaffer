@@ -32,7 +32,7 @@ import httpx
 import pytest
 
 from aigaffer.report.telegram import (
-    KEYBOARD,
+    CLEAR_KEYBOARD,
     _utf16_len,
     get_updates,
     send_message,
@@ -375,7 +375,7 @@ def test_send_message_is_the_report_path_escaped():
             "chat_id": CHAT_ID,
             "text": "Bank &lt;£0.5m&gt; &amp; 1 free transfer",
             "parse_mode": "HTML",
-            "reply_markup": KEYBOARD,
+            "reply_markup": CLEAR_KEYBOARD,
         }
     ]
 
@@ -398,37 +398,31 @@ def send_with_keyboard(text: str, statuses: list[int], **kwargs) -> list[dict]:
     return bodies
 
 
-def test_the_keyboard_is_the_six_commands_in_three_rows():
-    assert KEYBOARD == {
-        "keyboard": [
-            [{"text": "Transfers made"}, {"text": "Week plan"}],
-            [{"text": "Wildcard?"}, {"text": "Free hit?"}],
-            [{"text": "Chip forecast"}, {"text": "Help"}],
-        ],
-        "is_persistent": True,
-        "resize_keyboard": True,
-    }
+def test_there_are_no_buttons_only_the_instruction_to_clear_them():
+    # Telegram keeps a pinned reply keyboard until a message removes it, so
+    # the markup every message carries is the removal and nothing else.
+    assert CLEAR_KEYBOARD == {"remove_keyboard": True}
 
 
 def test_the_keyboard_rides_the_last_chunk_only():
-    # LONG_REPORT is three chunks: only the third may carry the keyboard, or
-    # the phone would redraw it three times for one report.
-    bodies = send_with_keyboard(LONG_REPORT, [200] * 3, reply_markup=KEYBOARD)
+    # LONG_REPORT is three chunks: only the third carries the markup; one
+    # per report is enough.
+    bodies = send_with_keyboard(LONG_REPORT, [200] * 3, reply_markup=CLEAR_KEYBOARD)
 
     assert len(bodies) == 3
     assert ["reply_markup" in body for body in bodies] == [False, False, True]
-    assert bodies[-1]["reply_markup"] == KEYBOARD
+    assert bodies[-1]["reply_markup"] == CLEAR_KEYBOARD
 
 
 def test_the_plain_fallback_of_the_last_chunk_keeps_the_keyboard():
     # Chunks 1 and 2 go fine; chunk 3's HTML is refused with a 400 and goes
-    # again as plain text, which must still bring the keyboard.
-    bodies = send_with_keyboard(LONG_REPORT, [200, 200, 400, 200], reply_markup=KEYBOARD)
+    # again as plain text, which must still carry the markup.
+    bodies = send_with_keyboard(LONG_REPORT, [200, 200, 400, 200], reply_markup=CLEAR_KEYBOARD)
 
     assert len(bodies) == 4
-    assert bodies[2]["parse_mode"] == "HTML" and bodies[2]["reply_markup"] == KEYBOARD
+    assert bodies[2]["parse_mode"] == "HTML" and bodies[2]["reply_markup"] == CLEAR_KEYBOARD
     assert "parse_mode" not in bodies[3]
-    assert bodies[3]["reply_markup"] == KEYBOARD
+    assert bodies[3]["reply_markup"] == CLEAR_KEYBOARD
 
 
 def test_no_keyboard_means_no_key_in_any_body():
@@ -437,7 +431,7 @@ def test_no_keyboard_means_no_key_in_any_body():
     assert not any("reply_markup" in body for body in bodies)
 
 
-def test_send_message_attaches_the_keyboard():
+def test_send_message_clears_the_keyboard():
     bodies: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -447,7 +441,7 @@ def test_send_message_attaches_the_keyboard():
     http = httpx.Client(transport=httpx.MockTransport(handler))
     send_message(TOKEN, CHAT_ID, "hello", http=http)
 
-    assert [body["reply_markup"] for body in bodies] == [KEYBOARD]
+    assert [body["reply_markup"] for body in bodies] == [CLEAR_KEYBOARD]
 
 
 def test_a_chip_banner_arrives_as_a_bold_line():
