@@ -35,10 +35,11 @@ from the report renderer rather than written twice, so the two documents can
 never come to disagree about what £4.0m or a naive deadline means.
 """
 
+import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from aigaffer.chips import CHIP_ORDER, FREE_HIT, TRIPLE_CAPTAIN, held_by_rules, held_for
@@ -115,6 +116,62 @@ RELEVANT_PER_LINE = 6
 # second research list in a cached prompt.
 NET_TRANSFERS_NOTEWORTHY = 50_000
 PRICE_WATCH_LINES = 10
+# FPL's own forecast of tonight's change, at the one level worth repeating:
+# "expected". Of the player forecasts made at that level on 31 nights in
+# November and December 2026, about nine in ten came true (148 of 164), and
+# about one in five at the level below. Nights when a deadline fell before the
+# change are left out of the nine in ten: they did worse, and no forecast is
+# shown on them.
+PRICE_CHANGE_EXPECTED = 5
+# Prices change at midnight in the UK, so the next change is never further off
+# than the night the clocks go back.
+LONGEST_NIGHT = timedelta(hours=25)
+FORECAST_NOTE = (
+    "FPL's forecasts for tonight have come true about nine times in ten; they"
+    " affect when to enter a move already decided, never whether to make it,"
+    " and £0.1m is not worth acting before team news you are waiting on."
+)
+
+# The cards, loans and set pieces section. Its notes say what each kind of
+# fact is *not* a reason for, because a new-looking fact beside a transfer
+# worth half a point is exactly what could talk him into or out of it.
+SIGNALS_HEADING = "## Cards, loans and set pieces"
+SIGNALS_INTRO = (
+    "FPL's own notes, as background: nothing here is by itself a reason for a"
+    " transfer or a captain."
+)
+CARDS_NOTE = (
+    "Cards: a risk costs him at most the ban on his line, and only if he is"
+    " booked again. It is never by itself a reason to sell, avoid or bench him,"
+    " or to change captain. The flag alone does not make him unavailable."
+)
+LOANS_NOTE = (
+    "Loans: he cannot play in the gameweek named, and the xP may not allow for"
+    " it."
+)
+SET_PIECES_NOTE = (
+    "Set pieces: today's order, already in the xP through his past xG and xA."
+    " It does not show whether the order has changed, so do not report a change"
+    " from it."
+)
+SET_PIECES = (
+    ("penalties", "penalties_order"),
+    ("corners", "corners_and_indirect_freekicks_order"),
+    ("direct free kicks", "direct_freekicks_order"),
+)
+CHOICES = {1: "1st", 2: "2nd"}
+# FPL keeps a card risk's two numbers in prose. The prose itself is never
+# printed: only these numbers are, and only when they are where they were.
+CARD_NOTE = re.compile(
+    r"currently has (\d{1,2}) Premier League yellow cards?"
+    r" and will face a (\d{1,2})-match suspension"
+)
+# Five bookings bring a one-match ban only up to this gameweek. What FPL's flag
+# does afterwards has not been seen, so from then on only a longer ban is told.
+FIVE_BOOKINGS_UNTIL = 19
+
+# Said when a part of the briefing that it can do without could not be written.
+LEFT_OUT = "briefing: {part} left out ({reason})"
 
 DATE_FORMAT = "%a %d %b %Y"
 
@@ -353,8 +410,10 @@ def build_briefing(
     last_week: "LastWeek | None" = None,
     table: list[TeamRow] | None = None,
     earlier: str | None = None,
+    now: datetime | None = None,
 ) -> str:
-    """The whole briefing as one plain-text string. Pure; no I/O.
+    """The whole briefing as one plain-text string. Pure, but for a journal
+    line when an optional part of it could not be written (:func:`_optional`).
 
     ``free_transfers`` is an argument rather than read off ``inputs`` so that
     a caller who has already spent a move can say so. ``today`` is an argument
@@ -387,6 +446,9 @@ def build_briefing(
     ``earlier`` is the section on the call made earlier this gameweek, written
     already (:func:`aigaffer.continuity.earlier_section`) and placed as it is
     before the candidates it is to be weighed against. None adds nothing.
+
+    ``now`` is the run's clock, which tells a price change still to come from
+    one that has just happened. It defaults to the real one, as ``today`` does.
 
     A draft — a run with no squad — is a different question and says so in
     its title: fifteen players from nothing, no bank to spend, no free
@@ -428,6 +490,11 @@ def build_briefing(
         _team_sheet(solve.lineup, board, event, pick),
         *_free_hit_xi(inputs, numbered, solve.choice, solve.lineup, board, event),
         *_minutes_check(held, solve, board),
+        *_optional(
+            "cards, loans and set pieces",
+            lambda: _signals(inputs, solve, board, event),
+            [],
+        ),
         *([] if not earlier else [earlier]),
         _candidates(numbered, board, pick),
         *_chips(inputs, solve, board, event),
@@ -436,7 +503,12 @@ def build_briefing(
     ]
     # The market on a quiet day — or a payload from before the fields were
     # read — adds nothing, and the briefing stays byte-for-byte what it was.
-    watch = _price_watch(solve, board)
+    forecasts = _optional(
+        "price forecasts",
+        lambda: _price_forecasts(inputs, solve, now or datetime.now(timezone.utc)),
+        {},
+    )
+    watch = _price_watch(solve, board, forecasts)
     if watch is not None:
         sections.append(watch)
     # What earlier runs found, after the relevant list it is keyed to. None
@@ -908,6 +980,103 @@ def _minutes_check(held: list[int], solve: "SolveResult", board: _Board) -> list
     return ["\n".join(["## Minutes check", "", *lines])]
 
 
+def _optional[T](part: str, write: Callable[[], T], without: T) -> T:
+    """``write()``, or ``without`` and a journal line when it raises.
+
+    For what is built on FPL's own signals. An exception here would reach the
+    orchestrator's net, which answers it by deciding the week without the
+    gaffer: far too much to pay for a line about corners.
+    """
+    try:
+        return write()
+    except Exception as error:
+        print(LEFT_OUT.format(part=part, reason=type(error).__name__))
+        return without
+
+
+def _signals(
+    inputs: "PipelineInputs", solve: "SolveResult", board: _Board, event: int
+) -> list[str]:
+    """FPL's warnings and set-piece order for the players in play, or nothing.
+
+    The research list, and in a Free Hit week the team that takes the field,
+    which is in no plan's standing squad. Players with a card or a loan week
+    come first: those are what he might act on, and the rest is background.
+    """
+    pool = set(relevant_players(solve))
+    for plan in solve.plans:
+        if plan.path is not None:
+            pool.update(plan.path.week1_freehit_squad or [])
+    if inputs.executed is not None:
+        pool.update(inputs.executed.freehit_squad or [])
+
+    flagged, rest = [], []
+    cards = loans = pieces = False
+    for pid in sorted(pool & board.players.keys()):
+        player = board.players[pid]
+        card = _card_risks(player, event)
+        loan = _loan_weeks(player, board, event)
+        taker = _set_pieces(player)
+        cards, loans, pieces = cards or bool(card), loans or bool(loan), pieces or bool(taker)
+        facts = [*card, *loan, *([", ".join(taker)] if taker else [])]
+        if facts:
+            line = f"- {_named(pid, board)}: " + "; ".join(facts)
+            (flagged if card or loan else rest).append(line)
+    if not flagged and not rest:
+        return []
+    notes = [
+        SIGNALS_INTRO,
+        *([CARDS_NOTE] if cards else []),
+        *([LOANS_NOTE] if loans else []),
+        *([SET_PIECES_NOTE] if pieces else []),
+    ]
+    return ["\n".join([SIGNALS_HEADING, "", *notes, "", *flagged, *rest])]
+
+
+def _card_risks(player: Player, event: int) -> list[str]:
+    """``on 4 yellows, the next brings a 1-match ban``, or nothing."""
+    facts = []
+    for risk in player.scout_risks:
+        if risk.property != "suspension_risk":
+            continue
+        note = CARD_NOTE.search(risk.notes)
+        ban = int(note[2]) if note else None
+        if event > FIVE_BOOKINGS_UNTIL and (ban is None or ban <= 1):
+            continue
+        facts.append(
+            "FPL flags a suspension risk, a ban of unstated length"
+            if note is None
+            else f"on {int(note[1])} yellows, the next brings a {ban}-match ban"
+        )
+    return facts
+
+
+def _loan_weeks(player: Player, board: _Board, event: int) -> list[str]:
+    """The gameweeks in the window his loan terms keep him out of.
+
+    FPL can take days to mark him ineligible for the coming one, and prices
+    him to play until it does, so that line says what to do about it.
+    """
+    facts = []
+    for risk in player.scout_risks:
+        if risk.property != "loan_ineligible" or risk.gameweek not in {event, *board.window}:
+            continue
+        fact = f"cannot play in GW{risk.gameweek} (loan terms)"
+        if risk.gameweek == event:
+            fact += ": set his minutes to 0 if they are not already"
+        facts.append(fact)
+    return facts
+
+
+def _set_pieces(player: Player) -> list[str]:
+    """``penalties 1st``, for what he is first or second choice on."""
+    return [
+        f"{duty} {CHOICES[order]}"
+        for duty, field in SET_PIECES
+        if (order := getattr(player, field)) in CHOICES
+    ]
+
+
 def _team_sheet(lineup: Lineup, board: _Board, event: int, pick: int | None) -> str:
     """The eleven the solver's own choice would field, and its bench.
 
@@ -1240,7 +1409,49 @@ def _relevant(solve: "SolveResult", board: _Board) -> str:
     return "\n".join(lines)
 
 
-def _price_watch(solve: "SolveResult", board: _Board) -> str | None:
+def _price_forecasts(
+    inputs: "PipelineInputs", solve: "SolveResult", now: datetime
+) -> dict[int, str]:
+    """What FPL expects of tonight's price change, for the moves in hand.
+
+    Only a rise for a player some plan buys and a fall for one some plan
+    sells: those say when to enter a move. A fall for a man nobody is selling
+    could only suggest selling him. And only a change that comes before the
+    deadline, because after it the move is made or it never will be.
+
+    And only one that has not happened yet by the run's clock: for a moment
+    after midnight FPL still serves the payload from before it. The dates
+    cannot say so, since in summer the change and the evening before it fall
+    on one UTC day. A clock with no timezone is UTC, as a naive deadline is.
+    """
+    when = inputs.bootstrap.next_price_change
+    if when is None or when >= inputs.event.deadline_time:
+        return {}
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    if not timedelta(0) < when - now <= LONGEST_NIGHT:
+        return {}
+    when = when.astimezone(timezone.utc)
+    bought = {pid for plan in solve.plans for pid in plan.transfers_in}
+    sold = {pid for plan in solve.plans for pid in plan.transfers_out}
+    told = {}
+    for pid in bought | sold:
+        for tonight in inputs.players[pid].price_change_projections:
+            if tonight.offset != 0:
+                continue
+            if tonight.likelihood >= PRICE_CHANGE_EXPECTED and pid in bought:
+                move = "rise"
+            elif tonight.likelihood <= -PRICE_CHANGE_EXPECTED and pid in sold:
+                move = "fall"
+            else:
+                continue
+            told[pid] = f"FPL expects a {move} at {when:%H:%M} UTC {when:%a %d %b}"
+    return told
+
+
+def _price_watch(
+    solve: "SolveResult", board: _Board, forecasts: dict[int, str]
+) -> str | None:
     """The market's movers among the relevant players, or None on a quiet day.
 
     Timing information, and only that: FPL prices move overnight on these
@@ -1250,23 +1461,31 @@ def _price_watch(solve: "SolveResult", board: _Board) -> str | None:
     manager's hearing. Capped and thresholded because the briefing is a
     cached prompt and a quiet market should cost it nothing: a payload
     from before the fields were read produces no section at all.
+
+    ``forecasts`` are FPL's own for tonight (:func:`_price_forecasts`). They
+    earn a row whatever the volumes and come first, ahead of the cap.
     """
     rows = []
     for pid in relevant_players(solve):
         player = board.players[pid]
         net = player.transfers_in_event - player.transfers_out_event
-        if abs(net) < NET_TRANSFERS_NOTEWORTHY and player.cost_change_event == 0:
+        if (
+            abs(net) < NET_TRANSFERS_NOTEWORTHY
+            and player.cost_change_event == 0
+            and pid not in forecasts
+        ):
             continue
         rows.append((abs(net), net, pid, player.cost_change_event))
     if not rows:
         return None
-    rows.sort(key=lambda row: (-row[0], row[2]))
+    rows.sort(key=lambda row: (row[2] not in forecasts, -row[0], row[2]))
     lines = [
         "## Price watch",
         "",
         "The market, for timing only — prices move nightly on volumes like"
         " these, so a buy the plan is already sure of may be cheaper tonight"
         " than at the deadline. Never a reason to make a transfer.",
+        *([FORECAST_NOTE] if forecasts else []),
         "",
     ]
     for _, net, pid, moved in rows[:PRICE_WATCH_LINES]:
@@ -1275,6 +1494,8 @@ def _price_watch(solve: "SolveResult", board: _Board) -> str | None:
         if moved:
             verb = "rose" if moved > 0 else "fell"
             line += f"; {verb} £{abs(moved) / 10:.1f}m this gameweek"
+        if pid in forecasts:
+            line += f"; {forecasts[pid]}"
         lines.append(line)
     return "\n".join(lines)
 

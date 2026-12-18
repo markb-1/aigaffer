@@ -1287,6 +1287,77 @@ def test_a_single_price_that_moved_proves_the_field_alive(tmp_path, capsys):
     assert "cost_change_start" not in capsys.readouterr().out
 
 
+def signalling_bootstrap() -> dict:
+    """The deep season, with every one of FPL's signals on somebody."""
+    payload = deep_season_bootstrap()
+    payload["game_config"] = {
+        "settings": {"price_change_deadlines": ["2026-12-17T00:00:00Z"]}
+    }
+    payload["elements"][0].update(
+        penalties_order=1,
+        price_change_projections=[{"offset": 0, "likelihood": 1}],
+        scout_risks=[{"property": "loan_ineligible", "notes": "", "gameweek": 35}],
+    )
+    return payload
+
+
+def signals_line(tmp_path, capsys, payload: dict) -> str:
+    cfg = config(state_dir=tmp_path / "state")
+    fetch_inputs(cfg, make_client(pipeline_routes(bootstrap=payload)))
+    lines = capsys.readouterr().out.splitlines()
+    return "\n".join(line for line in lines if "FPL signals" in line)
+
+
+def test_signals_nobody_carries_are_named_once(tmp_path, capsys):
+    # The parse is lenient, so a renamed field would otherwise take its lines
+    # out of the briefing without a word.
+    line = signals_line(tmp_path, capsys, deep_season_bootstrap())
+
+    assert line == (
+        "aigaffer: FPL signals on no player, so missing from the briefing:"
+        " penalties_order, price_change_projections, scout_risks,"
+        " price_change_deadlines"
+    )
+
+
+def test_signals_that_are_there_say_nothing(tmp_path, capsys):
+    assert signals_line(tmp_path, capsys, signalling_bootstrap()) == ""
+
+
+@pytest.mark.parametrize(
+    "field", ["penalties_order", "price_change_projections", "scout_risks"]
+)
+def test_each_signal_is_watched(field, tmp_path, capsys):
+    payload = signalling_bootstrap()
+    payload["elements"][0][field] = None
+
+    assert signals_line(tmp_path, capsys, payload).endswith(f"briefing: {field}")
+
+
+def test_an_opening_month_without_signals_is_not_an_anomaly(tmp_path, capsys):
+    payload = copy.deepcopy(PIPELINE_BOOTSTRAP_JSON)
+    assert signals_line(tmp_path, capsys, payload) == ""
+
+
+def test_no_risks_once_the_last_loan_week_is_past_is_not_an_anomaly(
+    tmp_path, capsys
+):
+    payload = signalling_bootstrap()
+    payload["elements"][0]["scout_risks"] = []
+    for event in payload["events"]:
+        if event["is_next"]:
+            event["id"] = 36
+
+    assert signals_line(tmp_path, capsys, payload) == ""
+
+
+def test_the_signals_watch_cannot_cost_the_run(capsys):
+    # It runs outside the manager's net, so it has its own.
+    orchestrator._warn_if_signals_missing(None)
+
+    assert "FPL signals could not be checked (AttributeError)" in capsys.readouterr().out
+
+
 def test_an_opening_month_of_unmoved_prices_is_not_an_anomaly(tmp_path, capsys):
     # One finished gameweek and every price where it started is simply
     # August: the seed of now_cost minus 0 is exact, and a warning here would
@@ -2252,6 +2323,31 @@ def test_last_weeks_review_reaches_this_weeks_briefing(monkeypatch, tmp_path):
     _, _, gaffer = gaffer_run(monkeypatch, tmp_path, decide=decided)
     assert "## Last week (GW1)\n" in gaffer.consults[0].briefing
     assert "- Bench the rotation risk." in gaffer.consults[0].briefing
+
+
+@pytest.mark.parametrize(
+    ("change", "told"),
+    [("2025-08-23T00:00:00Z", True), ("2025-08-22T17:29:59Z", False)],
+)
+def test_price_forecasts_are_read_by_the_runs_own_clock(
+    change, told, monkeypatch, tmp_path
+):
+    # gaffer_run's clock is PAST_THE_FLOOR, 17:30 on the 22nd. The deadline is
+    # moved out of the way, and everybody's price is about to rise.
+    payload = copy.deepcopy(PIPELINE_BOOTSTRAP_JSON)
+    for event in payload["events"]:
+        if event["is_next"]:
+            event["deadline_time"] = "2025-08-24T17:30:00Z"
+    payload["game_config"] = {"settings": {"price_change_deadlines": [change]}}
+    for element in payload["elements"]:
+        element["price_change_projections"] = [{"offset": 0, "likelihood": 5}]
+
+    _, _, gaffer = gaffer_run(
+        monkeypatch, tmp_path, routes=pipeline_routes(bootstrap=payload)
+    )
+
+    assert any(plan.transfers_in for plan in gaffer.consults[0].solve0.plans)
+    assert ("FPL expects a rise" in gaffer.consults[0].briefing) is told
 
 
 def test_no_review_no_last_week_section(monkeypatch, tmp_path):

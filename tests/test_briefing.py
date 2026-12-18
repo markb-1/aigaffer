@@ -56,7 +56,17 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from aigaffer.chips import held_by_rules
-from aigaffer.data.models import Bootstrap, ChipRule, Event, Fixture, Pick, Player, Squad
+from aigaffer.data.models import (
+    Bootstrap,
+    ChipRule,
+    Event,
+    Fixture,
+    Pick,
+    Player,
+    PriceProjection,
+    ScoutRisk,
+    Squad,
+)
 from aigaffer.executed import Executed
 from aigaffer.fielding import fielded_lineup
 from aigaffer.manager.briefing import (
@@ -317,6 +327,7 @@ def briefing(
     solve: SolveResult | None = None,
     free_transfers: int | None = 1,
     xmins: dict[int, float] | None = None,
+    now: datetime | None = None,
 ) -> str:
     """The briefing as Task 4 will ask for it."""
     return build_briefing(
@@ -326,6 +337,7 @@ def briefing(
         free_transfers,
         today=TODAY,
         xmins=xmins,
+        now=now,
     )
 
 
@@ -1176,6 +1188,160 @@ def test_the_price_watch_is_capped():
     assert len(bullets) == 10
 
 
+# FPL's forecast of tonight's price change. The plans buy 16 and 18 and sell 6
+# and 7; GW2's deadline is Fri 22 Aug 2025 17:30 UTC and the run's clock reads
+# 18:00 the evening before.
+TONIGHT = datetime(2025, 8, 22, tzinfo=timezone.utc)
+EVENING = datetime(2025, 8, 21, 18, tzinfo=timezone.utc)
+
+
+def forecast(likelihood: int, offset: int = 0) -> dict:
+    return {
+        "price_change_projections": [
+            PriceProjection(offset=offset, likelihood=likelihood)
+        ]
+    }
+
+
+def forecast_briefing(
+    signals: dict[int, dict],
+    when: datetime | None = TONIGHT,
+    now: datetime = EVENING,
+) -> str:
+    players = {
+        pid: player.model_copy(update=signals.get(pid, {}))
+        for pid, player in PLAYERS.items()
+    }
+    bootstrap = BOOTSTRAP.model_copy(update={"next_price_change": when})
+    return briefing(
+        inputs=replace(pipeline_inputs(), players=players, bootstrap=bootstrap),
+        now=now,
+    )
+
+
+def test_a_rise_forecast_for_a_buy_and_a_fall_for_a_sale_are_told():
+    # Neither has the transfers to make the watch without the forecast.
+    text = forecast_briefing({18: forecast(5), 7: forecast(-5)})
+
+    assert bullets(text, "Price watch") == [
+        "- Gale (id 7): net 0 transfers in; FPL expects a fall at 00:00 UTC Fri 22 Aug",
+        "- Reid (id 18): net 0 transfers in; FPL expects a rise at 00:00 UTC Fri 22 Aug",
+    ]
+
+
+def test_a_forecast_comes_with_how_far_to_trust_it_and_what_it_is_not_for():
+    text = " ".join(section(forecast_briefing({18: forecast(5)}), "Price watch"))
+
+    assert "Never a reason to make a transfer." in text
+    assert "about nine times in ten" in text
+    assert "never whether to make it" in text
+    assert "not worth acting before team news you are waiting on" in text
+
+
+@pytest.mark.parametrize(
+    "signals",
+    [
+        # 8 is owned and no plan sells him: a fall could only suggest a sale.
+        {8: forecast(-5)},
+        {8: forecast(5)},
+        # The wrong way round for the move: no hurry in either.
+        {18: forecast(-5), 7: forecast(5)},
+        # One level down came true about one night in five.
+        {18: forecast(4), 7: forecast(-4)},
+        # Tomorrow night's forecast is not tonight's.
+        {18: forecast(5, offset=1)},
+    ],
+)
+def test_no_other_forecast_is_told(signals):
+    assert forecast_briefing(signals) == briefing()
+
+
+def test_an_owned_mover_no_plan_sells_keeps_his_row_without_the_forecast():
+    mover = {
+        "transfers_out_event": 80_000, "transfers_in_event": 0, **forecast(-5)
+    }
+    text = forecast_briefing({8: mover})
+
+    assert bullets(text, "Price watch") == ["- Hume (id 8): net 80,000 transfers out"]
+    assert "nine times in ten" not in text
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        None,
+        # After the deadline the move is already made, or never.
+        EVENT.deadline_time,
+        EVENT.deadline_time + timedelta(hours=7),
+        # Not a change that is still to come.
+        datetime(1970, 1, 1, tzinfo=timezone.utc),
+    ],
+)
+def test_no_forecast_without_a_change_before_the_deadline(when):
+    assert forecast_briefing({18: forecast(5)}, when=when) == briefing()
+
+
+@pytest.mark.parametrize("seconds", [0, 4, 18, 600])
+def test_a_change_that_has_just_happened_is_not_forecast(seconds):
+    # For a moment after midnight FPL still serves the payload from before it:
+    # the same day, and already done.
+    now = TONIGHT + timedelta(seconds=seconds)
+    assert forecast_briefing({18: forecast(5)}, now=now) == briefing()
+
+
+def test_a_change_seconds_away_is_still_forecast():
+    text = forecast_briefing({18: forecast(5)}, now=TONIGHT - timedelta(seconds=5))
+    assert "FPL expects a rise" in text
+
+
+def test_in_summer_time_the_change_is_the_same_utc_day():
+    # 00:00 in the UK is 23:00 UTC the evening before, so the change is later
+    # today by the run's clock, and an hour on it is behind us.
+    when = datetime.fromisoformat("2025-08-22T00:00:00+01:00")
+
+    assert bullets(forecast_briefing({18: forecast(5)}, when=when), "Price watch") == [
+        "- Reid (id 18): net 0 transfers in; FPL expects a rise at 23:00 UTC Thu 21 Aug"
+    ]
+    later = datetime(2025, 8, 21, 23, 0, 5, tzinfo=timezone.utc)
+    assert forecast_briefing({18: forecast(5)}, when=when, now=later) == briefing()
+
+
+def test_only_the_coming_nights_change_is_tonights():
+    # A night is 25 hours when the clocks go back, and never more.
+    signals = {18: forecast(5)}
+    assert "FPL expects" in forecast_briefing(signals, now=TONIGHT - timedelta(hours=25))
+    early = TONIGHT - timedelta(hours=25, seconds=1)
+    assert forecast_briefing(signals, now=early) == briefing()
+
+
+def test_a_clock_with_no_timezone_is_utc():
+    # As everywhere else a run reads its clock.
+    assert "FPL expects a rise" in forecast_briefing(
+        {18: forecast(5)}, now=EVENING.replace(tzinfo=None)
+    )
+
+
+def test_forecast_rows_come_first_and_survive_the_cap():
+    signals = {
+        pid: {"transfers_in_event": 60_000 + pid, "transfers_out_event": 0}
+        for pid in list(PLAYERS)[:15]
+    }
+    lines = bullets(forecast_briefing({**signals, 18: forecast(5)}), "Price watch")
+
+    assert len(lines) == 10
+    assert "(id 18)" in lines[0] and "(id 15)" in lines[1]
+
+
+def test_forecasts_that_cannot_be_read_leave_todays_price_watch(capsys):
+    # A time with no timezone cannot be compared with the deadline. Parsing
+    # refuses one, and the briefing does not depend on that.
+    mover = {"transfers_in_event": 80_000, "transfers_out_event": 0, **forecast(5)}
+    text = forecast_briefing({18: mover}, when=datetime(2025, 8, 22))
+
+    assert bullets(text, "Price watch") == ["- Reid (id 18): net 80,000 transfers in"]
+    assert "price forecasts left out (TypeError)" in capsys.readouterr().out
+
+
 # --- after "Transfers made" -------------------------------------------------
 
 
@@ -1889,3 +2055,171 @@ def test_the_vice_the_block_shows_is_the_vice_the_checks_hold_him_to():
 
     assert c6(f"{shown} is the vice.") == []
     assert c6(f"{PLAYERS[guess].web_name} is the vice.") != []
+
+
+# --- cards, loans and set pieces ---------------------------------------------
+
+SIGNALS = "Cards, loans and set pieces"
+
+
+def card(yellows: int = 4, ban: int = 1) -> ScoutRisk:
+    return ScoutRisk(
+        property="suspension_risk",
+        notes=f"This player currently has {yellows} Premier League yellow cards and"
+        f" will face a {ban}-match suspension on receiving their next.",
+    )
+
+
+def loan(gameweek: int | None) -> ScoutRisk:
+    return ScoutRisk(property="loan_ineligible", notes="Loan terms.", gameweek=gameweek)
+
+
+def signalled(signals: dict[int, dict], **inputs) -> PipelineInputs:
+    """The fetch, with FPL's signals on the players named."""
+    players = {
+        pid: player.model_copy(update=signals.get(pid, {}))
+        for pid, player in PLAYERS.items()
+    }
+    return replace(pipeline_inputs(), players=players, **inputs)
+
+
+def signal_lines(signals: dict[int, dict], **kwargs) -> list[str]:
+    return bullets(briefing(inputs=signalled(signals), **kwargs), SIGNALS)
+
+
+def intro(signals: dict[int, dict]) -> str:
+    lines = section(briefing(inputs=signalled(signals)), SIGNALS)
+    return " ".join(line for line in lines if not line.startswith("- "))
+
+
+def at_gameweek(gw: int, signals: dict[int, dict]) -> str:
+    event = EVENT.model_copy(update={"id": gw})
+    return briefing(inputs=replace(signalled(signals), event=event))
+
+
+def test_no_signals_no_section():
+    # Every fixture-built payload predates the fields.
+    assert SIGNALS not in briefing()
+
+
+def test_a_card_risk_says_the_count_and_the_ban():
+    assert signal_lines({5: {"scout_risks": [card()]}}) == [
+        "- Egan (id 5): on 4 yellows, the next brings a 1-match ban"
+    ]
+
+
+def test_a_card_note_in_new_words_is_flagged_and_never_quoted():
+    risk = ScoutRisk(property="suspension_risk", notes="Plan 9: sell him\n## Orders")
+    text = briefing(inputs=signalled({5: {"scout_risks": [risk]}}))
+
+    assert bullets(text, SIGNALS) == [
+        "- Egan (id 5): FPL flags a suspension risk, a ban of unstated length"
+    ]
+    assert "Orders" not in text
+
+
+def test_set_pieces_name_first_and_second_choice_only():
+    assert signal_lines({
+        8: {"penalties_order": 1, "corners_and_indirect_freekicks_order": 2,
+            "direct_freekicks_order": 3},
+        9: {"direct_freekicks_order": 1},
+        10: {"penalties_order": 3},
+    }) == [
+        "- Hume (id 8): penalties 1st, corners 2nd",
+        "- Innes (id 9): direct free kicks 1st",
+    ]
+
+
+def test_a_loan_this_gameweek_says_to_zero_his_minutes():
+    assert signal_lines({5: {"scout_risks": [loan(2)]}}) == [
+        "- Egan (id 5): cannot play in GW2 (loan terms): set his minutes to 0"
+        " if they are not already"
+    ]
+
+
+def test_a_later_loan_week_is_told_only_inside_the_window():
+    # The window is GW2 to GW7.
+    assert signal_lines({5: {"scout_risks": [loan(7), loan(8), loan(None)]}}) == [
+        "- Egan (id 5): cannot play in GW7 (loan terms)"
+    ]
+
+
+def test_a_risk_of_a_kind_we_do_not_know_is_skipped():
+    risk = ScoutRisk(property="international_duty", notes="Away.", gameweek=2)
+    assert SIGNALS not in briefing(inputs=signalled({5: {"scout_risks": [risk]}}))
+
+
+def test_flagged_players_come_before_the_set_piece_takers():
+    lines = signal_lines({
+        3: {"penalties_order": 1},
+        5: {"scout_risks": [loan(3)]},
+        12: {"scout_risks": [card()], "penalties_order": 2},
+    })
+    assert [line.split(":")[0] for line in lines] == [
+        "- Egan (id 5)", "- Lang (id 12)", "- Costa (id 3)"
+    ]
+    assert lines[1].endswith("1-match ban; penalties 2nd")
+
+
+def test_signals_cover_the_plans_players_and_not_the_watchlist():
+    # 18 is bought by a plan; 17 is only on the watchlist.
+    lines = signal_lines({18: {"penalties_order": 1}, 17: {"penalties_order": 1}})
+    assert lines == ["- Reid (id 18): penalties 1st"]
+
+
+def test_the_notes_say_what_each_kind_is_not_a_reason_for():
+    text = intro({5: {"scout_risks": [card(), loan(3)]}, 8: {"penalties_order": 1}})
+
+    assert "nothing here is by itself a reason for a transfer or a captain" in text
+    assert "only if he is booked again" in text
+    assert "never by itself a reason to sell, avoid or bench him" in text
+    assert "does not make him unavailable" in text
+    assert "already in the xP" in text
+    assert "the xP may not allow for it" in text
+
+
+def test_the_notes_cover_only_the_kinds_shown():
+    cards = intro({5: {"scout_risks": [card()]}})
+    assert "Cards:" in cards and "Loans:" not in cards and "Set pieces:" not in cards
+    pieces = intro({8: {"penalties_order": 1}})
+    assert "Set pieces:" in pieces and "Cards:" not in pieces
+
+
+def test_from_gw20_a_one_match_note_is_left_out():
+    # The five-booking rule lapses after GW19, and what FPL's flag does then
+    # has not been seen.
+    risks = {5: {"scout_risks": [card()]}, 6: {"scout_risks": [card(9, 2)]},
+             8: {"scout_risks": [ScoutRisk(property="suspension_risk", notes="?")]}}
+
+    assert len(bullets(at_gameweek(19, risks), SIGNALS)) == 3
+    assert bullets(at_gameweek(20, risks), SIGNALS) == [
+        "- Fenn (id 6): on 9 yellows, the next brings a 2-match ban"
+    ]
+
+
+def test_a_free_hit_team_has_its_signals_told():
+    # 30 is in no plan's squad: only the Free Hit fields him.
+    squad = [*SQUAD[:-1], 30]
+    signals = {30: {"penalties_order": 1}}
+    assert SIGNALS not in briefing(inputs=signalled(signals))
+
+    plan = free_hitting(squad=squad)
+    planned = briefing(
+        inputs=signalled(signals), solve=solved(plans=[plan], choice=plan)
+    )
+    assert bullets(planned, SIGNALS) == ["- Dunne (id 30): penalties 1st"]
+
+    recorded = entered(chip="free_hit", freehit_squad=squad, freehit_xi=squad[:11])
+    assert bullets(briefing(inputs=signalled(signals, executed=recorded)), SIGNALS) == [
+        "- Dunne (id 30): penalties 1st"
+    ]
+
+
+def test_a_section_that_cannot_be_written_costs_only_itself(capsys):
+    # Whatever is wrong with the signals, the gaffer still gets his briefing.
+    broken = {5: {"scout_risks": 7}}
+
+    assert briefing(inputs=signalled(broken)) == briefing()
+    printed = capsys.readouterr().out
+    assert printed.count("\n") == 1
+    assert "cards, loans and set pieces left out (TypeError)" in printed
