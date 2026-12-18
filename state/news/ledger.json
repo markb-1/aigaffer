@@ -58,7 +58,7 @@
   },
   "166": {
     "category": "nailed",
-    "checked_at": "2026-12-16T23:35:08.625320+00:00",
+    "checked_at": "2026-12-18T17:35:08.317932+00:00",
     "expected_minutes": 80.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -67,12 +67,12 @@
       "status": "a"
     },
     "gw": 16,
-    "note": "Scored a hat-trick and played 90 in Villa's 6-0 win at Coventry on 13 Dec; Villa's top scorer, no injury news. Starter at Chelsea.",
+    "note": "Fresh entry carried: nailed, 80 mins (tier 2, 13 Dec).",
     "player_id": 166,
     "quote_date": "2026-12-13",
     "return_gw": null,
-    "run": "scout",
-    "source": "Match reports of Coventry 0-6 Aston Villa",
+    "run": "deadline",
+    "source": "club reporter",
     "tier": 2
   },
   "173": {
@@ -96,8 +96,8 @@
   },
   "31": {
     "category": "rotation",
-    "checked_at": "2026-12-16T23:35:08.625320+00:00",
-    "expected_minutes": 15.0,
+    "checked_at": "2026-12-18T17:35:08.317932+00:00",
+    "expected_minutes": 10.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
       "news": "",
@@ -105,32 +105,32 @@
       "status": "a"
     },
     "gw": 16,
-    "note": "FPL notes (13 Dec, Arsenal 4-1 Bournemouth): Saliba came in for Konsa after his poor midweek display; Konsa didn't come off the bench. Saliba now back in favour, so Konsa is a bench option v MUN.",
+    "note": "Lost his place to Saliba: 0 mins in 2 of last 3. Predicted Arsenal XI v Man United (Brit Brief, 18 Dec) has Timber, Saliba, Gabriel, Calafiori, no Konsa. Bench at best.",
     "player_id": 31,
-    "quote_date": "2026-12-13",
+    "quote_date": "2026-12-18",
     "return_gw": null,
-    "run": "scout",
-    "source": "FPL notes article on Arsenal v Bournemouth line-up; Arsenal official team news 13 Dec",
-    "tier": 2
+    "run": "deadline",
+    "source": "Brit Brief predicted Arsenal XI v Man United",
+    "tier": 3
   },
   "346": {
-    "category": "nailed",
-    "checked_at": "2026-12-16T23:35:08.625320+00:00",
-    "expected_minutes": 88.0,
+    "category": "doubt",
+    "checked_at": "2026-12-18T17:35:08.317932+00:00",
+    "expected_minutes": 65.0,
     "fpl": {
-      "chance_of_playing_next_round": 100,
-      "news": "",
-      "news_added": "2026-11-05T18:30:07.960444Z",
-      "status": "a"
+      "chance_of_playing_next_round": 75,
+      "news": "Knock - 75% chance of playing",
+      "news_added": "2026-12-17T15:30:05.764040Z",
+      "status": "d"
     },
     "gw": 16,
-    "note": "Has started every Leeds league game this season; no injury news ahead of Fulham.",
+    "note": "Farke (club team news 17 Dec): Calvert-Lewin took a hit on his foot; a late call with Justin and Gudmundsson. Previews still expect him to start. FPL 75%. Kept at 65 as a genuine doubt.",
     "player_id": 346,
-    "quote_date": "2026-12-11",
+    "quote_date": "2026-12-17",
     "return_gw": null,
-    "run": "scout",
-    "source": "Yahoo/MOT Leeds News, 11 Dec",
-    "tier": 2
+    "run": "deadline",
+    "source": "Leeds United club team news / Farke press conference",
+    "tier": 1
   },
   "388": {
     "category": "rotation",
@@ -286,7 +286,7 @@
   },
   "68": {
     "category": "nailed",
-    "checked_at": "2026-12-16T23:35:08.625320+00:00",
+    "checked_at": "2026-12-18T17:35:08.317932+00:00",
     "expected_minutes": 78.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -295,12 +295,12 @@
       "status": "a"
     },
     "gw": 16,
-    "note": "Carried fresh entry: nailed starter for Bournemouth, ~78 mins expected (predicted line-ups, 14 Dec).",
+    "note": "Fresh entry carried: nailed, 78 mins (tier 3, 14 Dec).",
     "player_id": 68,
     "quote_date": "2026-12-14",
     "return_gw": null,
-    "run": "scout",
-    "source": "Predicted line-ups (earlier run)",
+    "run": "deadline",
+    "source": "predicted line-ups",
     "tier": 3
   },
   "8": {
