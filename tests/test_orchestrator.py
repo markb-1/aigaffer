@@ -81,7 +81,7 @@ from aigaffer.orchestrator import (
 from aigaffer.report import render
 from aigaffer.recording import record_transfers_made
 from aigaffer.report.render import played_chip, render_report, working_from
-from aigaffer.report.telegram import KEYBOARD, send_report
+from aigaffer.report.telegram import CLEAR_KEYBOARD, send_report
 from aigaffer.report.transfer_card import CardInputs
 from aigaffer.solver.calendar import CHIP_DISCOUNT
 from aigaffer.solver.lineup import Lineup, attacking_evs, pick_lineup
@@ -2702,9 +2702,10 @@ def test_the_digest_opens_with_the_standing(monkeypatch, tmp_path):
     assert lines[lines.index(standing) - 2].startswith("Deadline: ")
 
 
-def test_a_delivered_digest_carries_the_keyboard(monkeypatch, tmp_path):
-    # The scheduled send is what puts the four buttons under his message box
-    # even if he never types anything, so _deliver passes the keyboard on.
+def test_a_delivered_digest_clears_the_keyboard(monkeypatch, tmp_path):
+    # The scheduled send is what reaches his phone even if he never types
+    # anything, so it is what takes the old buttons away: _deliver passes the
+    # clear-keyboard markup on.
     calls = []
     monkeypatch.setattr(
         orchestrator, "send_report", lambda *args, **kwargs: calls.append((args, kwargs))
@@ -2719,7 +2720,7 @@ def test_a_delivered_digest_carries_the_keyboard(monkeypatch, tmp_path):
 
     [(args, kwargs)] = calls
     assert args[:2] == (TOKEN, "42")
-    assert kwargs == {"reply_markup": KEYBOARD}
+    assert kwargs == {"reply_markup": CLEAR_KEYBOARD}
 
 
 def test_the_reminder_opens_with_the_standing_too(tmp_path):
@@ -3945,6 +3946,7 @@ def test_a_failed_run_tells_the_phone_that_expects_the_report(
             "chat_id": "42",
             "text": "aigaffer run failed: HTTPStatusError (gw 2)",
             "parse_mode": "HTML",
+            "reply_markup": {"remove_keyboard": True},
         }
     ]
     assert TOKEN not in capsys.readouterr().out
@@ -3965,6 +3967,7 @@ def test_a_failure_with_no_gameweek_named_still_gets_an_alert(monkeypatch, store
             "chat_id": "42",
             "text": "aigaffer run failed: PipelineError",
             "parse_mode": "HTML",
+            "reply_markup": {"remove_keyboard": True},
         }
     ]
 

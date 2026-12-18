@@ -179,7 +179,7 @@ from aigaffer.report.render import (
     render_withheld,
 )
 from aigaffer.report.still_to_change import carried_team, still_to_change
-from aigaffer.report.telegram import KEYBOARD, send_report
+from aigaffer.report.telegram import CLEAR_KEYBOARD, send_report
 from aigaffer.report.transfer_card import CardInputs
 from aigaffer.review import LastWeek, last_week as review_lessons
 from aigaffer.solver import multiweek
@@ -3884,7 +3884,7 @@ def _deliver(cfg: Config, report: str, unconfigured: str = NOT_CONFIGURED) -> bo
         return True
     try:
         send_report(
-            cfg.telegram_token, cfg.telegram_chat_id, report, reply_markup=KEYBOARD
+            cfg.telegram_token, cfg.telegram_chat_id, report, reply_markup=CLEAR_KEYBOARD
         )
     except Exception as error:  # any failure, and none of them worth the run
         print(f"telegram send failed: {type(error).__name__}")

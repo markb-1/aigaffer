@@ -204,11 +204,11 @@ checked against what happened.
 
 Any other text goes to the gaffer. The inbox decides in this order:
 
-1. A command, exactly as a button sends it, does that command, so "plan?" is
+1. A command, exactly as the help lists it, does that command, so "plan?" is
    the week plan.
 2. No text at all (a sticker, a photo), or "help", gets the help.
 3. A "?" anywhere in the text, including a full-width "？", goes to the gaffer.
-   So "Wildcard now?" is a question, not the what-if button.
+   So "Wildcard now?" is a question, not the what-if command.
 4. A near-miss of a command, such as "transfer made" or "chip forcast", gets
    the help.
 5. A single word, such as "hello", gets the help.
@@ -217,7 +217,7 @@ Any other text goes to the gaffer. The inbox decides in this order:
 
 A text that isn't a question, such as "thanks a lot" or "I made the
 transfers", gets a short reply saying so. The gaffer can't record transfers or
-play chips, so he points you at the buttons. Transfers made is still only for
+play chips, so he points you at the commands. Transfers made is still only for
 when you entered the recommendation exactly.
 
 Each message adds one line to the inbox's journal (`journalctl -u
@@ -248,7 +248,7 @@ class. Messages from other chats are never written down.
 **Trying the routing without a phone.** `python -m aigaffer inbox --simulate
 "Thoughts on the bench"` prints the route, the reason and the reply that would
 go out. It doesn't read Telegram or send anything, it doesn't move the inbox's
-place or set its marker, and no button's command runs. By default it doesn't
+place or set its marker, and no command's handler runs. By default it doesn't
 ask the gaffer either. Add `--ask` to ask him for real: that question keeps its
 own count and thread in memory, so it doesn't use up the day's thirty or
 appear in your thread.

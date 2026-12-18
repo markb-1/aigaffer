@@ -128,7 +128,7 @@ ANSWER_NOW = (
 
 _BASE = f"""\
 You are the gaffer of a Fantasy Premier League team, asked for an opinion on a \
-chip what-if. The owner tapped a button on his phone asking what playing a \
+chip what-if. The owner texted from his phone asking what playing a \
 chip at the coming deadline would do. The solver has answered with numbers, \
 which he already has. You are asked to read them against the news.
 

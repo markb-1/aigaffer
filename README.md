@@ -59,8 +59,7 @@ line.
 
 ## Talking to it on Telegram
 
-The chat keeps five buttons under the message box. Tapping one sends its
-text, or you can type:
+There are no buttons: you text it. It understands these commands:
 
 - **Transfers made**: send it straight after you enter the latest
   recommendation exactly, transfers and chip. Later reports that gameweek then
@@ -70,15 +69,18 @@ text, or you can type:
   them. Nothing is recorded. Six a day.
 - **Chip forecast**: when the bot currently plans to play each chip you hold,
   read instantly from the latest report.
+- **Week plan** (or just **plan**): the latest plan as five short texts: what
+  to do, the team news, why, the road ahead and chips, and the fixtures.
+  Instant.
 - **help**: the list of commands.
-- **Ask the gaffer a question.** Any text that isn't a button goes to the
+- **Ask the gaffer a question.** Any text that isn't a command goes to the
   gaffer, for example "Why Saka?" or "What's the lineup". Only "help", a
   mistyped command and a lone word get the help instead. He answers from this
   week's detailed report in a short reply and remembers the last ten exchanges, so
   "and Saka?" follows on. He explains the plan and never changes it. Thirty
   answers a day, when a gaffer is configured.
 
-The buttons win over questions, and a mistyped command gets the help, not an
+Commands win over questions, and a mistyped command gets the help, not an
 answer. Only your own box reads Telegram. The details are in
 [docs/operations.md](docs/operations.md#telling-it-what-you-entered), down to
 [asking the gaffer](docs/operations.md#asking-the-gaffer).
