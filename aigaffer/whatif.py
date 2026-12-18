@@ -1,6 +1,6 @@
 """Chip what-ifs: what playing a chip at the coming deadline would do.
 
-The owner taps "Wildcard?" or "Free hit?" and gets a number he can act on in a
+The owner texts "Wildcard?" or "Free hit?" and gets a number he can act on in a
 minute. The number comes from two window solves on the same board, differing in
 one binary — the held chip's in week 1:
 

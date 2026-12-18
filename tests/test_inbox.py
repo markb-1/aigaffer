@@ -603,8 +603,9 @@ def test_help_lists_the_chip_forecast():
     ) in HELP.splitlines()
 
 
-def test_the_inboxs_default_reply_path_sends_with_the_keyboard(monkeypatch, tmp_path):
-    # run_inbox's default ``send`` is send_message; the keyboard rides on that.
+def test_the_inboxs_default_reply_path_clears_the_keyboard(monkeypatch, tmp_path):
+    # run_inbox's default ``send`` is send_message, which carries the
+    # clear-keyboard markup on every reply.
     bodies: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -686,7 +687,7 @@ def test_existing_commands_win_over_questions(tmp_path):
 
 
 def test_help_names_how_to_ask():
-    # Any text that is not a button goes to the gaffer now, so the help no
+    # Any text that is not a command goes to the gaffer now, so the help no
     # longer asks for a question mark.
     assert ASK_LINE in HELP
     assert "question mark" not in ASK_LINE

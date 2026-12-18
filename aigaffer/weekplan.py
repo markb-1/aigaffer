@@ -1,6 +1,6 @@
 """The Week plan: the detailed report's plan, as five texts on a phone.
 
-The owner taps **Week plan** (or texts ``week plan`` or ``plan``) and gets,
+The owner texts **Week plan** (or just ``plan``) and gets,
 within seconds, the newest detailed snapshot cut into five short messages,
 each leading with its bottom line: what to do, the team news, why this plan,
 the road ahead with the chips, and the fixtures. Nothing is solved and no
