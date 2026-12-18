@@ -84,7 +84,7 @@ from aigaffer.orchestrator import (
     run_pipeline,
     scout_release,
 )
-from aigaffer.peer import claim_run, peer_has_run, peer_running, release_run
+from aigaffer.peer import checkout_behind, claim_run, peer_has_run, peer_running, release_run
 from aigaffer.recording import transfers_made
 from aigaffer.replay import (
     BASELINE,
@@ -97,6 +97,7 @@ from aigaffer.replay import (
 )
 from aigaffer.report.telegram import send_report
 from aigaffer.review import REVIEW_MODE, ReviewUnavailable, review_target, review_tick, run_review
+from aigaffer.scorecard import BOOK_IN_REPO, scorecard_tick
 from aigaffer.statesync import STATE_LOCK, GitStateSync
 from aigaffer.store import DB_NAME, EXECUTED_DIR, Store
 from aigaffer.weekplan import week_plan
@@ -226,6 +227,17 @@ def _run(args, cfg, client, ticking, store, mode, event_id, alert_to) -> int:
             overtaken=None if args.force else partial(peer_has_run, cfg.state_dir.parent),
         )
     if mode is None:
+        # How the advice has done (aigaffer.scorecard), and only here, with no
+        # report to hold up: it asks the API for a week at a time.
+        if args.command == AUTO and not args.dry_run:
+            scorecard_tick(
+                cfg,
+                ticking,
+                store,
+                behind=None
+                if args.force
+                else partial(checkout_behind, cfg.state_dir.parent, BOOK_IN_REPO),
+            )
         return 0
 
     # The schedule's ticks ask the other scheduler before the phone: the

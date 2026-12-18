@@ -14,6 +14,7 @@ a decision, so whatever goes wrong in one is the count's loss alone.
 
 from collections import Counter
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import wraps
@@ -64,7 +65,8 @@ def counted(run: Callable) -> Callable:
             return run(*args, **kwargs)
         finally:
             if token is not None:
-                _CURRENT.reset(token)
+                with suppress(Exception):  # the run is over, and it stands
+                    _CURRENT.reset(token)
 
     return counting
 

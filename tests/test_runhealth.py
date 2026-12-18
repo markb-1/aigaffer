@@ -148,3 +148,34 @@ def test_notes_swallow_whatever_they_are_given():
         runhealth.note_solve("long", None)
 
     json.dumps(counted(rubbish), allow_nan=False)
+
+
+def test_a_reset_that_fails_does_not_end_a_finished_run(monkeypatch):
+    class Stuck:
+        def set(self, value):
+            return "token"
+
+        def get(self):
+            return None
+
+        def reset(self, token):
+            raise ValueError("another context")
+
+    monkeypatch.setattr(runhealth, "_CURRENT", Stuck())
+    assert runhealth.counted(lambda: "the report")() == "the report"
+
+
+def test_a_count_that_fails_leaves_the_conversations_search_note_alone(monkeypatch):
+    from aigaffer.manager import agent
+    from tests.test_manager_agent import adjust
+
+    def boom(lines):
+        raise RuntimeError("the count")
+
+    monkeypatch.setattr(agent, "note_search_lines", boom)
+    client, _ = converse([
+        reply(failed_search("unavailable"), use("adjust_players", adjust())),
+        reply(use("finalize_decision", finalize())),
+    ])
+    told = client.requests[1]["messages"][-1]["content"][-1]["content"]
+    assert agent.RETRY_NOTE in told

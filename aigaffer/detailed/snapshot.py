@@ -325,12 +325,16 @@ def write_snapshot(state_dir: Path, gw: int, mode: str, snapshot: dict) -> Path:
 def load_snapshots(state_dir: Path, gw: int) -> list[dict]:
     """Gameweek ``gw``'s snapshots in the order its runs happen; a mode that
     has not run (or never will this week) is simply not there."""
-    snapshots = []
-    for mode in MODES_ORDER:
-        path = snapshot_path(state_dir, gw, mode)
-        if path.exists():
-            snapshots.append(_revive(json.loads(path.read_text(encoding="utf-8"))))
-    return snapshots
+    snapshots = [load_snapshot(state_dir, gw, mode) for mode in MODES_ORDER]
+    return [snapshot for snapshot in snapshots if snapshot is not None]
+
+
+def load_snapshot(state_dir: Path, gw: int, mode: str) -> dict | None:
+    """Gameweek ``gw``'s snapshot of its ``mode`` run; None when it has none."""
+    path = snapshot_path(state_dir, gw, mode)
+    if not path.exists():
+        return None
+    return _revive(json.loads(path.read_text(encoding="utf-8")))
 
 
 def latest_snapshot(state_dir: Path) -> dict | None:

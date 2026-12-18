@@ -86,7 +86,8 @@ from aigaffer.data.models import Bootstrap, Fixture, GwHistory, Player
 from aigaffer.model.minutes import expected_minutes
 from aigaffer.model.xp import PlayerProjection, project_all, projected_events
 from aigaffer.orchestrator import history_pool
-from aigaffer.solver.lineup import XI_RANGES, Lineup, attacking_evs, pick_lineup
+from aigaffer.scoring import autosub_points
+from aigaffer.solver.lineup import Lineup, attacking_evs, pick_lineup
 from aigaffer.solver.multiweek import CANDIDATES_PER_POSITION, optimize_path
 from aigaffer.solver.optimizer import (
     ALT,
@@ -158,83 +159,6 @@ class WeekResult:
     ft_end: int = 0
     unproven: bool = False
     no_answer: bool = False
-
-
-# --- scoring a gameweek -----------------------------------------------------
-
-
-def autosub_points(
-    lineup: Lineup, positions: dict[int, int], actual: dict[int, tuple[int, int]]
-) -> int:
-    """The gameweek's points for ``lineup``, with the game's automatic
-    substitutions and its armband rule, before any hits.
-
-    ``positions`` maps a player to his element type; ``actual`` maps him to
-    ``(minutes, points)`` for the gameweek, summed over a double. A player
-    with no entry at all — his team blanked — played no minutes.
-
-    The substitutions follow the game's sequential procedure, because the
-    order matters: a bench player can come on only for a starter still on the
-    pitch, and only if the eleven stays a legal shape.
-
-    1. **The keeper.** If the starting keeper played no minutes and the
-       substitute keeper (``bench[0]``) did, he comes on.
-    2. **The outfield,** in bench order. Each bench outfielder who played
-       takes the place of the first starter, in XI order (by id), who did not
-       play and has not already been replaced — provided the swap leaves the
-       eleven within the formation bounds. A starter who did not play still
-       counts towards the shape until he is replaced, and a replaced one is
-       off the pitch for every later check. If no starter can be swapped for
-       him, he stays on the bench and the next one is tried.
-    3. **The armband.** The captain's points count twice if he played;
-       otherwise the vice-captain's do if he played; otherwise nobody's.
-
-    The keeper is never swapped for an outfielder, or an outfielder for him:
-    the formation bounds hold exactly one keeper, so the shape check refuses
-    it without a special case.
-    """
-
-    def minutes(player: int) -> int:
-        return actual.get(player, (0, 0))[0]
-
-    def points(player: int) -> int:
-        return actual.get(player, (0, 0))[1]
-
-    def legal(eleven: list[int]) -> bool:
-        counts = defaultdict(int)
-        for player in eleven:
-            counts[positions[player]] += 1
-        return all(low <= counts[pos] <= high for pos, (low, high) in XI_RANGES.items())
-
-    eleven = sorted(lineup.xi)
-    # A starter once replaced is out of the reckoning for the rest of the
-    # procedure; the ones still waiting are those who missed and are on.
-    waiting = [p for p in eleven if minutes(p) == 0]
-
-    keeper_sub = lineup.bench[0]
-    for starter in waiting:
-        swapped = [keeper_sub if p == starter else p for p in eleven]
-        if minutes(keeper_sub) > 0 and legal(swapped):
-            eleven = swapped
-            waiting.remove(starter)
-            break
-
-    for sub in lineup.bench[1:]:
-        if minutes(sub) == 0:
-            continue
-        for starter in waiting:
-            swapped = [sub if p == starter else p for p in eleven]
-            if legal(swapped):
-                eleven = swapped
-                waiting.remove(starter)
-                break
-
-    total = sum(points(p) for p in eleven)
-    if minutes(lineup.captain) > 0:
-        total += points(lineup.captain)
-    elif minutes(lineup.vice) > 0:
-        total += points(lineup.vice)
-    return total
 
 
 # --- a week's step ------------------------------------------------------------
