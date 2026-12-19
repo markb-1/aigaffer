@@ -32,6 +32,9 @@ def no_scheduler_role(monkeypatch):
     the primary's, which pushes one. A test that wants a role sets it."""
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.delenv("AIGAFFER_TICK_LABEL", raising=False)
+    # A run GitHub's button started is a person's (aigaffer.__main__), and
+    # CI's own event is never the schedule's: neither leaks into a test.
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
 
 
 class AnthropicUnreachable(Exception):

@@ -6,7 +6,8 @@ for a couple of hundred of them in a burst. Two courtesies follow from that: a
 the people serving it, and a short bounded retry, so a rate limit or a bad
 minute costs a few seconds instead of the week's report.
 
-Only a 429 or a 5xx is worth asking again about. A 404 is an answer — the
+Only a 429, a 5xx, or a request that got no answer at all — a dropped
+connection, a timeout — is worth asking again about. A 404 is an answer — the
 picks endpoint gives one for a gameweek the manager did not play — and asking
 again would arrive at the same place six seconds later.
 """
@@ -54,7 +55,8 @@ class FplClient:
     """Thin read-only client over the public FPL endpoints.
 
     Every method raises ``httpx.HTTPStatusError`` on a non-2xx response that
-    survived :data:`RETRY_BACKOFF`. ``sleep`` is injectable so tests can wait
+    survived :data:`RETRY_BACKOFF`, and ``httpx.TransportError`` when no try
+    got an answer at all. ``sleep`` is injectable so tests can wait
     for nothing.
     """
 
@@ -69,7 +71,15 @@ class FplClient:
     def _get(self, path: str) -> Any:
         url = f"{BASE_URL}{path}"
         for delay in (*RETRY_BACKOFF, None):
-            response = self._http.get(url)
+            try:
+                response = self._http.get(url)
+            except httpx.TransportError:
+                # No answer at all: the API's bad minute, like a 503. The last
+                # try's error is the caller's, as the last try's status is.
+                if delay is None:
+                    raise
+                self._sleep(delay)
+                continue
             if delay is None or not worth_retrying(response.status_code):
                 break
             self._sleep(delay)
