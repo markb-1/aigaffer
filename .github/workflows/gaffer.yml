@@ -165,20 +165,18 @@ jobs:
           git config user.name "aigaffer-bot"
           git config user.email "bot@aigaffer.local"
           git add state/
-          # The root GW*.md files too — the polished verdicts the homepage
-          # shows. Conditionally, because this step runs even after a run
-          # that died before writing one, and on a first failure like that
-          # the glob matches nothing, which `git add GW*.md` treats as an
-          # error and would fail the step over.
-          if compgen -G "GW*.md" > /dev/null; then
-            git add GW*.md
-          fi
-          # LATEST.md, the same verdict under a fixed name for the homepage
-          # URL, guarded the same way.
-          if [ -f LATEST.md ]; then git add LATEST.md; fi
-          # The detailed reports beside them, guarded for the same reason:
-          # a checkout no run has written one into has no reports/ at all.
-          if [ -d reports ]; then git add "reports/"; fi
+          # The reports too: the current week's GW{n}.md at the root, every
+          # other week's verdict and every detailed report in
+          # "Gameweek reports/GW{n}/". Pathspecs with -A, not shell globs, so
+          # a verdict a new week's run moved into its folder stages as a
+          # rename and not as a copy beside a root file. Each guarded,
+          # because this step runs even after a run that died before writing
+          # anything, and git add fails on a pathspec that matches nothing.
+          for spec in 'GW*.md' 'Gameweek reports'; do
+            if [ -n "$(git ls-files --cached --others --exclude-standard -- "$spec")" ]; then
+              git add -A -- "$spec"
+            fi
+          done
           # The README's latest-verdict and standing lines move with the run. An
           # unchanged README stages as nothing, so this costs no commit.
           git add README.md

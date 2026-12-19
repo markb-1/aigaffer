@@ -40,6 +40,7 @@ from aigaffer.data.fpl_api import FplClient
 from aigaffer.data.models import GwHistory, Player
 from aigaffer.detailed.render import NO_GAFFER, REASON_UNAVAILABLE
 from aigaffer.detailed.snapshot import load_snapshots, player_rows
+from aigaffer.layout import DETAILED_MARKER
 from aigaffer.ledger import Observation
 from aigaffer.manager import agent
 from aigaffer.manager.agent import ManagerDecision
@@ -491,19 +492,57 @@ def test_the_root_gw_file_carries_the_report(tmp_path):
 
     report = run_pipeline(cfg, make_client(pipeline_routes()), store, "scout")
 
-    assert (tmp_path / "GW2.md").read_text(encoding="utf-8") == report
+    assert without_link((tmp_path / "GW2.md").read_text(encoding="utf-8")) == report
 
 
-def test_latest_md_carries_the_same_report(tmp_path):
-    # The repo's homepage URL needs one address that never goes stale, and
-    # GW{n}.md moves every week. LATEST.md is the same verdict under a fixed
-    # name, written beside it.
+def without_link(text: str) -> str:
+    """A root verdict less the line linking it to its detailed report, which
+    the file carries and the phone's report does not."""
+    return "".join(
+        line for line in text.splitlines(keepends=True) if DETAILED_MARKER not in line
+    ).replace("\n\n\n", "\n\n", 1)
+
+
+def test_no_latest_md_is_written(tmp_path):
+    # The root holds the current week's verdict and nothing else of the
+    # kind: the README's marked line is the homepage's pointer to it.
     cfg = config(state_dir=tmp_path / "state")
     store = Store(cfg.state_dir / "aigaffer.db")
 
-    report = run_pipeline(cfg, make_client(pipeline_routes()), store, "scout")
+    run_pipeline(cfg, make_client(pipeline_routes()), store, "scout")
 
-    assert (tmp_path / "LATEST.md").read_text(encoding="utf-8") == report
+    assert not (tmp_path / "LATEST.md").exists()
+
+
+def test_a_new_weeks_run_moves_last_weeks_verdict_into_its_folder(tmp_path):
+    # GW1's verdict is at the root from last week; GW2's first run writes its
+    # own and moves GW1's into Gameweek reports/GW1/, so the root keeps one.
+    cfg = config(state_dir=tmp_path / "state")
+    (tmp_path / "GW1.md").write_text("# GW1\n", encoding="utf-8")
+    readme = tmp_path / "README.md"
+    readme.write_text("placeholder <!-- latest-verdict -->\n", encoding="utf-8")
+
+    run_pipeline(
+        cfg, make_client(pipeline_routes()), Store(cfg.state_dir / "a.db"), "scout"
+    )
+
+    assert sorted(p.name for p in tmp_path.glob("GW*.md")) == ["GW2.md"]
+    assert (tmp_path / "Gameweek reports" / "GW1" / "GW1.md").read_text(
+        encoding="utf-8"
+    ) == "# GW1\n"
+    # The README still points at the root file, which is there.
+    assert "[GW2](GW2.md)" in readme.read_text(encoding="utf-8")
+    assert (tmp_path / "GW2.md").exists()
+
+
+def test_a_saved_runs_verdict_links_to_its_detailed_report(scout_run):
+    # The week's first run writes the verdict before its detailed report, so
+    # the link is added once the long read exists.
+    root = scout_run.cfg.state_dir.parent
+    text = (root / "GW2.md").read_text(encoding="utf-8")
+
+    assert "(Gameweek%20reports/GW2/GW2%20Detailed%20Report.md)" in text
+    assert (root / "Gameweek reports" / "GW2" / "GW2 Detailed Report.md").exists()
 
 
 def test_the_readme_points_at_the_latest_verdict(tmp_path):
@@ -674,7 +713,7 @@ def test_the_deadline_run_overwrites_the_scouts_root_file(tmp_path):
     deadline = run_pipeline(cfg, client, store, "deadline")
 
     assert scout != deadline
-    assert (tmp_path / "GW2.md").read_text(encoding="utf-8") == deadline
+    assert without_link((tmp_path / "GW2.md").read_text(encoding="utf-8")) == deadline
     reports = cfg.state_dir / "reports"
     assert (reports / "gw2-scout.md").read_text(encoding="utf-8") == scout
     assert (reports / "gw2-deadline.md").read_text(encoding="utf-8") == deadline
@@ -3790,8 +3829,7 @@ def test_the_reminder_never_touches_the_root_verdict(tmp_path):
     full = run_pipeline(cfg, client, store, "deadline", send=False)
     alert = run_pipeline(cfg, client, store, "reminder", send=False)
 
-    assert (tmp_path / "GW2.md").read_text(encoding="utf-8") == full
-    assert (tmp_path / "LATEST.md").read_text(encoding="utf-8") == full
+    assert without_link((tmp_path / "GW2.md").read_text(encoding="utf-8")) == full
     reports = cfg.state_dir / "reports"
     assert (reports / "gw2-reminder.md").read_text(encoding="utf-8") == alert
     assert store.has_run(2, "reminder") is True
@@ -5533,13 +5571,15 @@ def test_a_calm_reminder_after_a_free_hit_deadline_carries_the_free_hit_team(
 # wiring: a saved run with a squad writes both, from the plan the week
 # actually chose, and nothing else does — a dry run, a draft, a run whose
 # detailed half fell over. Every root is the tmp directory holding the
-# test's state_dir, so no test writes into the real repo's reports/.
+# test's state_dir, so no test writes into the real repo's Gameweek reports/.
 
 DETAILED = "GW2 Detailed Report.md"
 
 
 def detailed_report(cfg: Config) -> str:
-    return (cfg.state_dir.parent / "reports" / DETAILED).read_text(encoding="utf-8")
+    return (cfg.state_dir.parent / "Gameweek reports" / "GW2" / DETAILED).read_text(
+        encoding="utf-8"
+    )
 
 
 def test_a_saved_run_writes_the_snapshot_and_the_detailed_report(scout_run):
@@ -5627,7 +5667,7 @@ def test_a_dry_run_writes_neither(tmp_path):
         "scout", send=False, save=False,
     )
 
-    assert not (tmp_path / "reports").exists()
+    assert not (tmp_path / "Gameweek reports").exists()
     assert not (cfg.state_dir / "detailed").exists()
 
 
@@ -5647,7 +5687,7 @@ def test_a_draft_week_writes_no_detailed_report(tmp_path, capsys):
     assert "initial squad draft" in report
     assert store.has_run(2, "scout") is True, "the run itself was saved"
     assert "detailed: report skipped" not in capsys.readouterr().out
-    assert not (tmp_path / "reports").exists()
+    assert not (tmp_path / "Gameweek reports").exists()
     assert not (cfg.state_dir / "detailed").exists()
 
 
@@ -5700,7 +5740,7 @@ def test_a_detailed_report_failure_does_not_fail_the_run(monkeypatch, tmp_path, 
     assert DETAILED_SKIPPED.format(reason="RuntimeError") == (
         "detailed: report skipped (RuntimeError)"
     )
-    assert not (tmp_path / "reports").exists()
+    assert not (tmp_path / "Gameweek reports").exists()
 
 
 def test_a_gaffer_week_is_written_on_his_plan_his_armbands_and_his_minutes(
@@ -5851,7 +5891,7 @@ def test_reasons_reach_the_report_when_the_gaffer_decided(monkeypatch, tmp_path)
 
     gaffer_run(monkeypatch, tmp_path, his, send=False)
     [snapshot] = load_snapshots(tmp_path / "state", 2)
-    report = (tmp_path / "reports" / DETAILED).read_text(encoding="utf-8")
+    report = (tmp_path / "Gameweek reports" / "GW2" / DETAILED).read_text(encoding="utf-8")
 
     [(handed, client)] = calls
     assert len(client.requests) == 1
@@ -5886,7 +5926,7 @@ def test_no_writer_call_without_a_gaffer(monkeypatch, tmp_path):
     for root in (off, fallback):
         [snapshot] = load_snapshots(root / "state", 2)
         assert "reasons" not in snapshot
-        report = (root / "reports" / DETAILED).read_text(encoding="utf-8")
+        report = (root / "Gameweek reports" / "GW2" / DETAILED).read_text(encoding="utf-8")
         assert NO_GAFFER in report and REASON_UNAVAILABLE not in report
 
 
@@ -5906,7 +5946,7 @@ def test_a_writer_that_fails_leaves_the_slots_unavailable_not_the_run(monkeypatc
 
     _, store, _ = gaffer_run(monkeypatch, tmp_path, send=False)
     [snapshot] = load_snapshots(tmp_path / "state", 2)
-    report = (tmp_path / "reports" / DETAILED).read_text(encoding="utf-8")
+    report = (tmp_path / "Gameweek reports" / "GW2" / DETAILED).read_text(encoding="utf-8")
 
     assert len(client.requests) == 2
     assert snapshot.get("reasons") is None
@@ -5934,7 +5974,7 @@ def test_the_phone_goes_before_the_gaffer_is_asked_for_his_reasons(monkeypatch, 
         return real_deliver(cfg, text, *args, **kwargs)
 
     def report_on_disk():
-        return (tmp_path / "reports" / DETAILED).read_text(encoding="utf-8")
+        return (tmp_path / "Gameweek reports" / "GW2" / DETAILED).read_text(encoding="utf-8")
 
     calls = scripted_writer(monkeypatch)
     scripted = detailed_writer.write_reasons

@@ -60,12 +60,18 @@ main() {
 
   # state/ includes state/executed/, the inbox's recorded weeks.
   git add state/
-  if ls GW*.md >/dev/null 2>&1; then git add GW*.md; fi
-  # LATEST.md: the same verdict under a fixed name, for the homepage URL.
-  if [ -f LATEST.md ]; then git add LATEST.md; fi
-  # The detailed reports ("GW{n} Detailed Report.md"), when a run has
-  # written any: a box that has not run one yet has no reports/ to add.
-  if [ -d reports ]; then git add "reports/"; fi
+  # The reports: the current week's GW{n}.md at the root, every other
+  # week's verdict and every detailed report in "Gameweek reports/GW{n}/".
+  # Git pathspecs with -A, not shell globs: a new week's first run moves last
+  # week's verdict into its folder, and only -A on a pathspec stages the
+  # root file's deletion (the commit then shows a rename). Each is guarded,
+  # because git add fails on a pathspec that matches nothing, tracked or on
+  # disk, as on a box no run has written a report on yet.
+  for spec in 'GW*.md' 'Gameweek reports'; do
+    if [ -n "$(git ls-files --cached --others --exclude-standard -- "$spec")" ]; then
+      git add -A -- "$spec"
+    fi
+  done
   git add README.md
   if git diff --cached --quiet; then
     # Nothing new from this run — but an inbox recording whose push failed

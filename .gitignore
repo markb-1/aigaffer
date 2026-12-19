@@ -17,14 +17,16 @@ state/executed/.*.tmp
 # run-tick.sh does `git add state/`, so it must not be committed.
 state/news/.*.tmp
 
-# A review append interrupted mid-way (append_review renames it into place).
+# A verdict rewrite interrupted mid-way (aigaffer.layout's writers and
+# append_review rename it into place), at the root or in a week's folder.
 /.GW*.md.tmp
 
 # A detailed write interrupted mid-way: the run's snapshot (write_snapshot)
 # and the gameweek's detailed report (_write_detailed) are both renamed into
-# place, and run-tick.sh adds state/ and reports/, so neither is committed.
+# place, and run-tick.sh adds state/ and "Gameweek reports", so neither is
+# committed.
 state/detailed/.*.tmp
-reports/.*.tmp
+/Gameweek reports/**/.*.tmp
 
 # The deadline run's evaluation record, interrupted the same way (write_eval).
 state/eval/.*.tmp
