@@ -57,10 +57,11 @@ import argparse
 import json
 import os
 import sys
-from datetime import UTC, datetime, timedelta
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 import httpx
 
@@ -345,7 +346,11 @@ def _failed(
 
     The phone is ``alert_to``'s, and ``message`` says what to tell it, or
     None for nothing: it is asked only when there is a phone to tell, since
-    deciding can mean asking the peer's store.
+    deciding can mean asking the peer's store. What it decides is recorded
+    (:attr:`Alert.sent`) only once the text has gone, so a send that fails
+    leaves the next tick to try. Deciding must not take the run down either:
+    if it raises, the log gets the class name and the phone a plain line
+    that says the run failed — a duplicate is better than a silence.
     """
     detail = str(error) if isinstance(error, PipelineError) else type(error).__name__
     print(f"aigaffer: {stage} failed: {detail}")
@@ -355,12 +360,27 @@ def _failed(
         and alert_to.telegram_chat_id
         and message is not None
     ):
-        text = message()
-        if text is None:
+        try:
+            alert = message()
+        except Exception as deciding:  # anything at all: the phone still hears
+            print(f"aigaffer: deciding what to tell the phone failed: {type(deciding).__name__}")
+            alert = Alert(UNSURE_ALERT.format(now=f"{datetime.now(UTC):%H:%M}"))
+        if alert is None:
             print(NOT_TOLD)
-        else:
-            _alert(alert_to, text)
+        elif _alert(alert_to, alert.text):
+            alert.sent()
     return 1
+
+
+def _nothing() -> None:
+    pass
+
+
+class Alert(NamedTuple):
+    """A text for the phone, and what to note once it has gone."""
+
+    text: str
+    sent: Callable[[], None] = _nothing
 
 
 # What the log says when a failure stays off the phone.
@@ -374,6 +394,10 @@ FINAL_ALERT = (
     " {deadline} UTC."
 )
 ASKED_ALERT = "{cause} at {now} UTC, so the {run} you asked for did not finish."
+UNSURE_ALERT = (
+    "A run failed at {now} UTC and I couldn't tell whether a report was due;"
+    " I'll try again next hour."
+)
 STUCK_ALERT = (
     "Couldn't reach FPL's website since {since} UTC; nothing is due yet that I know of,"
     " and I'll keep trying every hour."
@@ -398,7 +422,7 @@ MISS_ALERT_HOURS = 3.0
 # them: the reads between worked, or the box was off.
 MISS_GAP_HOURS = 2.0
 
-# The due reports this scheduler has told the phone about (:func:`_tell_once`):
+# The due reports this scheduler has told the phone about (:func:`_due_report_alert`):
 # beside the count and git-ignored for the same reason.
 TOLD = "alerts-told.json"
 # The final hours before a deadline, in which a report still unsent gets one
@@ -408,9 +432,19 @@ FINAL_HOURS = REMINDER_ANCHOR_HOURS
 TOLD_WEEKS = 2
 
 
+# GitHub's name for a run somebody started with the workflow's button.
+EVENT_NAME = "GITHUB_EVENT_NAME"
+DISPATCH = "workflow_dispatch"
+
+
 def _scheduled(args: argparse.Namespace) -> bool:
-    """Is this tick the schedule's, rather than a person's at the keyboard?"""
-    return args.command == AUTO and not args.force
+    """Is this tick the schedule's, rather than a person's? A person names a
+    mode, forces, or presses the workflow's button — even for ``auto``."""
+    return (
+        args.command == AUTO
+        and not args.force
+        and os.environ.get(EVENT_NAME) != DISPATCH
+    )
 
 
 def _schedule_alert(
@@ -419,7 +453,7 @@ def _schedule_alert(
     store: Store,
     ticking: "_OneBootstrap",
     error: Exception,
-) -> str | None:
+) -> Alert | None:
     """What the phone hears about a schedule that could not be read.
 
     A person who asked for a run hears that it did not finish. A scheduled
@@ -436,21 +470,19 @@ def _schedule_alert(
     """
     now = datetime.now(UTC)
     if not _scheduled(args):
-        return ASKED_ALERT.format(
-            cause=_cause(error), now=f"{now:%H:%M}", run=f"{args.command} run"
+        return Alert(
+            ASKED_ALERT.format(cause=_cause(error), now=f"{now:%H:%M}", run=f"{args.command} run")
         )
     role = _scheduler_role()
     since = _missed(cfg.state_dir, now) if role == PRIMARY else None
     due = _due(store, ticking, cfg.state_dir, now)
     if due is not None:
         gw, mode, deadline = due
-        if role == BACKUP and peer_has_run(cfg.state_dir.parent, gw, mode):
-            return None
-        if not _tell_once(cfg.state_dir, role, gw, mode, deadline, now):
-            return None
-        return _due_alert(error, now, gw, mode, deadline)
+        return _due_report_alert(cfg, role, error, now, gw, mode, deadline)
     if since is not None:
-        return STUCK_ALERT.format(since=f"{since:%H:%M}")
+        return Alert(
+            STUCK_ALERT.format(since=f"{since:%H:%M}"), partial(_missed_told, cfg.state_dir)
+        )
     return None
 
 
@@ -461,27 +493,23 @@ def _run_alert(
     error: Exception,
     event_id: int | None,
     mode: str,
-) -> str | None:
+) -> Alert | None:
     """What the phone hears about a report run that failed.
 
     A scheduled tick only runs a report that is due, so its failure is
     worth telling — except on the backup when the primary has recorded the
     report meanwhile, which means the phone has it already, and except when
     this scheduler has told the phone about this report already
-    (:func:`_tell_once`).
+    (:func:`_due_report_alert`).
     """
     now = datetime.now(UTC)
     if not _scheduled(args):
         run = f"{mode} run" if event_id is None else f"GW{event_id} {mode} run"
-        return ASKED_ALERT.format(cause=_cause(error), now=f"{now:%H:%M}", run=run)
-    if _scheduler_role() == BACKUP and peer_has_run(cfg.state_dir.parent, event_id, mode):
-        return None
+        return Alert(ASKED_ALERT.format(cause=_cause(error), now=f"{now:%H:%M}", run=run))
     bootstrap = ticking.fetched
     event = bootstrap.next_event() if bootstrap is not None else None
     deadline = event.deadline_time if event is not None and event.id == event_id else None
-    if not _tell_once(cfg.state_dir, _scheduler_role(), event_id, mode, deadline, now):
-        return None
-    return _due_alert(error, now, event_id, mode, deadline)
+    return _due_report_alert(cfg, _scheduler_role(), error, now, event_id, mode, deadline)
 
 
 def _final(deadline: datetime | None, now: datetime) -> bool:
@@ -489,52 +517,68 @@ def _final(deadline: datetime | None, now: datetime) -> bool:
     return deadline is not None and deadline - now <= timedelta(hours=FINAL_HOURS)
 
 
-def _tell_once(
-    state_dir: Path,
+def _due_report_alert(
+    cfg: Config,
     role: str | None,
+    error: Exception,
+    now: datetime,
     gw: int | None,
     mode: str,
     deadline: datetime | None,
-    now: datetime,
-) -> bool:
-    """Whether this tick tells the phone about its due report, noting it.
+) -> Alert | None:
+    """The alert for a due report that did not go, or None when this
+    scheduler has told the phone about it already.
 
     A failure that lasts is a failure every tick, and the phone needs to
     hear about the report, not the tick: so each scheduler texts once about
     each due report (gameweek and mode), and once more if it is still unsent
     inside the final :data:`FINAL_HOURS` — at most two texts a report. The
     record is a git-ignored file in the state directory, kept for the
-    newest :data:`TOLD_WEEKS` gameweeks; one that will not read is an empty
-    record, and one that will not write still lets the text go, since a
-    duplicate is better than a silence.
+    newest :data:`TOLD_WEEKS` gameweeks and written only once the text has
+    gone (:func:`_record_told`); one that will not read is an empty record,
+    and one that will not write still lets the text go, since a duplicate
+    is better than a silence.
 
     The backup cannot keep a record: its checkout is new every run and only
     the committed state survives it. So it goes by the clock alone and texts
     only on the one hourly tick that lands in the first hour of the final
     hours — once a report, and the text that matters most if the primary
     is down. A tick GitHub drops there is a text the backup does not send.
+    The clock is asked before the peer's store, which costs a fetch.
     """
-    final = _final(deadline, now)
+    text = partial(_due_alert, error, now, gw, mode, deadline)
     if role == BACKUP:
-        return final and deadline - now > timedelta(hours=FINAL_HOURS - 1)
-    key = f"{gw}:{mode}:final" if final else f"{gw}:{mode}"
-    path = state_dir / TOLD
+        first_final_hour = _final(deadline, now) and deadline - now > timedelta(
+            hours=FINAL_HOURS - 1
+        )
+        if not first_final_hour or peer_has_run(cfg.state_dir.parent, gw, mode):
+            return None
+        return Alert(text())
+    key = f"{gw}:{mode}:final" if _final(deadline, now) else f"{gw}:{mode}"
+    if key in _told(cfg.state_dir):
+        return None
+    return Alert(text(), partial(_record_told, cfg.state_dir, key))
+
+
+def _told(state_dir: Path) -> list[str]:
+    """The due reports this scheduler has told the phone about, as
+    ``gw:mode`` and ``gw:mode:final``; none when the record will not read."""
     try:
-        told = [str(item) for item in json.loads(path.read_text())]
+        return [str(item) for item in json.loads((state_dir / TOLD).read_text())]
     except (OSError, ValueError, TypeError):
-        told = []
-    if key in told:
-        return False
-    told.append(key)
+        return []
+
+
+def _record_told(state_dir: Path, key: str) -> None:
+    """Note that ``key``'s text has gone, keeping the newest weeks only."""
+    told = [*_told(state_dir), key]
     weeks = {item: item.split(":")[0] for item in told}
     kept = sorted({int(week) for week in weeks.values() if week.isdigit()})[-TOLD_WEEKS:]
     told = [item for item, week in weeks.items() if week.isdigit() and int(week) in kept]
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(told))
+        (state_dir / TOLD).write_text(json.dumps(told))
     except OSError:
         pass
-    return True
 
 
 def _due_alert(
@@ -626,51 +670,76 @@ def _known_deadline(state_dir: Path, now: datetime) -> tuple[int, datetime] | No
 
 def _missed(state_dir: Path, now: datetime) -> datetime | None:
     """Note one more failed schedule read; return when the run of them began
-    if it is now old enough to tell the phone, once.
+    if it is old enough to tell the phone and the phone has not been told.
 
     The record is ``since`` (the run's first failure), ``last`` (its latest)
-    and ``told``. A failure more than :data:`MISS_GAP_HOURS` after the last
-    starts a new run; a record that will not read starts one too. A record
-    that cannot be written loses the count, and with it only this alert.
+    and ``told``, which only :func:`_missed_told` sets, once the text has
+    gone. A failure more than :data:`MISS_GAP_HOURS` after the last starts a
+    new run; a record that will not read starts one too, and a time stored
+    without a zone is UTC. A record that cannot be written loses the count,
+    and with it only this alert.
     """
-    path = state_dir / MISSES
-    try:
-        record = json.loads(path.read_text())
-        since = datetime.fromisoformat(record["since"])
-        last = datetime.fromisoformat(record["last"])
-        told = bool(record["told"])
-    except (OSError, ValueError, KeyError, TypeError):
+    record = _misses(state_dir)
+    if record is None:
         since, last, told = now, now, False
+    else:
+        since, last, told = record
     if now - last > timedelta(hours=MISS_GAP_HOURS):
         since, told = now, False
-    alert = not told and now - since >= timedelta(hours=MISS_ALERT_HOURS)
+    _write_misses(state_dir, since, now, told)
+    return since if not told and now - since >= timedelta(hours=MISS_ALERT_HOURS) else None
+
+
+def _missed_told(state_dir: Path) -> None:
+    """Note that the phone has heard about this run of failed reads."""
+    record = _misses(state_dir)
+    if record is not None:
+        since, last, _ = record
+        _write_misses(state_dir, since, last, True)
+
+
+def _misses(state_dir: Path) -> tuple[datetime, datetime, bool] | None:
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(
-                {"since": since.isoformat(), "last": now.isoformat(), "told": told or alert}
-            )
+        record = json.loads((state_dir / MISSES).read_text())
+        return _aware(record["since"]), _aware(record["last"]), bool(record["told"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _write_misses(state_dir: Path, since: datetime, last: datetime, told: bool) -> None:
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / MISSES).write_text(
+            json.dumps({"since": since.isoformat(), "last": last.isoformat(), "told": told})
         )
     except OSError:
         pass
-    return since if alert else None
 
 
-def _alert(cfg: Config, message: str) -> None:
-    """Best effort: tell the phone that was expecting a report.
+def _aware(text: str) -> datetime:
+    """An ISO time, read as UTC when it carries no zone."""
+    moment = datetime.fromisoformat(text)
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+def _alert(cfg: Config, message: str) -> bool:
+    """Best effort: tell the phone that was expecting a report, and say
+    whether the text went.
 
     Nothing here may raise. The exit code is already 1 and the reason is
     already on stdout; an alert that cannot be delivered is not a second
     failure to handle, and it certainly must not print what it tried.
     """
     if not (cfg.telegram_token and cfg.telegram_chat_id):
-        return
+        return False
     try:
         send_report(
             cfg.telegram_token, cfg.telegram_chat_id, message, reply_markup=CLEAR_KEYBOARD
         )
     except Exception as sending:  # any failure; the alert is the last resort
         print(f"aigaffer: the alert failed too: {type(sending).__name__}")
+        return False
+    return True
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:

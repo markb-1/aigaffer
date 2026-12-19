@@ -12,8 +12,10 @@ exception names, no URL and no token.
 """
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 
 from aigaffer import __main__ as cli
@@ -491,6 +493,117 @@ def test_the_record_is_never_committed():
     assert f"state/{cli.TOLD}" in ignored
 
 
+# --- told means sent ------------------------------------------------------------
+
+
+def flaky_phone(monkeypatch, fails: int) -> list[str]:
+    """A phone whose first ``fails`` sends raise; returns the texts that went."""
+    went: list[str] = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+    left = [fails]
+
+    def send(token, chat_id, text, **kwargs):
+        if left[0] > 0:
+            left[0] -= 1
+            raise httpx.ConnectError("no network")
+        went.append(text)
+
+    monkeypatch.setattr(cli, "send_report", send)
+    return went
+
+
+def test_a_due_report_text_that_failed_to_send_is_sent_by_the_next_tick(
+    monkeypatch, capsys, store
+):
+    # The box lost its network: FPL and Telegram failed on the same tick. The
+    # report's one text did not go, so it is not yet told.
+    went = flaky_phone(monkeypatch, fails=1)
+    as_primary(monkeypatch)
+    snapshot(store, 2, "scout", hours(10))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert told(store) is None
+    assert "the alert failed too: ConnectError" in capsys.readouterr().out
+
+    assert cli.main(["auto"]) == 1
+    assert len(went) == 1
+    assert "the GW2 deadline report is due" in went[0]
+    assert told(store) == ["2:deadline"]
+
+
+def test_a_long_outage_text_that_failed_to_send_is_sent_by_the_next_tick(
+    monkeypatch, store
+):
+    went = flaky_phone(monkeypatch, fails=1)
+    as_primary(monkeypatch)
+    missed_since(store, hours(-3.1), hours(-1))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert misses(store)["told"] is False
+    assert cli.main(["auto"]) == 1
+    assert cli.main(["auto"]) == 1
+
+    assert len(went) == 1
+    assert went[0].startswith("Couldn't reach FPL's website since ")
+    assert misses(store)["told"] is True
+
+
+def test_a_count_stored_without_a_zone_is_read_as_utc(monkeypatch, store):
+    posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
+    naive = lambda n: (datetime.now(UTC) + timedelta(hours=n)).replace(tzinfo=None)  # noqa: E731
+    path = store.db_path.parent / cli.MISSES
+    path.write_text(
+        json.dumps(
+            {"since": naive(-3.1).isoformat(), "last": naive(-1).isoformat(), "told": False}
+        )
+    )
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    [post] = posted
+    assert post["text"].startswith("Couldn't reach FPL's website since ")
+
+
+def test_deciding_the_alert_that_raises_still_tells_the_phone_plainly(
+    monkeypatch, capsys, store
+):
+    posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
+
+    def broken(*args):
+        raise sqlite3.OperationalError("database is locked at /some/path")
+
+    monkeypatch.setattr(cli, "_due", broken)
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+
+    [post] = posted
+    assert post["text"].startswith("A run failed at ")
+    assert post["text"].endswith(
+        " UTC and I couldn't tell whether a report was due; I'll try again next hour."
+    )
+    out = capsys.readouterr().out
+    assert "deciding what to tell the phone failed: OperationalError" in out
+    assert "/some/path" not in out
+
+
+def test_the_backup_asks_the_clock_before_the_peer(monkeypatch, store):
+    # The peer's store costs a fetch, and the clock says no 23 hours in 24.
+    posted = telegram(monkeypatch)
+    asked = as_backup(monkeypatch)
+    snapshot(store, 2, "scout", hours(10))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert posted == []
+    assert asked == []
+
+
 # --- a person at the keyboard ----------------------------------------------------
 
 
@@ -514,6 +627,33 @@ def test_a_named_run_whose_schedule_read_fails_still_tells_the_phone(monkeypatch
 
     [message] = [post["text"] for post in posted]
     assert message.endswith(" UTC, so the scout run you asked for did not finish.")
+
+
+def test_the_workflow_button_is_a_person_even_for_auto(monkeypatch, store):
+    # Somebody pressed "Run workflow" with auto and no force: still a
+    # person's run, who hears that it did not finish, whatever the clock says.
+    posted = telegram(monkeypatch)
+    asked = as_backup(monkeypatch)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    snapshot(store, 16, "deadline", hours(-3.7))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+
+    [message] = [post["text"] for post in posted]
+    assert message.endswith(" UTC, so the auto run you asked for did not finish.")
+    assert asked == []
+
+
+def test_the_schedules_own_event_is_still_the_schedule(monkeypatch, store):
+    posted = telegram(monkeypatch)
+    as_backup(monkeypatch)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
+    snapshot(store, 16, "deadline", hours(-3.7))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert posted == []
 
 
 def test_a_pipeline_error_is_told_in_its_own_words(monkeypatch, store):
