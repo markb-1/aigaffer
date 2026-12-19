@@ -18,6 +18,7 @@ from aigaffer import __main__ as cli
 from aigaffer import orchestrator
 from aigaffer.config import EARLY_SCOUT_HOUR_UTC, MANAGER_RETRY_LIMIT, SCOUT_HORIZON_HOURS
 from aigaffer.data.models import Fixture
+from aigaffer.layout import DETAILED_MARKER
 from aigaffer.orchestrator import decide_mode, last_kickoff, run_pipeline
 from aigaffer.store import Store
 from tests.fixtures import PIPELINE_FIXTURES_JSON
@@ -228,7 +229,11 @@ def test_the_early_scout_is_the_scout_under_its_own_name(monkeypatch, tmp_path):
     assert report.startswith("# AI Gaffer — GW2 early look\n")
     assert "## The Gaffer's view" in report
     assert (tmp_path / "state" / "reports" / "gw2-early.md").read_text(encoding="utf-8") == report
-    assert (tmp_path / "GW2.md").read_text(encoding="utf-8") == report
+    # The root copy also carries the line linking it to its detailed report.
+    root = (tmp_path / "GW2.md").read_text(encoding="utf-8")
+    assert "".join(
+        line for line in root.splitlines(keepends=True) if DETAILED_MARKER not in line
+    ).replace("\n\n\n", "\n\n", 1) == report
     assert store.has_run(2, "early") is True
     assert store.has_run(2, "scout") is False
 
