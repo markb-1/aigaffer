@@ -134,6 +134,7 @@ from aigaffer.detailed.render import render_detailed
 from aigaffer.detailed.snapshot import (
     SOLVER,
     build_snapshot,
+    load_snapshot,
     load_snapshots,
     player_rows,
     snapshot_path,
@@ -157,8 +158,12 @@ from aigaffer.news_ledger import (
 from aigaffer.model.minutes import expected_minutes, season_prior
 from aigaffer.model.strength import TeamStrengths, build_team_strengths
 from aigaffer.model.xp import PlayerProjection, project_all, projected_events
+from aigaffer import reminder_gate
+from aigaffer.reminder_gate import Gate, Key, Rescore
 from aigaffer.report.render import (
     action_block,
+    advice_line,
+    news_line,
     # ``agent.MANAGER``, reached without importing the manager package at
     # module scope; renamed because this module's own DECIDED is a log line.
     DECIDED as BY_MANAGER,
@@ -208,6 +213,8 @@ from aigaffer.solver.optimizer import (
     optimize,
 )
 from aigaffer.solver.plans import (
+    PROOF_MARGIN,
+    PROOF_TIME_LIMIT,
     REPLAN_TIME_LIMIT,
     Proof,
     WildcardNow,
@@ -340,6 +347,15 @@ CARDS_SKIPPED = "cards: a moved player has no projected row, so the recommendati
 # Said when the "still to change" line could not be built for a reason
 # nobody foresaw: the checklist goes out without it, as it did before it.
 STILL_SKIPPED = "still to change: line skipped ({reason})"
+# The reminder's re-scores (:mod:`aigaffer.reminder_gate`): a failed one is
+# logged by its class alone and the text stays calm; the men the news check
+# could not read are counted, so a gap in the deadline snapshot is seen.
+RESCORE_SKIPPED = "reminder re-score skipped: {reason}"
+NEWS_UNREAD = "reminder news: {count} of the plan's men not in the deadline snapshot"
+# No re-score starts later than this into the reminder's run, with its longest
+# limit still to run, so the render and the push keep their room inside the
+# unit's forty minutes. Past it the size is unscored and the text calm.
+RESCORE_BY_SECONDS = 30 * 60
 # Said when the gaffer's reasons for the detailed report could not be added;
 # the report already written keeps "unavailable" in his slots, and the run
 # goes on. The reason is the writer's own (a stop reason, an error's class
@@ -884,7 +900,7 @@ def run_pipeline(
             None if effective.squad is None else sorted(effective.squad.player_ids)
         ),
         # On a free-hit week, the temporary team the chip fields — top-level,
-        # never inside solver_actions, which the reminder diffs as five fields.
+        # never inside solver_actions, which the reminder reads as five fields.
         "freehit_squad": freehit_squad,
         "freehit_xi": freehit_xi,
         # Which recorded verdicts this run solved on top of, or None: the
@@ -1168,27 +1184,24 @@ def _run_reminder(
     is already his — and its whole output is a short alert: the operative
     plan, and whether the news has moved under it.
 
-    Whether to shout is decided like against like. The deadline run's
-    decision record, read back from the store
-    (:meth:`~aigaffer.store.Store.decision`), keeps two plans: the gaffer's
-    verdict — the operative one, the plan a person enters — and
-    ``solver_actions``, the solver's own pre-manager answer. The fresh side
-    here is a solver-only solve reduced to the same shape by
-    :func:`plan_actions`, so the only pair whose difference can honestly mean
-    "the news moved" is solver-then against solver-now
-    (:func:`diff_actions`). Diffed against the verdict instead, every week
-    the gaffer overrode the solver — his own captain, adjusted minutes, a
-    chip — would shout at T-3h about a disagreement that was settled at
-    T-18h, and a warning that cries wolf weekly is unread by October. What
-    the alert *shows* keeps its authority unchanged: the gaffer's stored
-    verdict, labelled as the operative plan, with the fresh solve beside it
-    as information — the reminder never enters anything and never pretends
-    the solver overrules him.
+    Whether to shout is :mod:`aigaffer.reminder_gate`'s call, never a diff's.
+    Near-tied plans swap places on a breath of news or on a solve that stopped
+    at its time limit, and a warning that cries wolf weekly is unread by
+    October. So the stored plan's week-1 moves and chip are re-scored on
+    today's board and the fresh solve must beat them by a material margin,
+    with either the solver's own stored answer trailing as far (the news
+    moved the solver, not just the gaffer's settled overrides) or real news
+    about a man the plan plays or buys. Planned moves that no longer fit
+    today's prices always shout. Real news (FPL status and chance of playing,
+    deadline run against now) is listed either way. What the alert *shows*
+    keeps its authority unchanged: the gaffer's stored verdict, labelled as
+    the operative plan, with its own eleven, and on a loud week the fresh
+    solve beside it as information in the saved alert only. The phone never
+    shows a team it does not tell him to field.
 
     A record from before ``solver_actions`` was kept has no solver-then to
-    compare, and unknowable is not changed — the same rule the diff applies
-    to a record from before formations were kept — so the alert stays calm
-    over the verdict. When there is no record at all — the T-18h tick was
+    compare, and unknowable is not changed: only news can unlock a shout over
+    it. When there is no record at all — the T-18h tick was
     dropped wholesale — the fresh block goes out with a line saying there
     was nothing to check it against.
 
@@ -1228,10 +1241,9 @@ def _run_reminder(
 
     After "Transfers made" the yardstick is what he entered — hold, his
     armbands, his shape and bench — against a fresh solve on the squad he
-    entered; the fresh side gains the bench, and any status change on the
-    players he signed is news. The armbands, shape and bench are measured
-    against the solver's side of the verdict he entered, like against like,
-    while his own stay the plan the alert shows. Calm weeks still buzz, with
+    entered; the fresh side gains the bench, and a status change on the
+    players he signed is news like any other. Only news about his squad can
+    unlock a shout there (see :func:`_entered_gate`). Calm weeks still buzz, with
     the calm line, because silence would look like a dead VM. Both shapes are built apart
     (:func:`_against_the_full_report`, :func:`_against_the_entered_week`)
     and share everything after: the peer check, the buzz, then the save.
@@ -1258,12 +1270,12 @@ def _run_reminder(
     if executed is None:
         report, buzz, decision = _against_the_full_report(
             effective, solved, projections, store, ledger, prices, week.xmins,
-            api=inputs,
+            api=inputs, state_dir=cfg.state_dir, run_started=run_started,
         )
     else:
         report, buzz, decision = _against_the_entered_week(
             effective, executed, solved, projections, store, ledger, prices, week.xmins,
-            api=inputs,
+            api=inputs, state_dir=cfg.state_dir, run_started=run_started,
         )
     # Last, so an ordinary week's record keeps the key order it always had.
     decision["chip_calendar"] = calendar.record() if calendar is not None else None
@@ -1305,8 +1317,10 @@ def _against_the_full_report(
     xmins: dict[int, float],
     *,
     api: PipelineInputs | None = None,
+    state_dir: Path | None = None,
+    run_started: float | None = None,
 ) -> tuple[str, str, dict]:
-    """The ordinary reminder: yesterday's solve against today's.
+    """The ordinary reminder: the operative plan, and whether it still stands.
 
     The full alert, the buzz and the decision record (bar its chip calendar,
     which the caller adds last), exactly as the reminder has always built
@@ -1314,6 +1328,12 @@ def _against_the_full_report(
     ``api`` is them too, named for the "still to change" line, which reads the
     API's own picks on every path; None (a caller that predates it) is
     ``effective``.
+
+    Whether it shouts is :func:`_full_report_gate`'s call. ``changes`` is the
+    fresh plan against the verdict, the checklist he holds, so a formation or
+    a bench is never measured against the solver's own day-old shape.
+    ``state_dir`` is where the deadline run's snapshot is read from, for the
+    news; ``run_started`` is the run's clock, for the re-scores' budget.
     """
     event = effective.event
     # The same reading of the solve the full report would make without a
@@ -1329,10 +1349,14 @@ def _against_the_full_report(
     # Solver-then, when the record is new enough to carry it. None is a
     # legacy record, and unknowable is not changed.
     solver_then = None if record is None else record.get("solver_actions")
-    changes = {} if solver_then is None else diff_actions(solver_then, fresh)
-    # The eleven the deadline verdict planned, derived from its record for the
-    # calm text; the fresh solve's own is the changed text's.
+    changes = {} if stored is None else diff_actions(stored, fresh)
+    # The eleven the deadline verdict planned, derived from its record: the
+    # eleven every text over a stored plan shows.
     planned = _recorded_lineup(record, effective.players)
+    gate = None if stored is None else _full_report_gate(
+        effective, solved, projections, stored, solver_then, fresh, planned,
+        selling_prices, state_dir, run_started,
+    )
     # One set of rows for both texts, so the calm buzz stays the alert.
     rows = _lineup_rows(effective, projections, xmins, selling_prices, planned, lineup)
     # What he still has to change from the team he last entered, against the
@@ -1353,6 +1377,7 @@ def _against_the_full_report(
         fresh_lineup=lineup,
         rows=rows,
         still=still,
+        gate=gate,
     )
     # The buzz is the digest — one checklist, what moved, a pointer — and on
     # the calm weeks it is the alert itself, byte for byte. The audit line
@@ -1366,6 +1391,7 @@ def _against_the_full_report(
         fresh_lineup=lineup,
         rows=rows,
         still=still,
+        gate=gate,
     )
     report += _audit_line(ledger)
     buzz += _audit_line(ledger)
@@ -1376,6 +1402,7 @@ def _against_the_full_report(
         "full_report_plan": stored,
         "full_report_solver_plan": solver_then,
         "changes": changes,
+        "size": None if gate is None else gate.record(),
     }
     return report, buzz, decision
 
@@ -1391,6 +1418,8 @@ def _against_the_entered_week(
     xmins: dict[int, float],
     *,
     api: PipelineInputs | None = None,
+    state_dir: Path | None = None,
+    run_started: float | None = None,
 ) -> tuple[str, str, dict]:
     """The reminder after "Transfers made": what he entered against a fresh look.
 
@@ -1406,6 +1435,9 @@ def _against_the_entered_week(
     measures it, so an armband or bench the gaffer overruled at the full report is not
     news now. On a free hit he entered, the fresh solve's moves are dropped:
     they are moves to the standing squad, which he cannot touch this week.
+
+    Whether it shouts is :func:`_entered_gate`'s call; ``changes`` is the
+    fresh look against what he entered, the checklist he holds.
     """
     event = effective.event
     players = effective.players
@@ -1436,12 +1468,13 @@ def _against_the_entered_week(
         record = store.decision_at(event.id, mode, ts)
     baseline = _entered_actions(executed, record)
     yardstick = _entered_yardstick(executed, record)
-    changes = diff_actions(yardstick, fresh)
-    arrivals = _arrival_changes(executed, players)
-    if arrivals:
-        changes["arrivals"] = arrivals
+    changes = diff_actions(baseline, fresh)
 
     entered = _entered_lineup(executed, record, players)
+    gate = _entered_gate(
+        effective, executed, solved, projections, baseline, fresh, entered,
+        state_dir, run_started,
+    )
     # His entry against the team the API still shows: the moves he recorded
     # are applied in-slot, so the line is what is left to set. ``api`` is the
     # fetch before his week was laid over it; the effective squad's positions
@@ -1459,6 +1492,7 @@ def _against_the_entered_week(
         fresh_lineup=lineup,
         rows=_lineup_rows(effective, projections, xmins, selling_prices, entered, lineup),
         still=still,
+        gate=gate,
     )
     report = render_entered_reminder(
         event, executed, baseline, fresh, changes, effective.bootstrap, **shared
@@ -1476,9 +1510,273 @@ def _against_the_entered_week(
         "full_report_plan": baseline,
         "full_report_solver_plan": yardstick,
         "changes": changes,
+        "size": gate.record(),
         "executed_from": executed.verdicts,
     }
     return report, buzz, decision
+
+
+def _full_report_gate(
+    effective: PipelineInputs,
+    solved: SolveResult,
+    projections: dict[int, PlayerProjection],
+    stored: dict,
+    solver_then: dict | None,
+    fresh: dict,
+    planned: Lineup | None,
+    selling_prices: dict[int, int] | None,
+    state_dir: Path | None,
+    run_started: float | None,
+) -> Gate:
+    """Whether the ordinary reminder shouts, and what it says (see
+    :mod:`aigaffer.reminder_gate`).
+
+    The news first, for every man the verdict fields, benches, buys or sells.
+    Then whether the verdict's moves still fit today's prices, and whether
+    its planned buys are still on today's board: a buy with news who has left
+    it cannot be re-scored, and that is the shout. Either way no solve is
+    spent. Otherwise the size test, on the fresh solve's own board.
+    """
+    players = effective.players
+    then_rows = _deadline_rows(state_dir, effective.event.id)
+    sales, buys = _pending(stored)
+    items, missing = reminder_gate.news_items(
+        reminder_gate.roles(planned, buys=buys, sales=sales), then_rows, players
+    )
+    fresh_key, verdict_key = reminder_gate.key_of(fresh), reminder_gate.key_of(stored)
+    fresh_net, fresh_proven = _net_of(solved)
+    short = None
+    if stored["chip"] != FREE_HIT and effective.squad is not None:
+        short = reminder_gate.afford(
+            effective.squad.player_ids, effective.squad.bank, sales, buys,
+            players, selling_prices,
+        )
+    if short is not None:
+        gate = Gate(
+            trigger=reminder_gate.UNAFFORDABLE, shout=True,
+            bar=reminder_gate.bar_for(fresh_key[2], verdict_key[2]),
+            fresh=fresh_net, fresh_proven=fresh_proven, afford=short,
+            rises=[
+                (pid, row["pr"], players[pid].now_cost)
+                for pid in buys
+                if (row := (then_rows or {}).get(pid)) and players[pid].now_cost > row["pr"]
+            ],
+        )
+    elif blocked := _blocked(buys, items, solved.board):
+        gate = Gate(
+            trigger=reminder_gate.BLOCKED, shout=True,
+            bar=reminder_gate.bar_for(fresh_key[2], verdict_key[2]),
+            fresh=fresh_net, fresh_proven=fresh_proven, blocked=blocked,
+        )
+    else:
+        gate = reminder_gate.size_up(
+            fresh=fresh_net, fresh_proven=fresh_proven,
+            fresh_key=fresh_key, verdict_key=verdict_key,
+            solver_key=reminder_gate.key_of(solver_then),
+            news_arm=reminder_gate.news_arm(items),
+            rescore=_rescorer(solved.board),
+            room=_room(run_started),
+        )
+    return _with_news(
+        gate, items, missing, planned, players, projections, effective.event.id, stored["chip"]
+    )
+
+
+def _entered_gate(
+    effective: PipelineInputs,
+    executed: Executed,
+    solved: SolveResult,
+    projections: dict[int, PlayerProjection],
+    baseline: dict,
+    fresh: dict,
+    entered: Lineup | None,
+    state_dir: Path | None,
+    run_started: float | None,
+) -> Gate:
+    """Whether the reminder after "Transfers made" shouts.
+
+    His entry is a hold on the squad he entered, so his solver side scores
+    the same as he does, and size alone would re-open the settled argument:
+    a free transfer left over, on model minutes, can rate buying back a man
+    the gaffer sold on his own call. So it shouts only on a material gain
+    **and** news about his squad. A free hit he entered is calm: its team is
+    fixed, and the news lines with the re-pick advice are what can still
+    help.
+    """
+    players = effective.players
+    items, missing = reminder_gate.news_items(
+        reminder_gate.roles(entered), _deadline_rows(state_dir, effective.event.id),
+        players, arrivals=executed.arrival_status,
+    )
+    fresh_net, fresh_proven = _net_of(solved)
+    if executed.chip == FREE_HIT:
+        gate = Gate(
+            trigger=reminder_gate.CALM, shout=False, bar=reminder_gate.MATERIAL_GAIN,
+            fresh=fresh_net, fresh_proven=fresh_proven,
+        )
+    else:
+        gate = reminder_gate.size_up(
+            fresh=fresh_net, fresh_proven=fresh_proven,
+            fresh_key=reminder_gate.key_of(fresh),
+            verdict_key=reminder_gate.key_of(baseline),
+            solver_key=None,
+            news_arm=bool(items),
+            rescore=_rescorer(solved.board),
+            room=_room(run_started),
+        )
+    return _with_news(
+        gate, items, missing, entered, players, projections, effective.event.id, baseline["chip"]
+    )
+
+
+def _with_news(
+    gate: Gate,
+    items: list[reminder_gate.NewsItem],
+    missing: list[int],
+    lineup: Lineup | None,
+    players: dict[int, Player],
+    projections: dict[int, PlayerProjection],
+    event_id: int,
+    chip: str,
+) -> Gate:
+    """The gate with its news lines, the re-pick advice and the window."""
+    if missing:
+        print(NEWS_UNREAD.format(count=len(missing)))
+    gate.news, gate.missing = items, missing
+    gate.news_lines = [news_line(item, players) for item in items]
+    gate.advice = _advice(items, lineup, players, projections, event_id, chip)
+    gate.events = projected_events(projections)
+    return gate
+
+
+def _advice(
+    items: list[reminder_gate.NewsItem],
+    lineup: Lineup | None,
+    players: dict[int, Player],
+    projections: dict[int, PlayerProjection],
+    event_id: int,
+    chip: str,
+) -> list[str]:
+    """The plan's own re-pick for each doubtful starter or armband, in words.
+
+    The same fifteen, with every other starter held, picked again on today's
+    numbers by the picker the deadline run used: the moves and chip he is told
+    to play, nothing foreign (:func:`aigaffer.reminder_gate.repick_advice`).
+    ``chip`` is the plan's, so a Triple Captain week says the chip moves with
+    the armband. Never raises: advice is a line, not the text it rides on.
+    """
+    if lineup is None or not any(item.doubtful for item in items):
+        return []
+    try:
+        fifteen = [*lineup.xi, *lineup.bench]
+        positions = {pid: players[pid].element_type for pid in fifteen}
+        gw_xp = {
+            pid: projections[pid].per_gw.get(event_id, 0.0) if pid in projections else 0.0
+            for pid in fifteen
+        }
+        by_id = {item.pid: item for item in items}
+        found = reminder_gate.repick_advice(
+            items, lineup, positions, gw_xp, attacking_evs(projections, event_id)
+        )
+        return [
+            advice_line(
+                pid, replaced, armbands, players,
+                out=by_id[pid].now_status in reminder_gate.OUT_STATUSES,
+                vice_only=armbands is not None and armbands[0] == lineup.captain,
+                chip=chip,
+            )
+            for pid, replaced, armbands in found
+        ]
+    except Exception as error:  # a line, never the text it rides on
+        print(RESCORE_SKIPPED.format(reason=f"advice {type(error).__name__}"))
+        return []
+
+
+def _blocked(
+    buys: list[int], items: list[reminder_gate.NewsItem], board: dict | None
+) -> list[int]:
+    """Planned buys with a news line who are off today's board, by id.
+
+    The solver's pool takes only men listed available (see
+    :func:`~aigaffer.solver.optimizer.candidate_pool`), so a buy flagged since
+    the deadline is not on the board and a re-score pinned to him is
+    infeasible. Off the board with no news is the pool's own churn, and the
+    size test's unscored calm handles it.
+    """
+    flagged = {item.pid for item in items} & set(buys)
+    if board is None or not flagged:
+        return []
+    try:
+        # The window's own pool, built as the window builds it.
+        on_board = set(
+            candidate_pool(
+                board["players"], board["projections"], board["current_squad"],
+                limit=multiweek.CANDIDATES_PER_POSITION,
+            )
+        )
+    except Exception as error:  # the check, never the reminder
+        print(RESCORE_SKIPPED.format(reason=f"pool {type(error).__name__}"))
+        return []
+    return sorted(pid for pid in flagged if pid not in on_board)
+
+
+def _deadline_rows(state_dir: Path | None, event_id: int) -> dict[int, dict] | None:
+    """The deadline run's snapshot rows, for the news: None when there is no
+    snapshot, or it cannot be read. Unknown is not news."""
+    if state_dir is None:
+        return None
+    try:
+        snapshot = load_snapshot(state_dir, event_id, DEADLINE_MODE)
+    except Exception as error:  # a missing snapshot costs the news lines only
+        print(RESCORE_SKIPPED.format(reason=f"snapshot {type(error).__name__}"))
+        return None
+    return None if snapshot is None else snapshot.get("players")
+
+
+def _net_of(solved: SolveResult) -> tuple[float, bool | None]:
+    """The fresh solve's window net, and whether its solve was proven (None
+    for a plan with no window path)."""
+    path = solved.choice.path
+    return solved.choice.objective, None if path is None else bool(path.proven)
+
+
+def _rescorer(board: dict | None) -> Callable[[Key, bool], Rescore | None]:
+    """A week-1 decision re-solved on ``board``: the moves and chip pinned,
+    weeks 2+ free, as :func:`_replan` re-plans around a decision taken.
+    None when there is no board, the pin is infeasible, or the solve fails."""
+
+    def rescore(key: Key, retry: bool) -> Rescore | None:
+        if board is None:
+            return None
+        ins, outs, chip = key
+        started = monotonic()
+        try:
+            answer = solve_window(
+                board,
+                pin_chip=(chip, True),
+                moves=(sorted(ins), sorted(outs)),
+                time_limit=PROOF_TIME_LIMIT if retry else REPLAN_TIME_LIMIT,
+                label="reminder re-score",
+            )
+        except Exception as error:  # the re-score, never the reminder
+            print(RESCORE_SKIPPED.format(reason=type(error).__name__))
+            return None
+        if answer is None:
+            return None
+        plan, path = answer
+        return Rescore(net=plan.objective, proven=bool(path.proven), seconds=monotonic() - started)
+
+    return rescore
+
+
+def _room(run_started: float | None) -> Callable[[], bool]:
+    """Whether a re-score at its longest limit, with the model build's margin
+    on top (as the proof budgets it), still fits the run's budget."""
+    if run_started is None:
+        return lambda: True
+    return lambda: (
+        monotonic() + PROOF_TIME_LIMIT + PROOF_MARGIN <= run_started + RESCORE_BY_SECONDS
+    )
 
 
 def _still_line(
@@ -1711,17 +2009,6 @@ def _entered_yardstick(executed: Executed, record: dict | None) -> dict:
     }
 
 
-def _arrival_changes(executed: Executed, players: dict[int, Player]) -> list[list]:
-    """Each player he brought in whose status flag has changed since he did:
-    ``[id, then, now]``, by id. A player the board no longer knows is not news
-    the board can give."""
-    return [
-        [pid, before, players[pid].status]
-        for pid, before in sorted(executed.arrival_status.items())
-        if pid in players and players[pid].status != before
-    ]
-
-
 def _selling_prices(
     ledger: Observation, executed: Executed | None, effective: PipelineInputs
 ) -> dict[int, int]:
@@ -1839,13 +2126,14 @@ def _stored_actions(record: dict | None) -> dict | None:
 
 
 def diff_actions(stored: dict, fresh: dict) -> dict:
-    """What moved between yesterday's solve and today's, machine-readably.
+    """What the fresh plan would change from a stored one, machine-readably.
 
-    Empty when they agree, which is the fact the reminder's tone hangs off.
-    The reminder hands this the solver's stored pre-manager plan and its own
-    fresh solve, so a non-empty diff means the news moved the solver off its
-    own day-old answer — never that the gaffer and the solver disagree,
-    which was settled at T-18h and is not news.
+    The reminder hands this the operative plan (the gaffer's verdict, or what
+    he entered) and its own fresh solve, so the lines it prints measure from
+    the checklist he holds. It no longer decides whether the reminder shouts:
+    a near tie differs on every field and is not news. That is
+    :mod:`aigaffer.reminder_gate`'s call, and this diff is printed only when
+    the gate says so.
 
     Sells and buys are compared as two independent sets, never as pairs: the
     ``[out, in]`` pairing in the actions dict is presentational (both lists
@@ -1864,7 +2152,7 @@ def diff_actions(stored: dict, fresh: dict) -> dict:
     reminder after "Transfers made" does.
 
     Decided here, once: the reminder's message and its decision record both
-    read this dict, so they cannot disagree about whether the plan moved.
+    read this dict, so they cannot disagree about what differs.
     """
     diff: dict = {}
     for side, place in (("sells", 0), ("buys", 1)):

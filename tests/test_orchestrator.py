@@ -78,6 +78,8 @@ from aigaffer.orchestrator import (
     run_pipeline,
     solve,
 )
+from aigaffer import reminder_gate
+from aigaffer.reminder_gate import Rescore
 from aigaffer.report import render
 from aigaffer.recording import record_transfers_made
 from aigaffer.report.render import played_chip, render_report, working_from
@@ -3418,37 +3420,58 @@ def test_the_gaffer_deviating_from_the_solver_is_not_news(monkeypatch, tmp_path)
     assert "⚠️" not in alert
     assert "No transfers — roll." in alert, "his roll, not the solver's swap"
     assert f"CAPTAIN {NAMES[his.captain]}" in alert
-    assert store.decision(2, "reminder")["changes"] == {}
+    size = store.decision(2, "reminder")["size"]
+    assert size["trigger"] in (reminder_gate.CALM, reminder_gate.SAME), size
 
 
-def test_the_news_moving_the_solver_is_shouted_about(tmp_path):
-    # The record's ``solver_actions`` — the solver's own day-old plan — is
-    # doctored so the fresh solve disagrees with it on every axis the diff
-    # reads: the warning leads and each change is named. The gaffer's fields
-    # are left alone, so the verdict block shows his stored plan, labelled as
-    # the operative one, beside the fresh solve — shown, never replaced.
+def today_costs(monkeypatch, points: float) -> None:
+    """Have every reminder re-score come back ``points`` below the fresh
+    solve's net: today's numbers make the stored plan worse by that much."""
+    seen = []
+    real = orchestrator._net_of
+
+    def net_of(solved):
+        found = real(solved)
+        seen.append(found[0])
+        return found
+
+    monkeypatch.setattr(orchestrator, "_net_of", net_of)
+    monkeypatch.setattr(
+        orchestrator, "_rescorer",
+        lambda board: lambda key, retry: Rescore(net=seen[-1] - points, proven=True, seconds=0.1),
+    )
+
+
+def test_the_news_moving_the_solver_is_shouted_about(monkeypatch, tmp_path):
+    # The record's verdict and the solver's own day-old plan are doctored so
+    # the fresh solve disagrees with them on every axis the diff reads, and
+    # today's numbers make both worse by five points: material, and the news
+    # moved the solver too. The warning leads, says how much, and each change
+    # from the checklist he holds is named. The verdict block shows his stored
+    # plan, labelled as the operative one, beside the fresh solve.
     cfg = config(state_dir=tmp_path / "state")
     store = Store(cfg.state_dir / "aigaffer.db")
     client = make_client(pipeline_routes())
     run_pipeline(cfg, client, store, "deadline", send=False)
     record = store.decision(2, "deadline")
+    out, bought = record["transfers_out"][0], record["transfers_in"][0]
+    yesterday = dict(
+        record["solver_actions"], transfers=[], captain=record["vice"],
+        vice=record["captain"], chip="bench_boost",
+    )
     doctored = dict(
-        record,
-        solver_actions=dict(
-            record["solver_actions"],
-            transfers=[],
-            captain=record["vice"],
-            vice=record["captain"],
-            chip="bench_boost",
-        ),
+        record, transfers_in=[], transfers_out=[], captain=record["vice"],
+        vice=record["captain"], chip="bench_boost", solver_actions=yesterday,
     )
     store.save_run(2, "deadline", "the doctored yardstick", doctored)
+    today_costs(monkeypatch, 5.0)
 
     alert = run_pipeline(cfg, client, store, "reminder", send=False)
 
     assert render.NEWS_MOVED in alert
     assert alert.index("⚠️") < alert.index("⏰"), "the warning leads"
-    out, bought = record["transfers_out"][0], record["transfers_in"][0]
+    assert "The solver now rates keeping the Bench Boost for later" in alert
+    assert render.DIFFERS in alert
     assert f"- Now selling: {NAMES[out]}" in alert
     assert f"- Now buying: {NAMES[bought]}" in alert
     assert (
@@ -3458,15 +3481,217 @@ def test_the_news_moving_the_solver_is_shouted_about(tmp_path):
     assert "- Chip changed from bench boost to none" in alert
     assert render.GAFFER_VERDICT in alert and render.FRESH_SOLVE in alert
     assert alert.index(render.GAFFER_VERDICT) < alert.index(render.FRESH_SOLVE)
-    # The verdict block still carries the gaffer's own stored moves.
-    verdict = alert[alert.index(render.GAFFER_VERDICT):alert.index(render.FRESH_SOLVE)]
-    assert f"SELL {NAMES[out]}" in verdict
     assert render.HUMAN_JUDGES in alert
-    # And the record of the reminder keeps the same diff, machine-readably.
-    changes = store.decision(2, "reminder")["changes"]
+    # And the record keeps the same diff and the gate's figures.
+    reminder = store.decision(2, "reminder")
+    changes = reminder["changes"]
     assert changes["sells_added"] == [out] and changes["buys_added"] == [bought]
-    assert changes["captain"] == [record["vice"], record["captain"]]
     assert changes["chip"] == ["bench_boost", "none"]
+    assert reminder["size"]["trigger"] == reminder_gate.SIZE
+    assert reminder["size"]["gain"] >= reminder_gate.CHIP_GAIN
+
+
+def test_gw16_a_near_tie_chip_flip_is_calm_and_the_phone_shows_only_his_team(
+    monkeypatch, tmp_path
+):
+    # GW16: the fresh solve flipped to a wildcard worth +0.03 over the plan he
+    # was given, on the day's numbers. The phone shouted, listed the moves,
+    # showed a "Lineup now" of men he did not own and a formation change
+    # measured from the solver's shape. A near tie is not news: calm text,
+    # his eleven, nobody he does not own, no formation line.
+    sent = []
+    monkeypatch.setattr(orchestrator, "send_report", lambda *args, **kw: sent.append(args))
+    cfg = config(telegram_token=TOKEN, telegram_chat_id="42", state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    client = make_client(pipeline_routes())
+    run_pipeline(cfg, client, store, "deadline", send=False)
+    record = store.decision(2, "deadline")
+    planned = _recorded_lineup(record, PLAYERS)
+    fifteen = {*planned.xi, *planned.bench}
+    starter = next(
+        pid for pid in planned.xi
+        if pid not in (planned.captain, planned.vice, *record["transfers_in"])
+    )
+    stranger = next(
+        pid for pid, player in sorted(PLAYERS.items())
+        if pid not in fifteen and player.element_type == PLAYERS[starter].element_type
+    )
+    nets = []
+    real = orchestrator.solve
+
+    def wildcard_now(*args, **kwargs):
+        solved = real(*args, **kwargs)
+        choice = solved.choice
+        swapped = lambda pids: [stranger if pid == starter else pid for pid in pids]
+        choice = replace(
+            choice,
+            squad=swapped(choice.squad),
+            transfers_in=sorted({*choice.transfers_in, stranger}),
+            transfers_out=sorted({*choice.transfers_out, starter}),
+            path=replace(choice.path, week1_chip="wildcard"),
+        )
+        nets.append(choice.objective)
+        lineup = replace(solved.lineup, xi=swapped(solved.lineup.xi), bench=swapped(solved.lineup.bench))
+        return replace(solved, choice=choice, lineup=lineup)
+
+    monkeypatch.setattr(orchestrator, "solve", wildcard_now)
+    monkeypatch.setattr(
+        orchestrator, "_rescorer",
+        lambda board: lambda key, retry: Rescore(net=nets[-1] - 0.03, proven=True, seconds=1.0),
+    )
+
+    alert = run_pipeline(cfg, client, store, "reminder")
+    [(_, _, buzz)] = sent
+    reminder = store.decision(2, "reminder")
+
+    assert "wildcard" in str(reminder["actions"]["chip"]), "the fresh solve did flip"
+    for text in (alert, buzz):
+        assert render.REMINDER_UNCHANGED in text and "⚠️" not in text
+        assert "Lineup now" not in text
+        assert PLAYERS[stranger].web_name not in text, "nobody he does not own"
+        assert "Formation changed" not in text
+        _assert_the_eleven_shown(text, planned, "Starting XI (", render.REMINDER_UNCHANGED)
+    assert buzz == alert
+    assert reminder["size"]["trigger"] == reminder_gate.CALM
+    assert reminder["size"]["gain"] == pytest.approx(0.03)
+    assert reminder["size"]["bar"] == reminder_gate.CHIP_GAIN
+
+
+def ruled_out(pid: int) -> dict:
+    """The pipeline board with ``pid`` injured and out since yesterday."""
+    payload = copy.deepcopy(PIPELINE_BOOTSTRAP_JSON)
+    for element in payload["elements"]:
+        if element["id"] == pid:
+            element.update(
+                status="i", chance_of_playing_next_round=0,
+                news="Hamstring injury - Expected back 26 Dec",
+            )
+    return payload
+
+
+def test_a_captain_ruled_out_at_t_minus_3_gets_the_news_and_the_plans_own_repick(
+    monkeypatch, tmp_path
+):
+    # The re-score picks its own eleven, so a ruled-out captain barely moves
+    # the window net and the size test stays calm. The checklist still names
+    # him, so the text must say he is out and what the plan's own re-pick of
+    # the same fifteen does instead: the moves and chip he is told to play.
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    run_pipeline(cfg, make_client(pipeline_routes()), store, "deadline", send=False)
+    record = store.decision(2, "deadline")
+    captain = record["captain"]
+
+    alert = run_pipeline(
+        cfg, make_client(pipeline_routes(bootstrap=ruled_out(captain))), store,
+        "reminder", send=False,
+    )
+    reminder = store.decision(2, "reminder")
+    name = PLAYERS[captain].web_name
+
+    assert render.NEWS_HEADING in alert
+    assert (
+        f"- {name} (your captain): available 100% → injured 0%"
+        " — Hamstring injury - Expected back 26 Dec" in alert
+    )
+    assert f"- {name} out: the plan's own re-pick benches him for" in alert
+    assert "captains " in alert[alert.index(f"- {name} out:"):]
+    assert f"{name} (your captain)" in reminder["size"]["news"][0]
+    assert f"CAPTAIN {name}" in alert, "the checklist is his, unchanged"
+    if not reminder["size"]["trigger"] in (reminder_gate.SIZE, reminder_gate.NEWS_SIZE):
+        assert alert.rstrip().endswith(render.NEWS_CALM_ADVICE), "make the change above"
+    vice = PLAYERS[record["vice"]].web_name
+    assert f"captains {vice} (vice " in alert, "his vice steps up"
+
+
+def test_the_rescore_budget_is_the_runs_own_clock(monkeypatch, tmp_path):
+    # No re-score starts unless its longest limit and the build's margin end
+    # inside RESCORE_BY_SECONDS of the run: past it the size is unscored and
+    # the text calm, with no solve spent.
+    now = orchestrator.monotonic()
+    budget = orchestrator.RESCORE_BY_SECONDS
+    slack = orchestrator.PROOF_TIME_LIMIT + orchestrator.PROOF_MARGIN
+    assert orchestrator._room(now)() is True
+    assert orchestrator._room(now - budget + slack + 5)() is True, "five seconds to spare"
+    assert orchestrator._room(now - budget + slack - 5)() is False, "five seconds short"
+    assert orchestrator._room(None)() is True
+
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    client = make_client(pipeline_routes())
+    run_pipeline(cfg, client, store, "deadline", send=False)
+    record = store.decision(2, "deadline")
+    store.save_run(2, "deadline", "a verdict that differs", dict(record, transfers_in=[], transfers_out=[]))
+    asked = []
+    real = orchestrator._rescorer
+    monkeypatch.setattr(orchestrator, "_rescorer", lambda board: lambda key, retry: asked.append(key) or real(board)(key, retry))
+    monkeypatch.setattr(orchestrator, "RESCORE_BY_SECONDS", 0)
+
+    alert = run_pipeline(cfg, client, store, "reminder", send=False)
+
+    assert asked == []
+    assert store.decision(2, "reminder")["size"]["trigger"] == reminder_gate.UNSCORED
+    assert "⚠️" not in alert
+
+
+def priced(pid: int, rise: int) -> dict:
+    """The pipeline board with ``pid``'s price up ``rise`` tenths overnight."""
+    payload = copy.deepcopy(PIPELINE_BOOTSTRAP_JSON)
+    for element in payload["elements"]:
+        if element["id"] == pid:
+            element.update(now_cost=element["now_cost"] + rise)
+    return payload
+
+
+def test_a_planned_buy_flagged_since_the_deadline_shouts_without_a_solve(monkeypatch, tmp_path):
+    # The synthetic shocks found it: the solver's pool takes only men listed
+    # available, so a planned buy flagged since the deadline is off today's
+    # board, the pinned re-score is infeasible, and the size test alone would
+    # come back unscored and calm. He is about to spend a transfer on a doubt.
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    run_pipeline(cfg, make_client(pipeline_routes()), store, "deadline", send=False)
+    bought = store.decision(2, "deadline")["transfers_in"][0]
+    asked = []
+    monkeypatch.setattr(orchestrator, "_rescorer", lambda board: lambda key, retry: asked.append(key))
+
+    alert = run_pipeline(
+        cfg, make_client(pipeline_routes(bootstrap=doubtful(bought))), store,
+        "reminder", send=False,
+    )
+    reminder = store.decision(2, "reminder")
+    name = PLAYERS[bought].web_name
+
+    assert render.NEWS_MOVED in alert
+    assert f"Planned buy {name} has been flagged since the full report" in alert
+    assert f"- {name} (" in alert and "available 100% → doubtful 50%" in alert
+    assert reminder["size"]["trigger"] == reminder_gate.BLOCKED
+    assert reminder["size"]["blocked"] == [bought]
+    assert asked == []
+
+
+def test_a_planned_buy_that_no_longer_fits_shouts_whatever_the_size(monkeypatch, tmp_path):
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    run_pipeline(cfg, make_client(pipeline_routes()), store, "deadline", send=False)
+    record = store.decision(2, "deadline")
+    assert record["transfers_in"], "the verdict signs someone"
+    bought = record["transfers_in"][0]
+    asked = []
+    monkeypatch.setattr(orchestrator, "_rescorer", lambda board: lambda key, retry: asked.append(key))
+
+    alert = run_pipeline(
+        cfg, make_client(pipeline_routes(bootstrap=priced(bought, 60))), store,
+        "reminder", send=False,
+    )
+    reminder = store.decision(2, "reminder")
+
+    assert render.NEWS_MOVED in alert
+    assert "The planned moves no longer fit the budget:" in alert
+    assert f"{PLAYERS[bought].web_name} £" in alert, "the rise is named"
+    assert reminder["size"]["trigger"] == reminder_gate.UNAFFORDABLE
+    assert reminder["size"]["afford"]["short"] > 0
+    assert asked == [], "no solve is spent on moves that cannot be entered"
 
 
 def test_the_reminder_resolves_with_a_fresh_calendar_and_still_diffs_chips(
@@ -3484,7 +3709,7 @@ def test_the_reminder_resolves_with_a_fresh_calendar_and_still_diffs_chips(
     record = store.decision(2, "deadline")
     store.save_run(
         2, "deadline", "the yardstick",
-        dict(record, solver_actions=dict(record["solver_actions"], chip="none")),
+        dict(record, chip="none", solver_actions=dict(record["solver_actions"], chip="none")),
     )
 
     calls = calendar_spy(monkeypatch)
@@ -3506,7 +3731,7 @@ def test_the_reminder_resolves_with_a_fresh_calendar_and_still_diffs_chips(
     assert given[0] is not None and given[0].fell_back is False
     assert reminder["chip_calendar"] == given[0].record()
     assert reminder["changes"]["chip"] == ["none", TRIPLE_CAPTAIN]
-    assert "- Chip changed from none to triple captain" in alert
+    assert reminder["size"]["bar"] == reminder_gate.CHIP_GAIN
 
 
 def test_a_record_from_before_solver_actions_were_kept_stays_calm(tmp_path):
@@ -4571,9 +4796,12 @@ def test_a_signing_flagged_since_he_was_entered_is_news_at_t_minus_3(tmp_path):
     )
     reminder = store.decision(2, "reminder")
 
-    assert [signing, "a", "d"] in reminder["changes"]["arrivals"]
-    assert render.NEWS_MOVED_ENTERED in alert
-    assert "(entered this week) is now doubtful — available when you entered him" in alert
+    assert render.NEWS_HEADING_ENTERED in alert
+    assert f"{PLAYERS[signing].web_name} (" in alert
+    assert "available 100% → doubtful 50%" in alert
+    assert any("doubtful 50%" in line for line in reminder["size"]["news"])
+    assert "⚠️" not in alert, "news alone does not change the plan"
+    assert render.NEWS_CALM_ENTERED in alert or render.NEWS_CALM_ADVICE_ENTERED in alert
 
 
 # --- what a recorded signing sells for, before the game has seen him ---------
@@ -4676,7 +4904,7 @@ def test_a_gaffer_overruled_armband_is_not_news_at_t_minus_3(monkeypatch, tmp_pa
     alert = run_pipeline(cfg, client, store, "reminder", send=False)
     reminder = store.decision(2, "reminder")
 
-    assert reminder["changes"] == {}
+    assert reminder["size"]["trigger"] in (reminder_gate.CALM, reminder_gate.SAME)
     assert render.RECORDED_CALM in alert
     assert f"CAPTAIN {PLAYERS[row.captain].web_name}" in alert, "his armband, operative"
 
@@ -4716,12 +4944,11 @@ def read_back_as(monkeypatch, store: Store, edit) -> None:
     monkeypatch.setattr(store, "decision_at", read)
 
 
-def test_a_moved_solver_captain_is_news_under_his_operative_armbands(
-    monkeypatch, tmp_path
-):
-    cfg, store, row = entered_week(tmp_path)
+def test_an_armband_the_solver_moved_is_not_a_shout_on_its_own(monkeypatch, tmp_path):
     # Yesterday the solver wanted his vice as captain; today it wants his
-    # captain. That is the solver moving, whatever he entered.
+    # captain. Armbands are re-picked on the day by any plan, so the gap is
+    # nil and the text stays calm on his own armbands.
+    cfg, store, row = entered_week(tmp_path)
     read_back_as(
         monkeypatch, store,
         lambda record: record["solver_actions"].update(captain=row.vice),
@@ -4730,25 +4957,23 @@ def test_a_moved_solver_captain_is_news_under_his_operative_armbands(
     alert = run_pipeline(cfg, make_client(pipeline_routes()), store, "reminder", send=False)
     reminder = store.decision(2, "reminder")
 
-    assert reminder["changes"] == {"captain": [row.vice, row.captain]}
-    assert render.NEWS_MOVED_ENTERED in alert
-    entered_block = alert[alert.index(render.ENTERED_VERDICT):alert.index(render.FRESH_SOLVE)]
+    assert render.RECORDED_CALM in alert and "⚠️" not in alert
     captain, vice = PLAYERS[row.captain].web_name, PLAYERS[row.vice].web_name
-    assert f"CAPTAIN {captain} · VICE {vice}" in entered_block
-    assert reminder["full_report_plan"]["captain"] == row.captain, "shown: his"
-    assert reminder["full_report_solver_plan"]["captain"] == row.vice, "diffed: the solver's"
+    assert f"CAPTAIN {captain} · VICE {vice}" in alert
+    assert reminder["full_report_solver_plan"]["captain"] == row.vice, "kept for the record"
 
 
-def test_the_bench_is_diffed_against_the_solvers_own(monkeypatch, tmp_path):
+def test_the_bench_is_diffed_against_his_own(monkeypatch, tmp_path):
+    # Rule 5: what the fresh look would change is measured against the
+    # checklist he holds, never against the solver's own shape.
     cfg, store, row = entered_week(tmp_path)
-    bench = store.decision(2, "deadline")["solver_bench"]
-    read_back_as(
-        monkeypatch, store, lambda record: record.update(solver_bench=bench[::-1])
-    )
+    bench = store.decision(2, "deadline")["bench"]
+    read_back_as(monkeypatch, store, lambda record: record.update(bench=bench[::-1]))
 
-    run_pipeline(cfg, make_client(pipeline_routes()), store, "reminder", send=False)
+    alert = run_pipeline(cfg, make_client(pipeline_routes()), store, "reminder", send=False)
 
-    assert store.decision(2, "reminder")["changes"] == {"bench": [bench[::-1], bench]}
+    assert store.decision(2, "reminder")["changes"]["bench"][0] == bench[::-1]
+    assert "Bench order changed" not in alert, "a bench alone is no shout"
 
 
 def test_a_record_from_before_the_solvers_bench_skips_the_bench(monkeypatch, tmp_path):
@@ -4757,7 +4982,7 @@ def test_a_record_from_before_the_solvers_bench_skips_the_bench(monkeypatch, tmp
 
     alert = run_pipeline(cfg, make_client(pipeline_routes()), store, "reminder", send=False)
 
-    assert store.decision(2, "reminder")["changes"] == {}
+    assert store.decision(2, "reminder")["full_report_solver_plan"]["bench"] is None
     assert render.RECORDED_CALM in alert
 
 
@@ -4816,10 +5041,10 @@ def test_a_solver_chip_the_gaffer_overruled_is_not_news_at_t_minus_3(
     alert = run_pipeline(cfg, make_client(pipeline_routes()), store, "reminder", send=False)
     reminder = store.decision(2, "reminder")
 
-    assert reminder["changes"] == {}
-    assert render.RECORDED_CALM in alert
+    assert reminder["changes"] == {"chip": ["none", "bench_boost"]}, "against his entry"
+    assert reminder["size"]["trigger"] != reminder_gate.SIZE
+    assert render.RECORDED_CALM in alert and "⚠️" not in alert
     assert reminder["full_report_plan"]["chip"] == "none", "shown: his"
-    assert reminder["full_report_solver_plan"]["chip"] == "bench_boost", "diffed: the solver's"
 
 
 def test_a_chip_the_solver_moved_to_is_news_at_t_minus_3(monkeypatch, tmp_path):
@@ -4848,18 +5073,6 @@ def test_a_chip_he_entered_over_the_solvers_none_is_not_news(monkeypatch, tmp_pa
 
     assert "chip" not in reminder["changes"]
     assert reminder["actions"]["chip"] == "wildcard"
-
-
-def test_a_record_with_no_solver_side_skips_the_chip(monkeypatch, tmp_path):
-    # A record from before solver_actions were kept cannot say what the
-    # solver played, so the chip is not diffed — as with the bench.
-    cfg, store, _ = entered_week(tmp_path)
-    read_back_as(monkeypatch, store, lambda record: record.pop("solver_actions"))
-    wanting_a_chip(monkeypatch, "bench_boost")
-
-    run_pipeline(cfg, make_client(pipeline_routes()), store, "reminder", send=False)
-
-    assert "chip" not in store.decision(2, "reminder")["changes"]
 
 
 def test_a_recorded_free_hit_week_has_no_transfer_news(monkeypatch, tmp_path):
@@ -4900,6 +5113,26 @@ def test_an_ordinary_entered_week_keeps_its_transfer_news(monkeypatch, tmp_path)
 
     assert reminder["changes"]["buys_added"] == [18]
     assert reminder["changes"]["sells_added"] == [8]
+    assert "Now buying: Sarr" not in alert, "a move on model minutes, no news: calm"
+    assert reminder["size"]["trigger"] != reminder_gate.SIZE
+
+
+def test_an_entered_week_shouts_on_a_material_gain_with_news(monkeypatch, tmp_path):
+    # Change 5: after "Transfers made" size alone never shouts; with news
+    # about his squad and a material gain, it does, naming the move.
+    cfg, store, row = entered_week(tmp_path)
+    wanting_a_move(monkeypatch)
+    today_costs(monkeypatch, 3.0)
+    starter = next(pid for pid in row.squad_after if pid not in (row.captain, row.vice, 8, 18))
+
+    alert = run_pipeline(
+        cfg, make_client(pipeline_routes(bootstrap=doubtful(starter))), store,
+        "reminder", send=False,
+    )
+    reminder = store.decision(2, "reminder")
+
+    assert reminder["size"]["trigger"] == reminder_gate.NEWS_SIZE
+    assert render.NEWS_MOVED_ENTERED in alert
     assert "Now buying: Sarr" in alert
 
 
