@@ -73,7 +73,7 @@ from aigaffer.backtest import (
     strength_eval,
 )
 from aigaffer.chip_forecast import chip_forecast
-from aigaffer.config import SCOUT_HORIZON_HOURS, Config
+from aigaffer.config import REMINDER_ANCHOR_HOURS, SCOUT_HORIZON_HOURS, Config
 from aigaffer.detailed.snapshot import SNAPSHOT_DIR
 from aigaffer.data.fpl_api import BASE_URL, FplClient
 from aigaffer.data.models import Bootstrap, Event
@@ -364,13 +364,14 @@ def _failed(
 
 
 # What the log says when a failure stays off the phone.
-NOT_TOLD = "aigaffer: no report was due, so the phone is not told"
+NOT_TOLD = "aigaffer: the phone is not told: no report was due, or it has been told already"
 
 # The plain words. A report that was due and did not go; a run a person asked
 # for that did not finish; and FPL unreadable for hours with nothing known due.
 DUE_ALERT = "{cause} at {now} UTC; the GW{gw} {report} is due and I'll try again next hour."
-DUE_LAST_ALERT = (
-    "{cause} at {now} UTC; the GW{gw} {report} is due and the deadline is at {deadline} UTC."
+FINAL_ALERT = (
+    "{cause} at {now} UTC; the GW{gw} {report} hasn't gone yet and the deadline is at"
+    " {deadline} UTC."
 )
 ASKED_ALERT = "{cause} at {now} UTC, so the {run} you asked for did not finish."
 STUCK_ALERT = (
@@ -396,6 +397,15 @@ MISS_ALERT_HOURS = 3.0
 # A failed read this long after the last one is the start of a new run of
 # them: the reads between worked, or the box was off.
 MISS_GAP_HOURS = 2.0
+
+# The due reports this scheduler has told the phone about (:func:`_tell_once`):
+# beside the count and git-ignored for the same reason.
+TOLD = "alerts-told.json"
+# The final hours before a deadline, in which a report still unsent gets one
+# more text: the reminder's window, the last the report can be made up in.
+FINAL_HOURS = REMINDER_ANCHOR_HOURS
+# Weeks of told reports kept, counting back from the newest.
+TOLD_WEEKS = 2
 
 
 def _scheduled(args: argparse.Namespace) -> bool:
@@ -436,6 +446,8 @@ def _schedule_alert(
         gw, mode, deadline = due
         if role == BACKUP and peer_has_run(cfg.state_dir.parent, gw, mode):
             return None
+        if not _tell_once(cfg.state_dir, role, gw, mode, deadline, now):
+            return None
         return _due_alert(error, now, gw, mode, deadline)
     if since is not None:
         return STUCK_ALERT.format(since=f"{since:%H:%M}")
@@ -453,8 +465,10 @@ def _run_alert(
     """What the phone hears about a report run that failed.
 
     A scheduled tick only runs a report that is due, so its failure is
-    always worth telling — except on the backup when the primary has
-    recorded the report meanwhile, which means the phone has it already.
+    worth telling — except on the backup when the primary has recorded the
+    report meanwhile, which means the phone has it already, and except when
+    this scheduler has told the phone about this report already
+    (:func:`_tell_once`).
     """
     now = datetime.now(UTC)
     if not _scheduled(args):
@@ -465,22 +479,77 @@ def _run_alert(
     bootstrap = ticking.fetched
     event = bootstrap.next_event() if bootstrap is not None else None
     deadline = event.deadline_time if event is not None and event.id == event_id else None
+    if not _tell_once(cfg.state_dir, _scheduler_role(), event_id, mode, deadline, now):
+        return None
     return _due_alert(error, now, event_id, mode, deadline)
+
+
+def _final(deadline: datetime | None, now: datetime) -> bool:
+    """Is ``now`` inside the final hours before ``deadline``?"""
+    return deadline is not None and deadline - now <= timedelta(hours=FINAL_HOURS)
+
+
+def _tell_once(
+    state_dir: Path,
+    role: str | None,
+    gw: int | None,
+    mode: str,
+    deadline: datetime | None,
+    now: datetime,
+) -> bool:
+    """Whether this tick tells the phone about its due report, noting it.
+
+    A failure that lasts is a failure every tick, and the phone needs to
+    hear about the report, not the tick: so each scheduler texts once about
+    each due report (gameweek and mode), and once more if it is still unsent
+    inside the final :data:`FINAL_HOURS` — at most two texts a report. The
+    record is a git-ignored file in the state directory, kept for the
+    newest :data:`TOLD_WEEKS` gameweeks; one that will not read is an empty
+    record, and one that will not write still lets the text go, since a
+    duplicate is better than a silence.
+
+    The backup cannot keep a record: its checkout is new every run and only
+    the committed state survives it. So it goes by the clock alone and texts
+    only on the one hourly tick that lands in the first hour of the final
+    hours — once a report, and the text that matters most if the primary
+    is down. A tick GitHub drops there is a text the backup does not send.
+    """
+    final = _final(deadline, now)
+    if role == BACKUP:
+        return final and deadline - now > timedelta(hours=FINAL_HOURS - 1)
+    key = f"{gw}:{mode}:final" if final else f"{gw}:{mode}"
+    path = state_dir / TOLD
+    try:
+        told = [str(item) for item in json.loads(path.read_text())]
+    except (OSError, ValueError, TypeError):
+        told = []
+    if key in told:
+        return False
+    told.append(key)
+    weeks = {item: item.split(":")[0] for item in told}
+    kept = sorted({int(week) for week in weeks.values() if week.isdigit()})[-TOLD_WEEKS:]
+    told = [item for item, week in weeks.items() if week.isdigit() and int(week) in kept]
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(told))
+    except OSError:
+        pass
+    return True
 
 
 def _due_alert(
     error: Exception, now: datetime, gw: int | None, mode: str, deadline: datetime | None
 ) -> str:
-    """The due report's alert: try again next hour, or, with the deadline
-    inside the hour, when the deadline is."""
+    """The due report's alert: try again next hour, or, inside the final
+    hours, that it has not gone and when the deadline is."""
     fields = {
         "cause": _cause(error),
         "now": f"{now:%H:%M}",
         "gw": gw,
         "report": REPORT_NAMES.get(mode, mode),
     }
-    if deadline is not None and deadline - now < timedelta(hours=1):
-        return DUE_LAST_ALERT.format(**fields, deadline=f"{deadline.astimezone(UTC):%H:%M}")
+    if _final(deadline, now):
+        return FINAL_ALERT.format(**fields, deadline=f"{deadline.astimezone(UTC):%H:%M}")
     return DUE_ALERT.format(**fields)
 
 

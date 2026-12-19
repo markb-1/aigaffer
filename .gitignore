@@ -43,3 +43,7 @@ state/scorecard/.*.tmp
 # The primary's run of failed schedule reads (aigaffer.__main__._missed):
 # one scheduler's trouble, and a rebase conflict if two of them committed it.
 state/schedule-misses.json
+
+# The due reports one scheduler has told the phone about (aigaffer.__main__.
+# _tell_once): the same reason.
+state/alerts-told.json

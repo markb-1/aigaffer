@@ -5,7 +5,8 @@ report must reach the phone. But most ticks owe nothing, and a tick that
 owed nothing and could not read FPL has lost nothing: buzzing for it teaches
 the owner to ignore the buzz. So a scheduled failure alerts only when a
 report was due and did not go, or when FPL has stayed unreadable for hours
-on the primary. A person at the keyboard (a named mode, ``--force``) still
+on the primary — and about a due report, once, and once more in the final
+hours if it still has not gone. A person at the keyboard (a named mode, ``--force``) still
 hears about every failure. Whatever it says, it says in plain words, with no
 exception names, no URL and no token.
 """
@@ -100,7 +101,7 @@ def test_a_known_deadline_report_that_cannot_run_tells_the_phone(monkeypatch, st
     # The scout's snapshot knows this week's deadline, ten hours off: the
     # deadline report is owed this tick, and FPL will not answer.
     posted = telegram(monkeypatch)
-    asked = as_backup(monkeypatch)
+    as_primary(monkeypatch)
     snapshot(store, 2, "scout", hours(10))
     store.save_run(2, "scout", "the scout", {})
     serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
@@ -113,19 +114,20 @@ def test_a_known_deadline_report_that_cannot_run_tells_the_phone(monkeypatch, st
         " UTC; the GW2 deadline report is due and I'll try again next hour."
     )
     assert_plain(message)
-    assert asked == [(2, "deadline")]
 
 
 def test_the_backup_stays_quiet_when_the_primary_has_sent_the_due_report(
     monkeypatch, store
 ):
+    # In the backup's one hour of telling, so only the peer's word keeps it quiet.
     posted = telegram(monkeypatch)
-    as_backup(monkeypatch, peer_has=True)
-    snapshot(store, 2, "scout", hours(10))
+    asked = as_backup(monkeypatch, peer_has=True)
+    snapshot(store, 2, "scout", hours(2.5))
     serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
 
     assert cli.main(["auto"]) == 1
     assert posted == []
+    assert asked == [(2, "deadline")]
 
 
 def test_a_report_already_sent_is_not_due(monkeypatch, store):
@@ -143,10 +145,10 @@ def test_a_reminder_hour_with_no_deadline_report_is_owed_the_deadline_report(
     monkeypatch, store
 ):
     # As auto itself would run it: the reminder's hour catches the missing
-    # full report up first. With the deadline inside the hour there is no
-    # next hour to promise, so the alert says when the deadline is.
+    # full report up first. In the final hours the alert says the report
+    # has not gone, and when the deadline is.
     posted = telegram(monkeypatch)
-    as_backup(monkeypatch)
+    as_primary(monkeypatch)
     deadline = hours(0.5)
     snapshot(store, 2, "scout", deadline)
     serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
@@ -155,13 +157,13 @@ def test_a_reminder_hour_with_no_deadline_report_is_owed_the_deadline_report(
 
     [message] = [post["text"] for post in posted]
     assert message.endswith(
-        f"; the GW2 deadline report is due and the deadline is at {deadline:%H:%M} UTC."
+        f"; the GW2 deadline report hasn't gone yet and the deadline is at {deadline:%H:%M} UTC."
     )
 
 
 def test_the_scout_window_owes_the_scout(monkeypatch, store):
     posted = telegram(monkeypatch)
-    as_backup(monkeypatch)
+    as_primary(monkeypatch)
     snapshot(store, 2, "early", hours(40))
     serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
 
@@ -303,8 +305,11 @@ def test_the_count_is_never_committed():
 # --- a report that was due, and failed while running ---------------------------
 
 
-def test_a_due_report_that_fails_twice_says_so_in_plain_words(monkeypatch, capsys, store):
+def test_a_due_report_that_fails_twice_is_told_once_in_plain_words(
+    monkeypatch, capsys, store
+):
     posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
     serve(
         monkeypatch,
         pipeline_routes(bootstrap=bootstrap_due_in(17)),
@@ -314,15 +319,16 @@ def test_a_due_report_that_fails_twice_says_so_in_plain_words(monkeypatch, capsy
     assert cli.main(["auto"]) == 1
     assert cli.main(["auto"]) == 1
 
-    assert len(posted) == 2
-    for post in posted:
-        assert post["text"].startswith("Couldn't reach FPL's website at ")
-        assert post["text"].endswith(
-            " UTC; the GW2 deadline report is due and I'll try again next hour."
-        )
-        assert_plain(post["text"])
-        assert post["reply_markup"] == {"remove_keyboard": True}
-    assert TOKEN not in capsys.readouterr().out
+    [post] = posted
+    assert post["text"].startswith("Couldn't reach FPL's website at ")
+    assert post["text"].endswith(
+        " UTC; the GW2 deadline report is due and I'll try again next hour."
+    )
+    assert_plain(post["text"])
+    assert post["reply_markup"] == {"remove_keyboard": True}
+    out = capsys.readouterr().out
+    assert TOKEN not in out
+    assert out.count(cli.NOT_TOLD) == 1
 
 
 def test_the_backup_is_quiet_about_a_report_the_primary_sent_meanwhile(
@@ -361,6 +367,128 @@ def test_the_primarys_due_report_failure_is_texted(monkeypatch, store):
     assert cli.main(["auto"]) == 1
     [message] = [post["text"] for post in posted]
     assert "the GW2 deadline report is due" in message
+
+
+# --- once a report, and once more in the final hours -----------------------
+
+
+def told(store) -> list | None:
+    path = store.db_path.parent / cli.TOLD
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def tell(store, keys: list[str]) -> None:
+    path = store.db_path.parent / cli.TOLD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(keys))
+
+
+def test_an_outage_through_a_window_is_one_text_not_one_an_hour(monkeypatch, store):
+    posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
+    snapshot(store, 2, "scout", hours(10))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    for _ in range(4):
+        assert cli.main(["auto"]) == 1
+
+    assert len(posted) == 1
+    assert told(store) == ["2:deadline"]
+
+
+def test_a_report_still_unsent_in_the_final_hours_gets_one_more_text(monkeypatch, store):
+    posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
+    tell(store, ["2:deadline"])
+    deadline = hours(2.5)
+    snapshot(store, 2, "scout", deadline)
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert cli.main(["auto"]) == 1
+
+    [message] = [post["text"] for post in posted]
+    assert message.endswith(
+        f"; the GW2 deadline report hasn't gone yet and the deadline is at {deadline:%H:%M} UTC."
+    )
+    assert told(store) == ["2:deadline", "2:deadline:final"]
+
+
+def test_a_failed_run_and_a_failed_read_of_one_report_are_one_text(monkeypatch, store):
+    # Told once is told once, whichever stage failed: the run died at T-17h,
+    # and the next tick could not even read the schedule.
+    posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
+    serve(
+        monkeypatch,
+        pipeline_routes(bootstrap=bootstrap_due_in(17)),
+        statuses={"/api/fixtures/": 500},
+    )
+    assert cli.main(["auto"]) == 1
+    snapshot(store, 2, "scout", hours(16))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+    assert cli.main(["auto"]) == 1
+
+    assert len(posted) == 1
+
+
+def test_another_report_is_another_text(monkeypatch, store):
+    posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
+    tell(store, ["2:scout"])
+    snapshot(store, 2, "scout", hours(10))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert len(posted) == 1
+
+
+def test_the_record_keeps_the_newest_weeks_only(monkeypatch, store):
+    telegram(monkeypatch)
+    as_primary(monkeypatch)
+    tell(store, ["7:deadline", "8:scout", "9:deadline:final"])
+    snapshot(store, 10, "scout", hours(10))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert told(store) == ["9:deadline:final", "10:deadline"]
+
+
+def test_a_record_that_will_not_read_still_lets_the_text_go(monkeypatch, store):
+    posted = telegram(monkeypatch)
+    as_primary(monkeypatch)
+    path = store.db_path.parent / cli.TOLD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{not json")
+    snapshot(store, 2, "scout", hours(10))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert len(posted) == 1
+
+
+@pytest.mark.parametrize(
+    ("hours_left", "texts"),
+    [(10, 0), (3.5, 0), (2.5, 1), (1.5, 0), (0.5, 0)],
+)
+def test_the_backup_texts_only_in_the_first_of_the_final_hours(
+    monkeypatch, store, hours_left, texts
+):
+    # It keeps no record — its checkout is new every run — so the clock is
+    # its memory: one hourly tick lands in that hour, once a report.
+    posted = telegram(monkeypatch)
+    as_backup(monkeypatch)
+    snapshot(store, 2, "scout", hours(hours_left))
+    serve(monkeypatch, {}, statuses=SCHEDULE_DOWN)
+
+    assert cli.main(["auto"]) == 1
+    assert len(posted) == texts
+    assert told(store) is None
+
+
+def test_the_record_is_never_committed():
+    ignored = (cli.Path(__file__).parents[1] / ".gitignore").read_text().splitlines()
+    assert f"state/{cli.TOLD}" in ignored
 
 
 # --- a person at the keyboard ----------------------------------------------------
