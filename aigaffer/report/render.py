@@ -72,6 +72,7 @@ if TYPE_CHECKING:  # the manager imports this module, so never the reverse
     from aigaffer.solver.calendar import ChipCalendar
     from aigaffer.manager.agent import ManagerDecision
     from aigaffer.solver.multiweek import PlannedMove
+    from aigaffer.reminder_gate import Gate, NewsItem
 
 POSITIONS = {GOALKEEPER: "GKP", DEFENDER: "DEF", MIDFIELDER: "MID", FORWARD: "FWD"}
 OUTFIELD = (DEFENDER, MIDFIELDER, FORWARD)
@@ -159,7 +160,6 @@ FREE_HIT_LINE = f"{FREE_HIT_XI}: see the XI below — a temporary team; it rever
 # tags are the table's position labels; the keeper's is the two-letter GK the
 # checklist's players already say.
 PHONE_HEADING = "Starting XI"
-PHONE_CHANGED_HEADING = "Lineup now"
 PHONE_FREE_HIT = " \u2014 free hit team"
 PHONE_ROWS = (
     (GOALKEEPER, "GK"),
@@ -254,6 +254,31 @@ ENTERED_STANDS = (
     "Your entered plan stands unless you change it in the app. The fresh"
     " solve is the solver's alone, and it overrules nothing."
 )
+
+# The reminder's gate (:mod:`aigaffer.reminder_gate`) in words. Real news is
+# listed under its own heading, loud week or calm; a calm week with news closes
+# on a line that does not contradict it. A loud week says what changed and how
+# much, and heads what the solver would do differently as information about
+# the solver, never as an instruction.
+NEWS_HEADING = "News since the full report:"
+NEWS_HEADING_ENTERED = "News since you entered your transfers:"
+NEWS_CALM = "None of it moves the plan materially — the plan above stands."
+NEWS_CALM_ENTERED = (
+    "Transfers recorded; none of the news moves your entered plan materially."
+)
+DIFFERS = "The solver's answer differs from the plan:"
+# The fresh solve's eleven, in the saved alert only, under its own checklist:
+# the phone never shows a team it does not tell him to field.
+FRESH_ELEVEN = "The solver's fresh eleven (not the plan above)"
+# How a news line names the man's part in the plan.
+ROLE_WORDS = {
+    "captain": " (your captain)",
+    "vice": " (your vice-captain)",
+    "starter": " (starter)",
+    "bench": " (bench)",
+    "buy": " (planned buy)",
+    "sale": " (planned sale)",
+}
 
 # The FPL status flags in words, for a signing whose flag changed.
 STATUS_WORDS = {
@@ -510,66 +535,50 @@ def render_reminder(
     fresh_lineup: Lineup | None = None,
     rows: Mapping[int, dict] | None = None,
     still: str | None = None,
+    gate: "Gate | None" = None,
 ) -> str:
     """The short alert, three hours out. Pure; no I/O.
 
     Not a report: the reminder exists so that the phone buzzes once with the
-    operative plan and whether the news has moved under it. It is built from
-    **actions dicts** — ``transfers`` as ``[out, in]`` pairs, ``captain``,
-    ``vice``, ``chip``, ``formation``: ``stored`` is the gaffer's verdict
-    read back from the deadline record, ``fresh`` is this run's solver-only
-    solve — and from ``changes``, the diff the orchestrator made between the
-    *solver's* stored pre-manager plan and that fresh solve
-    (:func:`aigaffer.orchestrator.diff_actions`). The renderer decides
-    nothing about whether the news moved; it only says so — which is why
-    ``changes`` is never derived from the two dicts on show: the verdict and
-    the fresh solve may differ simply because the gaffer overrode the solver
-    at the full report, and that is a settled decision, not news.
+    operative plan and whether anything real has moved under it. It is built
+    from **actions dicts** — ``transfers`` as ``[out, in]`` pairs,
+    ``captain``, ``vice``, ``chip``, ``formation``: ``stored`` is the gaffer's
+    verdict read back from the deadline record, ``fresh`` is this run's
+    solver-only solve. ``changes`` is ``diff_actions(stored, fresh)``: what
+    the fresh plan would change from the checklist he holds, printed only
+    when the alert shouts.
+
+    ``gate`` (:class:`aigaffer.reminder_gate.Gate`) decides whether it shouts,
+    and the renderer only says so. It carries the size of the gap, whether the
+    moves still fit, and the news lines. None is a caller from before the
+    gate, which shouts on any change, as the reminder used to.
 
     Three shapes. ``stored`` is None when the full report never ran, and the
     fresh block goes out with one line admitting there was nothing to check
-    it against. An empty ``changes`` over a stored plan is the ordinary
-    reminder: the gaffer's verdict — the operative plan, the one a person
-    enters, however far it sits from what a solver alone would do — and a
-    calm sentence. A non-empty ``changes`` leads with the one loud line
-    either document is allowed, lists what the news moved, and then shows
-    both weeks labelled — the gaffer's verdict first, because it is the
-    decision that was actually made, and the fresh solve second, because it
-    is information and not an overruling. The reader judges.
+    it against. A calm gate over a stored plan is the ordinary reminder: the
+    gaffer's verdict, its eleven, any news lines, and a calm close. A loud gate
+    leads with the one loud line either document is allowed and says why (the
+    size, or moves that no longer fit), then the news, then what the solver
+    would do differently. After that come both weeks, labelled: the verdict
+    with its eleven first, because it is the decision that was actually made,
+    then the fresh solve with its own eleven under it, headed as not the plan.
+    The reader judges.
 
     The stored plan is read back from the diary and rendered against today's
     bootstrap, so a player the API has since dropped or renumbered prints as
-    ``player {id}`` rather than costing the alert.
+    ``player {id}`` rather than costing the alert. ``selling_prices`` is this
+    run's ledger reading, and both blocks read it.
 
-    ``selling_prices`` is this run's ledger reading, and both blocks read it —
-    the stored verdict included, because a selling price is a fact about the
-    player today, not about the run that planned the sale.
-
-    ``standing`` and ``free_transfers`` open the alert the way they open the
-    digest — see the standing line. The count is read nowhere else here:
-    the reminder's checklist is a stored plan, and a plan says what it spends.
-
-    The phone must never be left to scroll back for the eleven to field, so
-    the alert carries it (:func:`phone_lineup`), chosen by the same three
-    shapes. ``planned`` is the deadline verdict's own lineup, rebuilt from its
-    record by the orchestrator, and is what a calm week shows — the plan he
-    has been told, not a fresh pick that only disagrees because the gaffer
-    overrode the solver at the full report. ``fresh_lineup`` is this run's solve, which
-    is what a changed week shows (as ``Lineup now``, straight after what
-    moved) and what a week with no full report shows, having nothing else.
-    Both default to None, which leaves the block out — a legacy record whose
-    plan cannot be rebuilt, and every caller that predates the block.
-    ``rows`` are this run's player rows for the men on show, so the table
-    carries each one's fixture and xP; None prints it as names.
-
-    ``still`` is what is still to change from the team he last entered
-    (:mod:`aigaffer.report.still_to_change`), built by the orchestrator against
-    the operative plan. It goes in the operative checklist only: the fresh
-    block, when both are shown, is information and not a second set of
-    instructions. None prints nothing.
+    ``planned`` is the deadline verdict's own lineup, rebuilt from its record
+    by the orchestrator, and is the eleven every stored-plan shape shows.
+    ``fresh_lineup`` is this run's solve, shown only when there was no full
+    report, or in the loud alert under the fresh checklist. ``rows`` are this
+    run's player rows for the men on show; None prints names alone. ``still``
+    goes in the operative checklist only.
     """
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
+    shout = _shouts(gate, changes)
 
     def block(heading: str, actions: dict, operative: bool = False) -> str:
         return _actions_block(
@@ -597,15 +606,16 @@ def render_reminder(
         sections += [block("## Do this", fresh, True)]
         sections += lineup_block(fresh_lineup, fresh, PHONE_HEADING)
         sections += [NO_FULL_REPORT]
-    elif not changes:
+    elif not shout:
         sections += [block("## Do this", stored, True)]
         sections += lineup_block(planned, stored, PHONE_HEADING)
-        sections += [REMINDER_UNCHANGED]
+        sections += _calm_close(gate, players, NEWS_HEADING, REMINDER_UNCHANGED, NEWS_CALM)
     else:
-        sections += [_changed(changes, players, clubs)]
-        sections += lineup_block(fresh_lineup, fresh, PHONE_CHANGED_HEADING)
+        sections += [_alarm(gate, changes, fresh, stored, players, clubs, NEWS_MOVED, NEWS_HEADING)]
         sections += [block(GAFFER_VERDICT, stored, True)]
+        sections += lineup_block(planned, stored, PHONE_HEADING)
         sections += [block(FRESH_SOLVE, fresh)]
+        sections += lineup_block(fresh_lineup, fresh, FRESH_ELEVEN)
         sections += [HUMAN_JUDGES]
     return "\n\n".join(sections) + "\n"
 
@@ -791,24 +801,28 @@ def render_reminder_digest(
     fresh_lineup: Lineup | None = None,
     rows: Mapping[int, dict] | None = None,
     still: str | None = None,
+    gate: "Gate | None" = None,
 ) -> str:
     """The reminder as the phone gets it. Pure; no I/O.
 
-    A calm week's alert — and a week with no full report to check — was
+    A calm week's alert, and a week with no full report to check, was
     already as short as it can honestly be, and the digest is that document
-    byte for byte. The changed week is where the full alert grew two ⏰
+    byte for byte. The loud week is where the full alert grew two ⏰
     checklists, and two checklists on one phone screen read as two sets of
     instructions. So the digest keeps the operative plan as the only
-    checklist, says what the news moved, and points at the saved alert for
-    the solver's fresh answer; the judging reader the full alert addresses
-    can open the repo, and the hurried one is no longer asked to judge.
+    checklist, with its own eleven under it, says what moved and how much,
+    and points at the saved alert for the solver's fresh answer. The phone
+    never shows a lineup from a plan the text does not tell him to enter.
 
-    ``planned``, ``fresh_lineup``, ``rows`` and ``still`` are :func:`render_reminder`'s, passed
-    straight through so the calm digest stays that alert byte for byte; the
-    changed digest shows the fresh eleven as ``Lineup now`` after what moved,
-    in place of the fresh checklist it points at the repo for.
+    When the fresh plan plays a different chip, its moves are a whole new team
+    (a wildcard of six is twelve lines). The phone then gets the chip, the size
+    and the move count in the size line, and the moves stay in the saved
+    alert. Without a chip change, the one to three swaps are listed.
+
+    The keyword arguments are :func:`render_reminder`'s, passed straight
+    through so the calm digest stays that alert byte for byte.
     """
-    if stored is None or not changes:
+    if stored is None or not _shouts(gate, changes):
         return render_reminder(
             event, fresh, stored, changes, bootstrap,
             selling_prices=selling_prices,
@@ -818,6 +832,7 @@ def render_reminder_digest(
             fresh_lineup=fresh_lineup,
             rows=rows,
             still=still,
+            gate=gate,
         )
     players = {player.id: player for player in bootstrap.elements}
     clubs = {team.id: team.short_name for team in bootstrap.teams}
@@ -829,17 +844,17 @@ def render_reminder_digest(
         _actions_block(
             "## Do this", event, stored, players, clubs, selling_prices, still=still
         ),
-        _changed(changes, players, clubs),
         *(
             []
-            if fresh_lineup is None
+            if planned is None
             else [
                 phone_lineup(
-                    fresh_lineup, players, PHONE_CHANGED_HEADING,
-                    fresh["chip"] == FREE_HIT, rows=rows, gw=event.id,
+                    planned, players, PHONE_HEADING, stored["chip"] == FREE_HIT,
+                    rows=rows, gw=event.id,
                 )
             ]
         ),
+        _alarm(gate, changes, fresh, stored, players, clubs, NEWS_MOVED, NEWS_HEADING, phone=True),
         FRESH_SOLVE_POINTER.format(gw=event.id),
     ]
     return "\n\n".join(sections) + "\n"
@@ -861,33 +876,28 @@ def render_entered_reminder(
     fresh_lineup: Lineup | None = None,
     rows: Mapping[int, dict] | None = None,
     still: str | None = None,
+    gate: "Gate | None" = None,
 ) -> str:
     """The T-3h reminder after "Transfers made". Pure; no I/O.
 
     ``baseline`` is what he entered as an actions dict (a hold, his armbands,
     the shape and bench of the verdict he entered); ``fresh`` the solver's
-    fresh look at that squad; ``changes`` the diff between them plus any
-    arrival whose status flag moved. Calm, it is the entered checklist and
-    the calm line — the same document on the phone, because silence would
-    read as a dead VM. Changed, the full alert leads with what moved and
-    shows both weeks, his first; the digest keeps his as the one checklist
-    and points at the repo for the fresh solve, as the ordinary digest does.
-    Its loud line and its closing line are the entered week's own: the news
-    is measured from his entry, and his plan stands until he changes it.
-    A fresh plan playing the chip he already played says it is played.
+    fresh look at that squad; ``changes`` the diff between them. ``gate``
+    decides whether it shouts, as for the ordinary reminder; None shouts on
+    any change, as the reminder used to.
 
-    Like every phone text it carries the eleven to field
-    (:func:`phone_lineup`): calm, ``entered_lineup`` — the team he entered,
-    rebuilt by the orchestrator — straight after "Transfers made"; changed,
-    ``fresh_lineup`` as ``Lineup now`` straight after what moved. None leaves
-    the block out. ``rows`` give the table its fixtures and xP, as the
-    reminder's do.
+    Calm, it is the entered checklist, his eleven, any news, and the calm
+    line. The phone gets the same document, because silence would read as a
+    dead VM. Loud, the full alert leads with what moved and shows both weeks,
+    his first, each with its own eleven. The digest keeps his as the one
+    checklist with his eleven, and points at the repo for the fresh solve.
+    Its loud line and its closing line are the entered week's own: the news
+    is measured from his entry, and his plan stands until he changes it. A
+    fresh plan playing the chip he already played says it is played.
 
     The calm checklist drops its ``Bench:`` line when the entered table is
     below it, the table being the bench in order; with no table (a record
     that cannot be rebuilt) the line is the only bench he gets, so it stays.
-    The changed texts keep it: their table is the fresh solve's, and its
-    bench is not his.
 
     ``still`` is what is still to change from the team he last entered in the
     app, with the moves he recorded applied (:mod:`aigaffer.report.still_to_change`).
@@ -906,8 +916,21 @@ def render_entered_reminder(
             still=still if as_entered else None,
         )
 
-    def moved() -> str:
-        return _changed(changes, players, clubs, headline=NEWS_MOVED_ENTERED)
+    def moved(phone: bool) -> str:
+        return _alarm(
+            gate, changes, fresh, baseline, players, clubs,
+            NEWS_MOVED_ENTERED, NEWS_HEADING_ENTERED, phone=phone,
+        )
+
+    def his(lineup: Lineup | None) -> list[str]:
+        if lineup is None:
+            return []
+        return [
+            phone_lineup(
+                lineup, players, free_hit=baseline["chip"] == FREE_HIT,
+                rows=rows, gw=event.id,
+            )
+        ]
 
     sections = [
         _header(
@@ -916,44 +939,233 @@ def render_entered_reminder(
         ),
         working_from(executed, players),
     ]
-    now = (
-        []
-        if fresh_lineup is None
-        else [
-            phone_lineup(
-                fresh_lineup, players, PHONE_CHANGED_HEADING, fresh["chip"] == FREE_HIT,
-                rows=rows, gw=event.id,
-            )
-        ]
-    )
-    if not changes:
+    if not _shouts(gate, changes):
         sections += [
             block("## Do this", baseline, True, bench_below=entered_lineup is not None)
         ]
-        if entered_lineup is not None:
-            sections += [
-                phone_lineup(
-                    entered_lineup, players, free_hit=baseline["chip"] == FREE_HIT,
-                    rows=rows, gw=event.id,
-                )
-            ]
-        sections += [RECORDED_CALM]
+        sections += his(entered_lineup)
+        sections += _calm_close(
+            gate, players, NEWS_HEADING_ENTERED, RECORDED_CALM, NEWS_CALM_ENTERED
+        )
     elif digest:
         sections += [
             block("## Do this", baseline, True),
-            moved(),
-            *now,
+            *his(entered_lineup),
+            moved(True),
             FRESH_SOLVE_POINTER.format(gw=event.id),
         ]
     else:
         sections += [
-            moved(),
-            *now,
+            moved(False),
             block(ENTERED_VERDICT, baseline, True),
+            *his(entered_lineup),
             block(FRESH_SOLVE, fresh, False),
+            *(
+                []
+                if fresh_lineup is None
+                else [
+                    phone_lineup(
+                        fresh_lineup, players, FRESH_ELEVEN, fresh["chip"] == FREE_HIT,
+                        rows=rows, gw=event.id,
+                    )
+                ]
+            ),
             ENTERED_STANDS,
         ]
     return "\n\n".join(sections) + "\n"
+
+
+def _shouts(gate: "Gate | None", changes: dict) -> bool:
+    """Whether a reminder shouts: the gate's word, or for a caller from before
+    the gate, any change at all."""
+    return gate.shout if gate is not None else bool(changes)
+
+
+def _news_block(gate: "Gate | None", heading: str) -> str | None:
+    """The news lines and the re-pick advice under their heading, or None."""
+    if gate is None or not (gate.news_lines or gate.advice):
+        return None
+    lines = [heading, ""]
+    lines += [f"- {line}" for line in gate.news_lines]
+    lines += [f"- {line}" for line in gate.advice]
+    return "\n".join(lines)
+
+
+def _calm_close(
+    gate: "Gate | None",
+    players: dict[int, Player],
+    heading: str,
+    calm: str,
+    calm_with_news: str,
+) -> list[str]:
+    """A calm reminder's ending: the news, if any, then a close that does not
+    contradict it."""
+    news = _news_block(gate, heading)
+    return [calm] if news is None else [news, calm_with_news]
+
+
+def _alarm(
+    gate: "Gate | None",
+    changes: dict,
+    fresh: dict,
+    stored: dict,
+    players: dict[int, Player],
+    clubs: dict[int, str],
+    headline: str,
+    heading: str,
+    *,
+    phone: bool = False,
+) -> str:
+    """The loud block: the headline, why (the size, or moves that no longer
+    fit), the news, then what the solver's answer would change.
+
+    With no gate it is the old list of changes under the headline. On the
+    phone, a chip change leaves the moves to the saved alert (the size line
+    names the chip and the count), and without one only the swaps are listed:
+    an armband or a shape the gaffer chose differently is his settled call,
+    and on a phone it would read as an instruction.
+    """
+    if gate is None:
+        return _changed(changes, players, clubs, headline=headline)
+    parts = [headline]
+    if gate.afford is not None:
+        parts.append(afford_line(gate, players, clubs))
+    elif gate.gain is not None:
+        parts.append(size_line(gate, fresh, stored))
+    news = _news_block(gate, heading)
+    if news is not None:
+        parts.append(news)
+    chip_moved = fresh["chip"] != stored["chip"]
+    if not (phone and chip_moved):
+        lines = _change_lines(changes, players, clubs, swaps_only=phone)
+        if lines:
+            parts.append("\n".join([DIFFERS, "", *lines]))
+    return "\n\n".join(parts)
+
+
+def size_line(gate: "Gate", fresh: dict, stored: dict) -> str:
+    """How much the solver now prefers its fresh answer, in points over the
+    window, and what that answer is in words."""
+    count = len(fresh.get("transfers") or [])
+    moves = f"{count} transfer{'s' if count != 1 else ''}"
+    if fresh["chip"] != stored["chip"] and fresh["chip"] != NO_CHIP:
+        what = f"playing the {chip_label(fresh['chip'])} this week ({moves})"
+    elif fresh["chip"] != stored["chip"]:
+        what = f"keeping the {chip_label(stored['chip'])} for later ({moves})"
+    else:
+        what = f"its fresh moves ({moves})"
+    window = ""
+    if gate.events:
+        weeks = len(gate.events)
+        window = f" over the {weeks} weeks (GW{gate.events[0]}–GW{gate.events[-1]})"
+    figure = f"up to +{gate.gain:.1f}" if gate.up_to else f"+{gate.gain:.1f}"
+    tail = " (the check on the plan did not finish)" if gate.up_to else ""
+    return (
+        f"The solver now rates {what} {figure} pts{window} above the plan you"
+        f" were given, both on today's numbers{tail}."
+    )
+
+
+def afford_line(gate: "Gate", players: dict[int, Player], clubs: dict[int, str]) -> str:
+    """Why the planned moves cannot be entered as written."""
+    found = gate.afford
+    parts = []
+    if found.short:
+        rises = ", ".join(
+            f"{_who(pid, players)} {price(then)} → {price(now)}" for pid, then, now in gate.rises
+        )
+        parts.append(
+            f"The planned moves no longer fit the budget: {price(found.short)} short"
+            f" at today's prices" + (f" ({rises})" if rises else "") + "."
+        )
+    if found.clubs:
+        names = ", ".join(clubs.get(club, f"club {club}") for club in found.clubs)
+        parts.append(f"The planned moves now put four men from {names} in the squad; three is the most.")
+    return " ".join(parts)
+
+
+def news_line(item: "NewsItem", players: dict[int, Player]) -> str:
+    """``Calvert-Lewin (bench): doubtful 75% → available 100%``, with FPL's
+    own words after a dash when it has any."""
+
+    def state(status: str, chance: int | None) -> str:
+        words = _status(status)
+        return words if chance is None else f"{words} {chance}%"
+
+    line = (
+        f"{_who(item.pid, players)}{ROLE_WORDS.get(item.role, '')}:"
+        f" {state(item.then_status, item.then_chance)} → {state(item.now_status, item.now_chance)}"
+    )
+    return f"{line} — {item.news}" if item.news else line
+
+
+def advice_line(
+    pid: int,
+    replaced: list[int],
+    armbands: tuple[int, int] | None,
+    players: dict[int, Player],
+    out: bool,
+) -> str:
+    """The plan's own re-pick for one doubtful man: who he is benched for, and
+    the armbands when his was one."""
+    said = []
+    if replaced:
+        said.append(f"benches him for {_names(replaced, players)}")
+    if armbands is not None:
+        said.append(f"captains {_who(armbands[0], players)} (vice {_who(armbands[1], players)})")
+    return (
+        f"{_who(pid, players)} {'out' if out else 'doubtful'}: the plan's own re-pick"
+        f" {' and '.join(said)}."
+    )
+
+
+def _change_lines(
+    changes: dict,
+    players: dict[int, Player],
+    clubs: dict[int, str],
+    *,
+    swaps_only: bool = False,
+) -> list[str]:
+    """The diff's lines, in the order the moves are entered in: arrivals,
+    transfers, then the chip, the armbands, the shape and the bench.
+    ``swaps_only`` keeps the transfers alone."""
+    lines = []
+    if not swaps_only:
+        for pid, before, after in changes.get("arrivals", []):
+            lines.append(
+                f"- {_who(pid, players)} (entered this week) is now {_status(after)}"
+                f" — {_status(before)} when you entered him"
+            )
+    for key, label in (
+        ("sells_added", "Now selling"),
+        ("sells_dropped", "No longer selling"),
+        ("buys_added", "Now buying"),
+        ("buys_dropped", "No longer buying"),
+    ):
+        for pid in changes.get(key, []):
+            lines.append(f"- {label}: {_tagged(pid, players, clubs)}")
+    if swaps_only:
+        return lines
+    if "chip" in changes:
+        before, after = changes["chip"]
+        lines.append(f"- Chip changed from {_spoken(before)} to {_spoken(after)}")
+    for band in ("captain", "vice"):
+        if band in changes:
+            before, after = changes[band]
+            lines.append(
+                f"- {band.title()} moved from {_who(before, players)}"
+                f" to {_who(after, players)}"
+            )
+    if "formation" in changes:
+        before, after = changes["formation"]
+        lines.append(f"- Formation changed from {before} to {after}")
+    if "bench" in changes:
+        before, after = changes["bench"]
+        lines.append(
+            f"- Bench order changed from {_names(before, players)}"
+            f" to {_names(after, players)}"
+        )
+    return lines
 
 
 def _gaffer_digest(gaffer: "ManagerDecision") -> str:
@@ -1003,54 +1215,9 @@ def _changed(
     clubs: dict[int, str],
     headline: str = NEWS_MOVED,
 ) -> str:
-    """What the news moved between yesterday's solve and today's, a line each.
-
-    The order is the order the moves are entered in: transfers, then the
-    chip, then the armbands, then the shape and the bench — after any
-    signing he entered whose status flag has changed since, which leads
-    because it is news about a player he has just paid for. Sells and buys are named on
-    separate lines — two lists is how the FPL app takes them, and a paired
-    line here would claim to know which sale funds which signing, which
-    nothing does. ``Now`` is what the fresh solve wants and yesterday's did
-    not; ``No longer`` the other way about. ``headline`` is the loud line,
-    which after "Transfers made" measures from his entry instead.
-    """
-    lines = [headline, ""]
-    for pid, before, after in changes.get("arrivals", []):
-        lines.append(
-            f"- {_who(pid, players)} (entered this week) is now {_status(after)}"
-            f" — {_status(before)} when you entered him"
-        )
-    for key, label in (
-        ("sells_added", "Now selling"),
-        ("sells_dropped", "No longer selling"),
-        ("buys_added", "Now buying"),
-        ("buys_dropped", "No longer buying"),
-    ):
-        for pid in changes.get(key, []):
-            lines.append(f"- {label}: {_tagged(pid, players, clubs)}")
-    if "chip" in changes:
-        before, after = changes["chip"]
-        lines.append(
-            f"- Chip changed from {_spoken(before)} to {_spoken(after)}"
-        )
-    for band in ("captain", "vice"):
-        if band in changes:
-            before, after = changes[band]
-            lines.append(
-                f"- {band.title()} moved from {_who(before, players)}"
-                f" to {_who(after, players)}"
-            )
-    if "formation" in changes:
-        before, after = changes["formation"]
-        lines.append(f"- Formation changed from {before} to {after}")
-    if "bench" in changes:
-        before, after = changes["bench"]
-        lines.append(
-            f"- Bench order changed from {_names(before, players)}"
-            f" to {_names(after, players)}"
-        )
-    return "\n".join(lines)
+    """The diff under the loud line, as a reminder with no gate prints it:
+    :func:`_change_lines` after ``headline``."""
+    return "\n".join([headline, "", *_change_lines(changes, players, clubs)])
 
 
 def _status(code: str) -> str:

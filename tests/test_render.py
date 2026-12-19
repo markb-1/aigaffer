@@ -53,6 +53,7 @@ from aigaffer.data.models import Bootstrap, Event, Player, Standing
 from aigaffer.executed import Executed
 from aigaffer.manager.agent import ManagerDecision
 from aigaffer.model.xp import PlayerProjection
+from aigaffer.reminder_gate import Afford, Gate, NewsItem
 from aigaffer.report.render import (
     action_block,
     ENTERED_ALREADY,
@@ -61,6 +62,12 @@ from aigaffer.report.render import (
     FRESH_SOLVE,
     GAFFER_VERDICT,
     HUMAN_JUDGES,
+    DIFFERS,
+    FRESH_ELEVEN,
+    NEWS_CALM,
+    NEWS_CALM_ENTERED,
+    NEWS_HEADING,
+    NEWS_HEADING_ENTERED,
     NEWS_MOVED,
     NEWS_MOVED_ENTERED,
     NO_FULL_REPORT,
@@ -77,6 +84,8 @@ from aigaffer.report.render import (
     planned_chips,
     render_chip_calendar,
     render_digest,
+    advice_line,
+    news_line,
     render_entered_reminder,
     render_reminder,
     render_reminder_digest,
@@ -2377,9 +2386,12 @@ def test_a_calm_reminder_with_no_recoverable_plan_leaves_the_block_out():
     assert "Starting XI" not in alert
 
 
-def test_a_changed_reminder_shows_lineup_now_straight_after_what_changed():
+def test_a_changed_reminder_never_shows_the_phone_a_team_it_is_not_told_to_field():
+    # GW16: the phone's "Lineup now" was the fresh wildcard's eleven, men he
+    # did not own, under a checklist that still said Triple Captain. The phone
+    # shows the plan's eleven; the fresh eleven is in the saved alert only,
+    # under the fresh checklist, headed as not the plan.
     changes = {"sells_added": [7]}
-    fresh_block = phone_lineup(FRESH_LINEUP, BOOTSTRAP_PLAYERS, "Lineup now")
     alert = render_reminder(
         EVENT, actions(), actions(), changes, BOOTSTRAP,
         planned=LINEUP, fresh_lineup=FRESH_LINEUP,
@@ -2389,13 +2401,12 @@ def test_a_changed_reminder_shows_lineup_now_straight_after_what_changed():
         planned=LINEUP, fresh_lineup=FRESH_LINEUP,
     )
 
-    for text in (alert, buzz):
-        assert fresh_block in text
-        assert "Pike C" in fresh_block
-        assert PHONE_XI not in text, "the plan is superseded by the fresh eleven"
-        assert text.index(NEWS_MOVED) < text.index(fresh_block)
-    assert alert.index(fresh_block) < alert.index(GAFFER_VERDICT)
-    assert buzz.index(fresh_block) < buzz.index("state/reports/gw2-reminder.md")
+    assert "Lineup now" not in alert and "Lineup now" not in buzz
+    assert PHONE_XI in buzz and "Pike" not in buzz
+    assert buzz.index("## Do this") < buzz.index(PHONE_XI) < buzz.index(NEWS_MOVED)
+    fresh_block = phone_lineup(FRESH_LINEUP, BOOTSTRAP_PLAYERS, FRESH_ELEVEN)
+    assert alert.index(GAFFER_VERDICT) < alert.index(PHONE_XI) < alert.index(FRESH_SOLVE)
+    assert alert.index(FRESH_SOLVE) < alert.index(fresh_block) < alert.index(HUMAN_JUDGES)
 
 
 def test_a_reminder_with_no_full_report_shows_the_fresh_lineup():
@@ -2450,17 +2461,128 @@ def test_a_changed_entered_digest_keeps_his_bench_line():
     assert "Bench: Byrne" in text
 
 
-def test_a_changed_entered_reminder_shows_lineup_now():
+def test_a_changed_entered_reminder_shows_his_eleven_not_the_fresh_one():
     changes = {"arrivals": [[18, "a", "d"]]}
-    fresh_block = phone_lineup(FRESH_LINEUP, BOOTSTRAP_PLAYERS, "Lineup now")
     for digest_form in (False, True):
         text = render_entered_reminder(
             EVENT, entered(), entered_actions(), entered_actions(), changes, BOOTSTRAP,
             digest=digest_form, entered_lineup=LINEUP, fresh_lineup=FRESH_LINEUP,
         )
 
-        assert fresh_block in text and PHONE_XI not in text
-        assert text.index(NEWS_MOVED_ENTERED) < text.index(fresh_block)
+        assert "Lineup now" not in text and PHONE_XI in text
+        if digest_form:
+            assert "Pike" not in text, "the phone shows his eleven alone"
+        else:
+            fresh_block = phone_lineup(FRESH_LINEUP, BOOTSTRAP_PLAYERS, FRESH_ELEVEN)
+            assert text.index(PHONE_XI) < text.index(FRESH_SOLVE) < text.index(fresh_block)
+
+
+# --- the gate: shout on a material gap or moves that no longer fit ----------
+
+
+def gated(**fields) -> Gate:
+    base = dict(trigger="calm", shout=False, bar=2.0, events=[2, 3, 4, 5, 6, 7])
+    base.update(fields)
+    return Gate(**base)
+
+
+def test_a_calm_gate_stays_calm_whatever_the_diff():
+    # The diff against the verdict is printed only on a shout: a calm gate
+    # over a differing fresh plan is the calm text.
+    changes = {"sells_added": [7], "formation": ["3-4-3", "4-4-2"]}
+    alert = render_reminder(
+        EVENT, actions(), actions(), changes, BOOTSTRAP, planned=LINEUP,
+        fresh_lineup=FRESH_LINEUP, gate=gated(gain=0.03),
+    )
+    buzz = render_reminder_digest(
+        EVENT, actions(), actions(), changes, BOOTSTRAP, planned=LINEUP,
+        fresh_lineup=FRESH_LINEUP, gate=gated(gain=0.03),
+    )
+
+    assert REMINDER_UNCHANGED in alert and "⚠️" not in alert
+    assert "Formation changed" not in alert and "Now selling" not in alert
+    assert buzz == alert
+
+
+def test_calm_news_is_listed_with_a_close_that_does_not_contradict_it():
+    gate = gated(news_lines=["Gale (bench): doubtful 75% → available 100%"])
+    alert = render_reminder(EVENT, actions(), actions(), {}, BOOTSTRAP, planned=LINEUP, gate=gate)
+
+    assert NEWS_HEADING in alert and "- Gale (bench): doubtful 75% → available 100%" in alert
+    assert NEWS_CALM in alert and REMINDER_UNCHANGED not in alert
+    assert alert.index(PHONE_XI) < alert.index(NEWS_HEADING) < alert.index(NEWS_CALM)
+
+
+def test_a_shout_says_how_much_and_over_what():
+    fresh = actions(transfers=[[7, 9]])
+    gate = gated(shout=True, trigger="size", gain=2.46)
+    changes = {"buys_added": [9], "buys_dropped": [18], "formation": ["3-4-3", "4-4-2"]}
+    alert = render_reminder(EVENT, fresh, actions(), changes, BOOTSTRAP, planned=LINEUP, gate=gate)
+    buzz = render_reminder_digest(EVENT, fresh, actions(), changes, BOOTSTRAP, planned=LINEUP, gate=gate)
+
+    line = (
+        "The solver now rates its fresh moves (1 transfer) +2.5 pts over the 6 weeks"
+        " (GW2–GW7) above the plan you were given, both on today's numbers."
+    )
+    assert line in alert and line in buzz
+    assert DIFFERS in alert and "- Formation changed from 3-4-3 to 4-4-2" in alert
+    assert DIFFERS in buzz and "Now buying" in buzz
+    assert "Formation changed" not in buzz, "the phone lists swaps, not his settled shape"
+
+
+def test_a_chip_change_on_the_phone_is_the_chip_and_the_count_not_a_squad():
+    fresh = actions(chip="wildcard", transfers=[[7, 9], [8, 10], [13, 11]])
+    stored = actions(chip="triple_captain")
+    changes = {"sells_added": [8, 13], "buys_added": [9, 10, 11], "chip": ["triple_captain", "wildcard"]}
+    gate = gated(shout=True, trigger="size", gain=4.6, bar=4.0)
+    buzz = render_reminder_digest(EVENT, fresh, stored, changes, BOOTSTRAP, planned=LINEUP, gate=gate)
+    alert = render_reminder(EVENT, fresh, stored, changes, BOOTSTRAP, planned=LINEUP, gate=gate)
+
+    assert "playing the Wildcard this week (3 transfers) +4.6 pts" in buzz
+    assert "Now buying" not in buzz and DIFFERS not in buzz
+    assert "Now buying" in alert, "the saved alert keeps every move"
+
+
+def test_an_unfinished_check_says_up_to():
+    gate = gated(shout=True, trigger="news+size", gain=3.1, up_to=True)
+    alert = render_reminder(EVENT, actions(transfers=[[7, 9]]), actions(), {"buys_added": [9]}, BOOTSTRAP, gate=gate)
+
+    assert "up to +3.1 pts" in alert and "(the check on the plan did not finish)" in alert
+
+
+def test_moves_that_no_longer_fit_say_so_instead_of_a_size():
+    gate = gated(shout=True, trigger="unaffordable", afford=Afford(short=1, clubs=()), rises=[(18, 52, 53)])
+    buzz = render_reminder_digest(EVENT, actions(), actions(), {}, BOOTSTRAP, planned=LINEUP, gate=gate)
+
+    assert NEWS_MOVED in buzz
+    assert "The planned moves no longer fit the budget: £0.1m short at today's prices" in buzz
+    assert "£5.2m → £5.3m" in buzz
+    assert "The solver now rates" not in buzz
+
+
+def test_a_news_line_reads_like_a_person_wrote_it():
+    item = NewsItem(pid=8, role="captain", then_status="a", then_chance=100,
+                    now_status="i", now_chance=0, news="Hamstring injury - Expected back 26 Dec")
+    name = BOOTSTRAP_PLAYERS[8].web_name
+
+    assert news_line(item, BOOTSTRAP_PLAYERS) == (
+        f"{name} (your captain): available 100% → injured 0% — Hamstring injury - Expected back 26 Dec"
+    )
+    assert advice_line(8, [9], (13, 7), BOOTSTRAP_PLAYERS, True) == (
+        f"{name} out: the plan's own re-pick benches him for {BOOTSTRAP_PLAYERS[9].web_name}"
+        f" and captains {BOOTSTRAP_PLAYERS[13].web_name} (vice {BOOTSTRAP_PLAYERS[7].web_name})."
+    )
+
+
+def test_an_entered_week_with_news_but_no_shout_is_calm_with_the_news():
+    gate = gated(news_lines=["Gale (starter): available 100% → doubtful 50%"])
+    text = render_entered_reminder(
+        EVENT, entered(), entered_actions(), entered_actions(), {"captain": [8, 13]}, BOOTSTRAP,
+        entered_lineup=LINEUP, gate=gate,
+    )
+
+    assert NEWS_HEADING_ENTERED in text and NEWS_CALM_ENTERED in text
+    assert "⚠️" not in text and "Captain moved" not in text
 
 
 # --- a chip played this week is the first thing every text says -------------
