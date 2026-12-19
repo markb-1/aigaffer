@@ -40,19 +40,25 @@ prints what would happen, reading and sending nothing; ``--ask`` lets it ask
 the gaffer, with a cap and a thread of its own, in memory.
 
 Failure is loud here and nowhere else. A run on a schedule has no one
-watching it, so a run that dies has to say so twice: on stdout for the log,
-and — when there is a phone configured and this was not a dry run — as one
-line to Telegram, because a silent failure and a quiet week look identical
-from the outside. What it must never say is the exception's own words:
-``httpx`` names the URL it was calling in every message it raises, and for
-the Telegram leg of a run that URL has the bot token in it.
+watching it, so a run that dies says so on stdout for the log, always. The
+phone hears about it — when there is one configured and this was not a dry
+run — only when the failure cost something: a person at the keyboard asked
+for a run and did not get it, a scheduled tick owed a report and could not
+send it, or the primary has been unable to read FPL for hours. A tick that
+owed nothing and met a bad minute at FPL has lost nothing, and a phone that
+buzzes for those is a phone that gets ignored on the week it matters
+(:func:`_schedule_alert`, :func:`_run_alert`). What it says is plain words,
+never the exception's own: ``httpx`` names the URL it was calling in every
+message it raises, and for the Telegram leg of a run that URL has the bot
+token in it.
 """
 
 import argparse
 import json
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -68,7 +74,8 @@ from aigaffer.backtest import (
 )
 from aigaffer.chip_forecast import chip_forecast
 from aigaffer.config import SCOUT_HORIZON_HOURS, Config
-from aigaffer.data.fpl_api import FplClient
+from aigaffer.detailed.snapshot import SNAPSHOT_DIR
+from aigaffer.data.fpl_api import BASE_URL, FplClient
 from aigaffer.data.models import Bootstrap, Event
 from aigaffer.inbox import inbox_dir, run_inbox, simulate
 from aigaffer.message_log import MessageLog
@@ -150,6 +157,11 @@ class _OneBootstrap:
             self._bootstrap = self._client.bootstrap()
         return self._bootstrap
 
+    @property
+    def fetched(self) -> Bootstrap | None:
+        """The bootstrap if this tick has read it, without asking again."""
+        return self._bootstrap
+
     def __getattr__(self, name: str):
         return getattr(self._client, name)
 
@@ -164,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
                 return _strength(client)
             return _backtest(client, args.gw)
         except httpx.HTTPError as error:
-            return _failed(None, error, event_id=None, stage=BACKTEST_STAGE)
+            return _failed(error, stage=BACKTEST_STAGE)
     if args.command == INBOX:
         if args.simulate is not None:
             return _simulate(args.simulate, args.ask)
@@ -183,7 +195,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         mode, event_id = _mode(args, ticking, store)
     except httpx.HTTPError as error:
-        return _failed(alert_to, error, event_id=None, stage=SCHEDULE_STAGE)
+        return _failed(
+            error,
+            stage=SCHEDULE_STAGE,
+            alert_to=alert_to,
+            message=lambda: _schedule_alert(args, cfg, store, ticking, error),
+        )
+    if args.command == AUTO and not args.dry_run:
+        # The schedule answered, so any run of failed reads is over.
+        (cfg.state_dir / MISSES).unlink(missing_ok=True)
 
     # The schedulers' claim on a run in progress (aigaffer.peer): only a
     # scheduled tick with a report to run takes part — a forced, dry or named
@@ -263,7 +283,12 @@ def _run(args, cfg, client, ticking, store, mode, event_id, alert_to) -> int:
             overtaken=overtaken,
         )
     except (PipelineError, httpx.HTTPError) as error:
-        return _failed(alert_to, error, event_id, stage=f"the {mode} run")
+        return _failed(
+            error,
+            stage=f"the {mode} run",
+            alert_to=alert_to,
+            message=lambda: _run_alert(args, cfg, ticking, error, event_id, mode),
+        )
 
     if args.dry_run:
         print(report)
@@ -306,7 +331,10 @@ def _manager_notice(cfg: Config) -> None:
 
 
 def _failed(
-    cfg: Config | None, error: Exception, event_id: int | None, stage: str
+    error: Exception,
+    stage: str,
+    alert_to: Config | None = None,
+    message: Callable[[], str | None] | None = None,
 ) -> int:
     """Report a run that did not happen, and return its exit code.
 
@@ -314,15 +342,252 @@ def _failed(
     words written to be read, so it is printed as it stands. Anything from
     ``httpx`` is not — its message carries the URL, and a bot token with it —
     so only the class name gets out, which says as much as a log needs.
+
+    The phone is ``alert_to``'s, and ``message`` says what to tell it, or
+    None for nothing: it is asked only when there is a phone to tell, since
+    deciding can mean asking the peer's store.
     """
     detail = str(error) if isinstance(error, PipelineError) else type(error).__name__
     print(f"aigaffer: {stage} failed: {detail}")
-    if cfg is not None:
-        _alert(cfg, error, event_id)
+    if (
+        alert_to is not None
+        and alert_to.telegram_token
+        and alert_to.telegram_chat_id
+        and message is not None
+    ):
+        text = message()
+        if text is None:
+            print(NOT_TOLD)
+        else:
+            _alert(alert_to, text)
     return 1
 
 
-def _alert(cfg: Config, error: Exception, event_id: int | None) -> None:
+# What the log says when a failure stays off the phone.
+NOT_TOLD = "aigaffer: no report was due, so the phone is not told"
+
+# The plain words. A report that was due and did not go; a run a person asked
+# for that did not finish; and FPL unreadable for hours with nothing known due.
+DUE_ALERT = "{cause} at {now} UTC; the GW{gw} {report} is due and I'll try again next hour."
+DUE_LAST_ALERT = (
+    "{cause} at {now} UTC; the GW{gw} {report} is due and the deadline is at {deadline} UTC."
+)
+ASKED_ALERT = "{cause} at {now} UTC, so the {run} you asked for did not finish."
+STUCK_ALERT = (
+    "Couldn't reach FPL's website since {since} UTC; nothing is due yet that I know of,"
+    " and I'll keep trying every hour."
+)
+FPL_HOST = httpx.URL(BASE_URL).host
+REPORT_NAMES = {
+    EARLY_MODE: "early look",
+    SCOUT_MODE: "scout report",
+    DEADLINE_MODE: "deadline report",
+    REMINDER_MODE: "reminder",
+}
+
+# The primary's run of failed schedule reads (:func:`_missed`): in the state
+# directory, and git-ignored, because it is one scheduler's trouble and the
+# other's rebase conflict if it were committed.
+MISSES = "schedule-misses.json"
+# How long FPL may stay unreadable, with nothing known to be due, before the
+# primary says so: four hourly ticks in a row. Long past a bad minute, and
+# short of any window: the scout's opens sixty hours out and runs for days.
+MISS_ALERT_HOURS = 3.0
+# A failed read this long after the last one is the start of a new run of
+# them: the reads between worked, or the box was off.
+MISS_GAP_HOURS = 2.0
+
+
+def _scheduled(args: argparse.Namespace) -> bool:
+    """Is this tick the schedule's, rather than a person's at the keyboard?"""
+    return args.command == AUTO and not args.force
+
+
+def _schedule_alert(
+    args: argparse.Namespace,
+    cfg: Config,
+    store: Store,
+    ticking: "_OneBootstrap",
+    error: Exception,
+) -> str | None:
+    """What the phone hears about a schedule that could not be read.
+
+    A person who asked for a run hears that it did not finish. A scheduled
+    tick cannot ask FPL what is due, so it asks the last schedule it knows
+    (:func:`_due`): when that says a report is owed this tick, and the peer
+    has not sent it, the phone is told. When it says nothing is owed, or
+    there is no schedule to ask, the tick has lost nothing and the phone is
+    not told — unless this is the primary and FPL has now failed every tick
+    for :data:`MISS_ALERT_HOURS`, once (:func:`_missed`). Without that an
+    outage that began before the week's first report would be silent all
+    the way to the deadline, since no snapshot of the week would exist to
+    say the deadline was coming. The backup keeps no count: its checkout is
+    new every run, and the primary's count is the one that persists.
+    """
+    now = datetime.now(UTC)
+    if not _scheduled(args):
+        return ASKED_ALERT.format(
+            cause=_cause(error), now=f"{now:%H:%M}", run=f"{args.command} run"
+        )
+    role = _scheduler_role()
+    since = _missed(cfg.state_dir, now) if role == PRIMARY else None
+    due = _due(store, ticking, cfg.state_dir, now)
+    if due is not None:
+        gw, mode, deadline = due
+        if role == BACKUP and peer_has_run(cfg.state_dir.parent, gw, mode):
+            return None
+        return _due_alert(error, now, gw, mode, deadline)
+    if since is not None:
+        return STUCK_ALERT.format(since=f"{since:%H:%M}")
+    return None
+
+
+def _run_alert(
+    args: argparse.Namespace,
+    cfg: Config,
+    ticking: "_OneBootstrap",
+    error: Exception,
+    event_id: int | None,
+    mode: str,
+) -> str | None:
+    """What the phone hears about a report run that failed.
+
+    A scheduled tick only runs a report that is due, so its failure is
+    always worth telling — except on the backup when the primary has
+    recorded the report meanwhile, which means the phone has it already.
+    """
+    now = datetime.now(UTC)
+    if not _scheduled(args):
+        run = f"{mode} run" if event_id is None else f"GW{event_id} {mode} run"
+        return ASKED_ALERT.format(cause=_cause(error), now=f"{now:%H:%M}", run=run)
+    if _scheduler_role() == BACKUP and peer_has_run(cfg.state_dir.parent, event_id, mode):
+        return None
+    bootstrap = ticking.fetched
+    event = bootstrap.next_event() if bootstrap is not None else None
+    deadline = event.deadline_time if event is not None and event.id == event_id else None
+    return _due_alert(error, now, event_id, mode, deadline)
+
+
+def _due_alert(
+    error: Exception, now: datetime, gw: int | None, mode: str, deadline: datetime | None
+) -> str:
+    """The due report's alert: try again next hour, or, with the deadline
+    inside the hour, when the deadline is."""
+    fields = {
+        "cause": _cause(error),
+        "now": f"{now:%H:%M}",
+        "gw": gw,
+        "report": REPORT_NAMES.get(mode, mode),
+    }
+    if deadline is not None and deadline - now < timedelta(hours=1):
+        return DUE_LAST_ALERT.format(**fields, deadline=f"{deadline.astimezone(UTC):%H:%M}")
+    return DUE_ALERT.format(**fields)
+
+
+def _cause(error: Exception) -> str:
+    """What went wrong, in words: ours as written, FPL's or another
+    service's by who it was, and never the exception's own message."""
+    if isinstance(error, PipelineError):
+        return f"The run stopped ({error})"
+    try:
+        host = error.request.url.host  # type: ignore[attr-defined]
+    except (AttributeError, RuntimeError):  # httpx raises when no request is set
+        host = ""
+    if host == FPL_HOST:
+        return "Couldn't reach FPL's website"
+    return "Couldn't reach a service the run needs"
+
+
+def _due(
+    store: Store, ticking: "_OneBootstrap", state_dir: Path, now: datetime
+) -> tuple[int, str, datetime] | None:
+    """The report this tick owes, by the best schedule known without FPL:
+    the gameweek, the mode and its deadline, or None for nothing owed.
+
+    The best schedule is this tick's bootstrap when it got that far (a later
+    request failed), else the newest committed snapshot's deadline
+    (:func:`_known_deadline`). The clock alone names the mode, as
+    :func:`aigaffer.orchestrator.decide_mode` does with no round end: so no
+    early look, which needs the fixtures and has days to spare, and no
+    scout hold, which needs them too and cannot apply once a snapshot of the
+    week exists — the early look that wrote it ran after the round ended.
+    The reminder's hour owes the deadline report while that has not run, as
+    :func:`_mode` decides; a report the store has is owed by nobody.
+    """
+    bootstrap = ticking.fetched
+    if bootstrap is not None:
+        event = bootstrap.next_event()
+        known = (event.id, event.deadline_time) if event is not None else None
+    else:
+        known = _known_deadline(state_dir, now)
+    if known is None:
+        return None
+    gw, deadline = known
+    mode = decide_mode(now, deadline)
+    if mode is None:
+        return None
+    if mode == REMINDER_MODE and not store.has_run(gw, DEADLINE_MODE):
+        mode = DEADLINE_MODE
+    if store.has_run(gw, mode):
+        return None
+    return gw, mode, deadline
+
+
+def _known_deadline(state_dir: Path, now: datetime) -> tuple[int, datetime] | None:
+    """The newest gameweek's deadline as its snapshots recorded it, if it is
+    still ahead: committed, so both schedulers read the same one. None when
+    there is no snapshot, the newest week's deadline has passed, or the file
+    will not read — no schedule to ask, which is no report known due."""
+    weeks: dict[int, Path] = {}
+    for path in (state_dir / SNAPSHOT_DIR).glob("gw*-*.json"):
+        number = path.name[2:].split("-", 1)[0]
+        if number.isdigit():
+            weeks.setdefault(int(number), path)
+    if not weeks:
+        return None
+    gw = max(weeks)
+    try:
+        deadline = datetime.fromisoformat(json.loads(weeks[gw].read_text())["deadline_at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=UTC)
+    return (gw, deadline) if deadline > now else None
+
+
+def _missed(state_dir: Path, now: datetime) -> datetime | None:
+    """Note one more failed schedule read; return when the run of them began
+    if it is now old enough to tell the phone, once.
+
+    The record is ``since`` (the run's first failure), ``last`` (its latest)
+    and ``told``. A failure more than :data:`MISS_GAP_HOURS` after the last
+    starts a new run; a record that will not read starts one too. A record
+    that cannot be written loses the count, and with it only this alert.
+    """
+    path = state_dir / MISSES
+    try:
+        record = json.loads(path.read_text())
+        since = datetime.fromisoformat(record["since"])
+        last = datetime.fromisoformat(record["last"])
+        told = bool(record["told"])
+    except (OSError, ValueError, KeyError, TypeError):
+        since, last, told = now, now, False
+    if now - last > timedelta(hours=MISS_GAP_HOURS):
+        since, told = now, False
+    alert = not told and now - since >= timedelta(hours=MISS_ALERT_HOURS)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {"since": since.isoformat(), "last": now.isoformat(), "told": told or alert}
+            )
+        )
+    except OSError:
+        pass
+    return since if alert else None
+
+
+def _alert(cfg: Config, message: str) -> None:
     """Best effort: tell the phone that was expecting a report.
 
     Nothing here may raise. The exit code is already 1 and the reason is
@@ -331,8 +596,6 @@ def _alert(cfg: Config, error: Exception, event_id: int | None) -> None:
     """
     if not (cfg.telegram_token and cfg.telegram_chat_id):
         return
-    gameweek = "" if event_id is None else f" (gw {event_id})"
-    message = f"aigaffer run failed: {type(error).__name__}{gameweek}"
     try:
         send_report(
             cfg.telegram_token, cfg.telegram_chat_id, message, reply_markup=CLEAR_KEYBOARD
@@ -478,7 +741,7 @@ def _replay(args: argparse.Namespace, client: FplClient) -> int:
             ticking, args.from_gw, last, top, deep, args.seed, args.jobs, own
         )
     except httpx.HTTPError as error:
-        return _failed(None, error, event_id=None, stage=REPLAY_STAGE)
+        return _failed(error, stage=REPLAY_STAGE)
 
     directory = Path(os.environ.get("AIGAFFER_STATE_DIR", "state")) / REPLAY_DIR
     directory.mkdir(parents=True, exist_ok=True)

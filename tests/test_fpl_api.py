@@ -515,6 +515,56 @@ def test_a_404_is_an_answer_and_is_not_retried():
     assert slept == []
 
 
+def broken_client(errors: list[Exception]) -> tuple[FplClient, list, list[float]]:
+    """A client whose requests raise ``errors`` in turn, then answer 200."""
+    pending = list(errors)
+    seen: list[httpx.Request] = []
+    slept: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if pending:
+            raise pending.pop(0)
+        return httpx.Response(200, json=BOOTSTRAP_JSON)
+
+    client = FplClient(
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        sleep=slept.append,
+    )
+    return client, seen, slept
+
+
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ConnectError("refused"), httpx.ReadTimeout("slow"), httpx.ConnectTimeout("slow")],
+)
+def test_a_request_that_never_got_an_answer_is_tried_again(error):
+    # A dropped connection or a timeout is the API having a bad minute, as a
+    # 503 is: the second try usually gets the answer.
+    client, seen, slept = broken_client([error])
+
+    assert client.bootstrap().next_event().id == 2
+    assert len(seen) == 2
+    assert slept == [RETRY_BACKOFF[0]]
+
+
+def test_a_connection_that_keeps_failing_raises_after_the_same_bounded_tries():
+    client, seen, slept = broken_client([httpx.ConnectError("refused")] * 4)
+
+    with pytest.raises(httpx.ConnectError):
+        client.bootstrap()
+    assert len(seen) == len(RETRY_BACKOFF) + 1
+    assert slept == list(RETRY_BACKOFF)
+
+
+def test_a_200_costs_one_request_and_no_wait():
+    client, seen, slept = flaky_client([])
+
+    client.bootstrap()
+    assert len(seen) == 1
+    assert slept == []
+
+
 def test_a_player_carries_his_permanent_codes():
     # `code` survives across seasons where `id` does not; it is the key the
     # prior-season file joins on. Zero defaults keep hand-built players
