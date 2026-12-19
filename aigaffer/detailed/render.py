@@ -1,6 +1,7 @@
 """The detailed report, as markdown: a pure function from run snapshots.
 
-``reports/GW{n} Detailed Report.md`` is the owner-facing long form of a run:
+``Gameweek reports/GW{n}/GW{n} Detailed Report.md`` is the owner-facing long
+form of a run:
 the plan, the transfers side by side with their fixtures, the squad, the
 armbands, what was passed over and what was weighed, and a history of what
 changed between the week's runs. It reads only the snapshots

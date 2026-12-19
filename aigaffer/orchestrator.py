@@ -145,6 +145,7 @@ from aigaffer.evallog import team as eval_team
 from aigaffer.executed import Executed, apply_executed
 from aigaffer.fielding import entered_free_hit as _entered_free_hit
 from aigaffer.fielding import fielded_lineup as _fielded_lineup
+from aigaffer.layout import detailed_path, link_detailed, write_verdict
 from aigaffer.ledger import Observation, observe, selling_price
 from aigaffer.news_ledger import (
     SEARCH_BUDGET,
@@ -4008,10 +4009,11 @@ def _write_detailed(cfg: Config, event: Event, mode: str, snapshot: dict) -> Non
     look rather than show two runs of one mode with nothing between them. The
     report is rendered from every snapshot the gameweek has, so the history
     is the files' and not this run's memory of it, and it is written to
-    ``reports/GW{n} Detailed Report.md`` beside ``state/`` — the root
-    :func:`_write_report` uses, which in a test is the tmp directory the test
-    owns. Atomically, through a temp file renamed over the old one: the
-    question handler reads it while a tick may be writing.
+    ``Gameweek reports/GW{n}/GW{n} Detailed Report.md`` under the root
+    :func:`_write_report` uses (:mod:`aigaffer.layout`), which in a test is
+    the tmp directory the test owns. Atomically, through a temp file renamed
+    over the old one: the question handler reads it while a tick may be
+    writing.
 
     The snapshot also keeps ``deadline``, the very text the report's header
     is rendered with: the question handler (:mod:`aigaffer.ask`) renders the
@@ -4036,13 +4038,16 @@ def _write_detailed(cfg: Config, event: Event, mode: str, snapshot: dict) -> Non
 def _render_detailed_report(cfg: Config, event: Event) -> None:
     """Render the gameweek's detailed report from its snapshots on disk and
     write it over the old one, atomically: the question handler reads it
-    while a tick may be writing."""
+    while a tick may be writing. Then the week's verdict links to it, which
+    a week's first run, its verdict written moments before, needs."""
     text = render_detailed(load_snapshots(cfg.state_dir, event.id), deadline_text(event))
-    path = cfg.state_dir.parent / "reports" / f"GW{event.id} Detailed Report.md"
+    root = cfg.state_dir.parent
+    path = detailed_path(root, event.id)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
     temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
+    link_detailed(root, event.id)
 
 
 def _add_reasons(cfg: Config, event: Event, mode: str, gaffer: "ManagerDecision") -> None:
@@ -4098,19 +4103,16 @@ def _write_report(cfg: Config, event_id: int, mode: str, report: str) -> None:
     ``state_dir="state"``, and in a test they are the tmp_path the test owns,
     which is what keeps a test run from leaving verdicts in the real repo.
 
-    ``LATEST.md`` beside it is the same verdict under a name that never
-    moves, so the repo's homepage URL can point at it and stay current. It
-    is the verdict as reported, not the diary page: the Looking back review
-    is appended to ``GW{n}.md`` only (``review.append_review``), so for the
-    few hours between a week's review and the next week's first report
-    LATEST.md lacks it. That is deliberate, the review being an appendix to
-    a closed week, and the next report run replaces the file anyway.
+    The root holds one week: the first verdict of a new week moves the last
+    one into ``Gameweek reports/GW{n}/`` beside its detailed report, once
+    the new file is written (:func:`aigaffer.layout.write_verdict`). The
+    README's marked line points at the root file, which is always the
+    current week's.
     """
     path = cfg.state_dir / "reports" / f"gw{event_id}-{mode}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(report, encoding="utf-8")
-    (cfg.state_dir.parent / f"GW{event_id}.md").write_text(report, encoding="utf-8")
-    (cfg.state_dir.parent / "LATEST.md").write_text(report, encoding="utf-8")
+    write_verdict(cfg.state_dir.parent, event_id, report)
     _point_readme(cfg.state_dir.parent, event_id)
 
 

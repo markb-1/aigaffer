@@ -66,17 +66,19 @@ line.
 
 **Where things live:**
 
-- `GW{n}.md`, at the repo root: the verdict for each gameweek. The early look
-  writes it first, the scout rewrites it and the deadline run overwrites it.
-  Once the week's points are final it gains a **Looking back** review: what
-  went well, what went wrong, and the lessons the next week's gaffer reads.
-  See [GW7.md](GW7.md) for a real verdict, and [GW6.md](GW6.md) for one with
-  its review.
-- `LATEST.md`, beside them: the most recent verdict under a name that never
-  moves (without the review), which is what the repo's homepage link opens.
-- `reports/GW{n} Detailed Report.md`: the long read. It has every transfer
-  beside its fixtures and xP, the squad, the armbands, the transfers it
-  skipped and why each lost, and what changed between the week's runs.
+- `GW{n}.md`, at the repo root: the current gameweek's verdict, the only
+  report there. The early look writes it first, the scout rewrites it and the
+  deadline run overwrites it. It links to the week's detailed report.
+- `Gameweek reports/GW{n}/`: one folder per gameweek. When the next week's
+  first verdict is written, the old `GW{n}.md` moves into its folder. Once
+  the week's points are final the verdict gains a **Looking back** review:
+  what went well, what went wrong, and the lessons the next week's gaffer
+  reads. See [GW7](Gameweek%20reports/GW7/GW7.md) for a real verdict, and
+  [GW6](Gameweek%20reports/GW6/GW6.md) for one with its review.
+- `Gameweek reports/GW{n}/GW{n} Detailed Report.md`: the long read, in its
+  week's folder from the start (the first weeks have none). It has every
+  transfer beside its fixtures and xP, the squad, the armbands, the transfers
+  it skipped and why each lost, and what changed between the week's runs.
 - `state/reports/`: the run-by-run history, including every reminder.
 - `state/detailed/`: the per-run data the detailed report is built from.
 - `state/scorecard/`: how the advice has done against simple alternatives, such

@@ -96,7 +96,7 @@ def board(**over) -> dict:
 
 
 def setup(tmp_path: Path, *snapshots: dict) -> tuple[Config, Path]:
-    """A repo with ``state/`` beside ``reports/``, and an inbox dir outside it."""
+    """A repo with ``state/`` beside ``Gameweek reports/``, and an inbox dir outside it."""
     state = tmp_path / "repo" / "state"
     state.mkdir(parents=True)
     for snapshot in snapshots:
@@ -235,7 +235,7 @@ def test_the_request_follows_the_model_rules(tmp_path):
 
 def test_the_report_carries_the_snapshots_deadline(tmp_path):
     # A snapshot that keeps its deadline text is rendered with it, exactly as
-    # the run rendered the reports/ file: the header is the same line.
+    # the run rendered the detailed report file: the header is the same line.
     deadline = "Sat 18 Oct 2026 10:00 UTC"
     cfg, inbox = setup(tmp_path, board(deadline=deadline))
     client = FakeClient([answered()])
@@ -261,11 +261,12 @@ def test_a_question_with_no_scripted_client_is_refused_by_the_guard(tmp_path, ca
     assert thread(inbox) == []
 
 
-def test_the_report_is_rendered_and_never_read_from_reports(tmp_path):
-    # A reports/ file that says something else is not what the gaffer reads.
+def test_the_report_is_rendered_and_never_read_from_its_file(tmp_path):
+    # A detailed report file that says something else is not what the gaffer
+    # reads.
     cfg, inbox = setup(tmp_path, board())
-    reports = cfg.state_dir.parent / "reports"
-    reports.mkdir()
+    reports = cfg.state_dir.parent / "Gameweek reports" / "GW8"
+    reports.mkdir(parents=True)
     (reports / "GW8 Detailed Report.md").write_text("STALE REPORT")
     client = FakeClient([answered()])
     ask(cfg, inbox, client)
@@ -433,8 +434,8 @@ def test_a_long_wait_for_the_lock_is_said(tmp_path, monkeypatch):
 def test_nothing_is_written_outside_the_inbox_dir(tmp_path):
     cfg, inbox = setup(tmp_path, board(mode="scout"), board())
     repo = cfg.state_dir.parent
-    (repo / "reports").mkdir()
-    (repo / "reports" / "GW8 Detailed Report.md").write_text("the report\n")
+    (repo / "Gameweek reports" / "GW8").mkdir(parents=True)
+    (repo / "Gameweek reports" / "GW8" / "GW8 Detailed Report.md").write_text("the report\n")
     (cfg.state_dir / "aigaffer.db").write_bytes(b"not really sqlite")
     old = 1_700_000_000
     for path in repo.rglob("*"):

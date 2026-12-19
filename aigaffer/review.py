@@ -27,6 +27,7 @@ import httpx
 from aigaffer.chips import BENCH_BOOST, CHIPS_BY_API_NAME, FREE_HIT
 from aigaffer.data.models import Bootstrap, EntryPick, EntryWeek, HistoryRow, LiveStats
 from aigaffer.executed import NO_CHIP, Verdict
+from aigaffer.layout import verdict_path
 from aigaffer.report.render import POSITIONS, chip_label
 
 if TYPE_CHECKING:
@@ -453,8 +454,12 @@ def _team_line(facts: WeekFacts) -> str:
 
 
 def append_review(root: Path, gw: int, section: str) -> None:
-    """Put ``section`` at the end of ``root/GW{gw}.md``, leaving every byte
-    above it alone.
+    """Put ``section`` at the end of the week's ``GW{gw}.md``, leaving every
+    byte above it alone.
+
+    The file is wherever it lives now (:func:`aigaffer.layout.verdict_path`):
+    the review lands once the week's points are final, which can be after the
+    next week's first run moved the verdict into its week's folder.
 
     A file with the marker already in it (a forced re-review) has everything
     from the marker on replaced; a file without one gets two newlines and the
@@ -464,19 +469,20 @@ def append_review(root: Path, gw: int, section: str) -> None:
 
     The rewrite goes to a sibling temp file and is swapped in with
     ``os.replace``, so a crash mid-write leaves the old report whole. The
-    temp file's leading dot keeps run-tick.sh's ``GW*.md`` glob from
-    committing a leftover.
+    temp file's leading dot keeps the tick's ``GW*.md`` pathspec from
+    matching it, and .gitignore keeps it out of the week folders.
     """
-    path = root / f"GW{gw}.md"
+    path = verdict_path(root, gw)
     marker = MARKER.format(n=gw)
     if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(section, encoding="utf-8", newline="")
         return
     with path.open(encoding="utf-8", newline="") as handle:
         text = handle.read()
     cut = text.find(marker)
     head = text[:cut] if cut >= 0 else text + "\n\n"
-    temp = root / f".GW{gw}.md.tmp"
+    temp = path.with_name(f".GW{gw}.md.tmp")
     try:
         with temp.open("w", encoding="utf-8", newline="") as handle:
             handle.write(head + section)

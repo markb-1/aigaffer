@@ -1,5 +1,7 @@
 # AI Gaffer — GW8 deadline
 
+📖 Detailed report: [GW8 Detailed Report](GW8%20Detailed%20Report.md) <!-- detailed-report -->
+
 ## ⚡ BENCH BOOST THIS WEEK — play it in the app before the deadline
 
 Deadline: Fri 23 Oct 2026 17:30 UTC

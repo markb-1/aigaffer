@@ -22,7 +22,7 @@ what-if's (:mod:`aigaffer.whatif_handler`), cut down to a question:
   ``scripts/run-tick.sh``), taken only to read the gameweek's snapshots into
   memory, because the tick's ``git pull --rebase`` can rewrite
   ``state/detailed/`` under a reader. The report is rendered from that copy
-  outside the lock, in memory, and the ``reports/`` file is never read: it is
+  outside the lock, in memory, and the detailed report file is never read: it is
   the same text, and a second file is a second thing that could be caught
   mid-write. A wait for the lock is said, as the what-if says it — a tick
   holds it for a whole report.
@@ -85,7 +85,7 @@ PLAN_CHANGED = "The plan changed since your last question. "
 
 # The snapshot keeps the deadline text the run rendered its report with
 # (``deadline``, set by the orchestrator's ``_write_detailed``), so the header
-# reads as the reports/ file does without a bootstrap fetch. A snapshot written
+# reads as the detailed report file does without a bootstrap fetch. A snapshot written
 # before that key existed has none, and its header says this instead.
 NO_DEADLINE = "as in the GW report"
 

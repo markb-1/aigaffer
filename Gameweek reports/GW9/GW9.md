@@ -1,5 +1,7 @@
 # AI Gaffer — GW9 deadline
 
+📖 Detailed report: [GW9 Detailed Report](GW9%20Detailed%20Report.md) <!-- detailed-report -->
+
 Deadline: Sat 31 Oct 2026 11:00 UTC
 
 ## Do this

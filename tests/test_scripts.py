@@ -147,23 +147,104 @@ def test_a_recording_the_inbox_never_committed_goes_with_the_next_tick(box, tmp_
 
 
 def test_the_tick_commits_the_detailed_reports(box, tmp_path):
-    # reports/ beside state/: the run writes "GW{n} Detailed Report.md"
-    # there, a name with spaces in it, and the tick commits it with the
-    # state like the root GW{n}.md. The stub interpreter writes nothing, so
-    # the file stands in for the one the run would have left.
+    # The run writes "GW{n} Detailed Report.md" into its week's folder under
+    # "Gameweek reports/", names with spaces in them, and the tick commits it
+    # with the state like the root GW{n}.md. The stub interpreter writes
+    # nothing, so the file stands in for the one the run would have left.
     clone, remote = box
-    (clone / "reports").mkdir()
-    (clone / "reports" / "GW2 Detailed Report.md").write_text("# GW2 Detailed Report\n")
+    week = clone / "Gameweek reports" / "GW2"
+    week.mkdir(parents=True)
+    (week / "GW2 Detailed Report.md").write_text("# GW2 Detailed Report\n")
 
     tick(clone, tmp_path)
 
     files = git("ls-tree", "-r", "--name-only", "main", cwd=remote).splitlines()
-    assert "reports/GW2 Detailed Report.md" in files
+    assert "Gameweek reports/GW2/GW2 Detailed Report.md" in files
+
+
+def stub_run(clone: Path, body: str) -> None:
+    """Make the box's stub interpreter run ``body`` as the tick's gaffer, in
+    the checkout, and commit the stub so the tick's pull leaves it alone."""
+    python = clone / ".venv" / "bin" / "python"
+    python.write_text("#!/bin/sh\nset -e\n" + body + "\n")
+    python.chmod(0o755)
+
+
+def seed_verdict(clone: Path, gw: int, text: str) -> None:
+    (clone / f"GW{gw}.md").write_text(text)
+    git("add", f"GW{gw}.md", cwd=clone)
+    git("commit", "-qm", f"GW{gw}", cwd=clone)
+    git("push", "-q", "origin", "HEAD:main", cwd=clone)
+
+
+NEW_WEEK = (
+    'mkdir -p "Gameweek reports/GW2"\n'
+    'mv GW2.md "Gameweek reports/GW2/GW2.md"\n'
+    'printf "# GW3\\n" > GW3.md\n'
+    'printf "# GW3 Detailed Report\\n" > "Gameweek reports/GW3 tmp"\n'
+    'mkdir -p "Gameweek reports/GW3"\n'
+    'mv "Gameweek reports/GW3 tmp" "Gameweek reports/GW3/GW3 Detailed Report.md"\n'
+)
+
+
+def test_the_tick_commits_a_new_weeks_move_as_a_rename(box, tmp_path):
+    # GW3's first run writes GW3.md and moves GW2.md into its folder: the
+    # tick must stage the deletion at the root as well as the new files, or
+    # main would keep last week's verdict at the root beside this week's.
+    clone, remote = box
+    seed_verdict(clone, 2, "# GW2\n")
+    stub_run(clone, NEW_WEEK)
+
+    tick(clone, tmp_path)
+
+    files = git("ls-tree", "-r", "--name-only", "main", cwd=remote).splitlines()
+    assert "GW2.md" not in files
+    assert "GW3.md" in files
+    assert "Gameweek reports/GW2/GW2.md" in files
+    assert "Gameweek reports/GW3/GW3 Detailed Report.md" in files
+    status = git("show", "--name-status", "-M", "--format=", "main", cwd=remote)
+    assert "R100\tGW2.md\tGameweek reports/GW2/GW2.md" in status
+    assert git("status", "--porcelain", cwd=clone).strip() == ""
+
+
+def test_a_backup_commit_to_the_moved_verdict_rebases_onto_the_move(box, tmp_path):
+    # The other scheduler appends GW2's Looking back to the root GW2.md and
+    # pushes while this tick is moving that file: the tick's rebase must carry
+    # its rename over the edit, and the edit must land in the moved file.
+    clone, remote = box
+    seed_verdict(clone, 2, "# GW2\n\nhold the transfer\n")
+    peer = tmp_path / "peer"
+    git("clone", "-q", str(remote), str(peer), cwd=tmp_path)
+    git("config", "user.name", "Peer", cwd=peer)
+    git("config", "user.email", "peer@example.invalid", cwd=peer)
+    stub_run(
+        clone,
+        f'( cd "{peer}" && printf "\\n\\n<!-- looking-back gw2 -->\\nreview\\n" >> GW2.md'
+        ' && git commit -qam review && git push -q origin HEAD:main )\n' + NEW_WEEK,
+    )
+
+    tick(clone, tmp_path)
+
+    files = git("ls-tree", "-r", "--name-only", "main", cwd=remote).splitlines()
+    assert "GW2.md" not in files and "GW3.md" in files
+    moved = git("show", "main:Gameweek reports/GW2/GW2.md", cwd=remote)
+    assert moved == "# GW2\n\nhold the transfer\n\n\n<!-- looking-back gw2 -->\nreview\n"
+
+
+def test_a_tick_on_a_box_with_no_reports_yet_still_commits(box, tmp_path):
+    # No GW*.md and no "Gameweek reports/" anywhere: git add fails on a
+    # pathspec that matches nothing, so the tick must not ask it to.
+    clone, remote = box
+    (clone / "state" / "aigaffer.db").write_text("v2")
+
+    tick(clone, tmp_path)
+
+    assert git("show", "main:state/aigaffer.db", cwd=remote) == "v2"
 
 
 def test_a_detailed_write_interrupted_mid_way_is_never_committed(tmp_path, monkeypatch):
     # Both detailed writers go through a temp file renamed into place, and
-    # the tick does `git add state/` and `git add "reports/"`: a crash between
+    # the tick adds state/ and "Gameweek reports": a crash between
     # the write and the rename must leave nothing the next commit picks up.
     # Each writer is crashed at its rename, so the names checked are the
     # ones it really leaves behind, and git itself is asked about them
@@ -208,7 +289,7 @@ def test_a_detailed_write_interrupted_mid_way_is_never_committed(tmp_path, monke
         for path in root.rglob("*.tmp")
     )
     assert left == [
-        "reports/.GW2 Detailed Report.md.tmp",
+        "Gameweek reports/GW2/.GW2 Detailed Report.md.tmp",
         "state/detailed/.gw2-scout.json.tmp",
     ]
 
@@ -220,17 +301,40 @@ def test_a_detailed_write_interrupted_mid_way_is_never_committed(tmp_path, monke
 
     for path in left:
         assert ignored(path), path
-    for path in ("reports/GW2 Detailed Report.md", "state/detailed/gw2-scout.json"):
+    for path in (
+        "Gameweek reports/GW2/GW2 Detailed Report.md",
+        "Gameweek reports/GW2/GW2.md",
+        "GW2.md",
+        "state/detailed/gw2-scout.json",
+    ):
         assert not ignored(path), path
 
 
-def test_the_workflow_commits_the_detailed_reports_when_there_are_any():
-    # The GitHub Actions twin of the tick's commit step. Guarded, because the
-    # step runs even after a run that died before writing anything, and a
-    # checkout with no reports/ yet must not fail the step over it.
+def test_the_workflow_commits_the_reports_and_their_moves_when_there_are_any():
+    # The GitHub Actions twin of the tick's commit step: pathspecs with -A,
+    # so a verdict moved into its week's folder stages as a rename, and each
+    # guarded, because the step runs even after a run that died before
+    # writing anything and git add fails on a pathspec that matches nothing.
     workflow = (ROOT / ".github" / "workflows" / "gaffer.yml").read_text()
 
-    assert 'if [ -d reports ]; then git add "reports/"; fi' in workflow
+    assert "for spec in 'GW*.md' 'Gameweek reports'; do" in workflow
+    assert 'git ls-files --cached --others --exclude-standard -- "$spec"' in workflow
+    assert 'git add -A -- "$spec"' in workflow
+    assert "LATEST.md" not in workflow
+    assert "[ -d reports ]" not in workflow
+
+
+def test_a_moved_verdicts_interrupted_rewrite_is_never_committed():
+    # A review appended to a verdict in its week's folder, or a link added to
+    # it, goes through a leading-dot temp file there too.
+    def ignored(path: str) -> bool:
+        check = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", path], cwd=ROOT
+        )
+        return check.returncode == 0
+
+    assert ignored("Gameweek reports/GW2/.GW2.md.tmp")
+    assert ignored(".GW2.md.tmp")
 
 
 def test_a_tick_with_nothing_to_send_pushes_nothing(box, tmp_path):
