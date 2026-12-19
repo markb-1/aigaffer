@@ -3609,6 +3609,33 @@ def priced(pid: int, rise: int) -> dict:
     return payload
 
 
+def test_a_planned_buy_flagged_since_the_deadline_shouts_without_a_solve(monkeypatch, tmp_path):
+    # The synthetic shocks found it: the solver's pool takes only men listed
+    # available, so a planned buy flagged since the deadline is off today's
+    # board, the pinned re-score is infeasible, and the size test alone would
+    # come back unscored and calm. He is about to spend a transfer on a doubt.
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    run_pipeline(cfg, make_client(pipeline_routes()), store, "deadline", send=False)
+    bought = store.decision(2, "deadline")["transfers_in"][0]
+    asked = []
+    monkeypatch.setattr(orchestrator, "_rescorer", lambda board: lambda key, retry: asked.append(key))
+
+    alert = run_pipeline(
+        cfg, make_client(pipeline_routes(bootstrap=doubtful(bought))), store,
+        "reminder", send=False,
+    )
+    reminder = store.decision(2, "reminder")
+    name = PLAYERS[bought].web_name
+
+    assert render.NEWS_MOVED in alert
+    assert f"Planned buy {name} has been flagged since the full report" in alert
+    assert f"- {name} (" in alert and "available 100% → doubtful 50%" in alert
+    assert reminder["size"]["trigger"] == reminder_gate.BLOCKED
+    assert reminder["size"]["blocked"] == [bought]
+    assert asked == []
+
+
 def test_a_planned_buy_that_no_longer_fits_shouts_whatever_the_size(monkeypatch, tmp_path):
     cfg = config(state_dir=tmp_path / "state")
     store = Store(cfg.state_dir / "aigaffer.db")

@@ -197,7 +197,7 @@ def test_the_record_is_small_and_rounded():
         "trigger": CALM, "gain": 0.03, "moved": None, "bar": CHIP_GAIN,
         "fresh": 268.91, "fresh_proven": True,
         "verdict": {"net": 268.88, "proven": True, "seconds": 6.0},
-        "solver": None, "afford": None, "news": [], "missing": [],
+        "solver": None, "afford": None, "blocked": [], "news": [], "missing": [],
     }
 
 

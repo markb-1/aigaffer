@@ -18,6 +18,12 @@ up against today's bank, selling prices and the three-a-club rule
 (:func:`afford`). Planned moves that no longer fit are always a shout: the
 checklist cannot be entered as written.
 
+**Whether it can still be played.** The window solver only considers men
+whose FPL status is available, so a planned buy who has been flagged since
+the deadline is off today's board and the plan cannot be re-scored with him
+in it. A planned buy with a news line who is off the board is always a
+shout (``news+blocked``): he is about to spend a transfer on a doubt.
+
 **The size.** The stored plan's week-1 moves and chip are re-scored on today's
 board, with weeks 2+ free. This is the same pinned window solve the full report
 uses to re-plan around a decision already taken. The fresh solve's net beats
@@ -66,8 +72,8 @@ CAPTAIN, VICE, STARTER, BENCH, BUY, SALE = (
 PLAYING_ROLES = frozenset({CAPTAIN, VICE, STARTER, BUY})
 
 # Triggers, as the decision record keeps them.
-SAME, CALM, SIZE, NEWS_SIZE, UNAFFORDABLE, UNSCORED = (
-    "same", "calm", "size", "news+size", "unaffordable", "unscored",
+SAME, CALM, SIZE, NEWS_SIZE, UNAFFORDABLE, BLOCKED, UNSCORED = (
+    "same", "calm", "size", "news+size", "unaffordable", "news+blocked", "unscored",
 )
 
 _PERCENT = re.compile(r"(\d{1,3})% chance")
@@ -275,6 +281,9 @@ class Gate:
     events: list[int] = field(default_factory=list)
     # Planned buys whose price rose since the deadline run: (id, then, now).
     rises: list[tuple[int, int, int]] = field(default_factory=list)
+    # Planned buys with news who are off today's board: the solver no longer
+    # considers them, so the plan cannot be re-scored with them in it.
+    blocked: list[int] = field(default_factory=list)
 
     def record(self) -> dict:
         """Small, for the reminder's decision record: what the bars get
@@ -295,6 +304,7 @@ class Gate:
             "verdict": rescored(self.verdict),
             "solver": rescored(self.solver),
             "afford": None if self.afford is None else self.afford.record(),
+            "blocked": list(self.blocked),
             "news": list(self.news_lines),
             "missing": list(self.missing),
         }

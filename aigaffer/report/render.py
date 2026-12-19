@@ -1030,6 +1030,8 @@ def _alarm(
     parts = [headline]
     if gate.afford is not None:
         parts.append(afford_line(gate, players, clubs))
+    elif gate.blocked:
+        parts.append(blocked_line(gate, players))
     elif gate.gain is not None:
         parts.append(size_line(gate, fresh, stored))
     news = _news_block(gate, heading)
@@ -1082,6 +1084,16 @@ def afford_line(gate: "Gate", players: dict[int, Player], clubs: dict[int, str])
         names = ", ".join(clubs.get(club, f"club {club}") for club in found.clubs)
         parts.append(f"The planned moves now put four men from {names} in the squad; three is the most.")
     return " ".join(parts)
+
+
+def blocked_line(gate: "Gate", players: dict[int, Player]) -> str:
+    """Why a plan whose buy has been flagged cannot be measured."""
+    names = _names(gate.blocked, players)
+    return (
+        f"Planned buy {names} has been flagged since the full report (see below):"
+        " the solver no longer considers him, so the plan cannot be re-scored"
+        " with him in it. Check him before you buy."
+    )
 
 
 def news_line(item: "NewsItem", players: dict[int, Player]) -> str:

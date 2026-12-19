@@ -1531,9 +1531,10 @@ def _full_report_gate(
     :mod:`aigaffer.reminder_gate`).
 
     The news first, for every man the verdict fields, benches, buys or sells.
-    Then whether the verdict's moves still fit today's prices: if they do
-    not, that is the shout, and no solve is spent. Otherwise the size test,
-    on the fresh solve's own board.
+    Then whether the verdict's moves still fit today's prices, and whether
+    its planned buys are still on today's board: a buy with news who has left
+    it cannot be re-scored, and that is the shout. Either way no solve is
+    spent. Otherwise the size test, on the fresh solve's own board.
     """
     players = effective.players
     then_rows = _deadline_rows(state_dir, effective.event.id)
@@ -1559,6 +1560,12 @@ def _full_report_gate(
                 for pid in buys
                 if (row := (then_rows or {}).get(pid)) and players[pid].now_cost > row["pr"]
             ],
+        )
+    elif blocked := _blocked(buys, items, solved.board):
+        gate = Gate(
+            trigger=reminder_gate.BLOCKED, shout=True,
+            bar=reminder_gate.bar_for(fresh_key[2], verdict_key[2]),
+            fresh=fresh_net, fresh_proven=fresh_proven, blocked=blocked,
         )
     else:
         gate = reminder_gate.size_up(
@@ -1670,6 +1677,34 @@ def _advice(
     except Exception as error:  # a line, never the text it rides on
         print(RESCORE_SKIPPED.format(reason=f"advice {type(error).__name__}"))
         return []
+
+
+def _blocked(
+    buys: list[int], items: list[reminder_gate.NewsItem], board: dict | None
+) -> list[int]:
+    """Planned buys with a news line who are off today's board, by id.
+
+    The solver's pool takes only men listed available (see
+    :func:`~aigaffer.solver.optimizer.candidate_pool`), so a buy flagged since
+    the deadline is not on the board and a re-score pinned to him is
+    infeasible. Off the board with no news is the pool's own churn, and the
+    size test's unscored calm handles it.
+    """
+    flagged = {item.pid for item in items} & set(buys)
+    if board is None or not flagged:
+        return []
+    try:
+        # The window's own pool, built as the window builds it.
+        on_board = set(
+            candidate_pool(
+                board["players"], board["projections"], board["current_squad"],
+                limit=multiweek.CANDIDATES_PER_POSITION,
+            )
+        )
+    except Exception as error:  # the check, never the reminder
+        print(RESCORE_SKIPPED.format(reason=f"pool {type(error).__name__}"))
+        return []
+    return sorted(pid for pid in flagged if pid not in on_board)
 
 
 def _deadline_rows(state_dir: Path | None, event_id: int) -> dict[int, dict] | None:
