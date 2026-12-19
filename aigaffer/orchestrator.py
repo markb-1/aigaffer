@@ -213,6 +213,7 @@ from aigaffer.solver.optimizer import (
     optimize,
 )
 from aigaffer.solver.plans import (
+    PROOF_MARGIN,
     PROOF_TIME_LIMIT,
     REPLAN_TIME_LIMIT,
     Proof,
@@ -1576,7 +1577,9 @@ def _full_report_gate(
             rescore=_rescorer(solved.board),
             room=_room(run_started),
         )
-    return _with_news(gate, items, missing, planned, players, projections, effective.event.id)
+    return _with_news(
+        gate, items, missing, planned, players, projections, effective.event.id, stored["chip"]
+    )
 
 
 def _entered_gate(
@@ -1621,7 +1624,9 @@ def _entered_gate(
             rescore=_rescorer(solved.board),
             room=_room(run_started),
         )
-    return _with_news(gate, items, missing, entered, players, projections, effective.event.id)
+    return _with_news(
+        gate, items, missing, entered, players, projections, effective.event.id, baseline["chip"]
+    )
 
 
 def _with_news(
@@ -1632,13 +1637,14 @@ def _with_news(
     players: dict[int, Player],
     projections: dict[int, PlayerProjection],
     event_id: int,
+    chip: str,
 ) -> Gate:
     """The gate with its news lines, the re-pick advice and the window."""
     if missing:
         print(NEWS_UNREAD.format(count=len(missing)))
     gate.news, gate.missing = items, missing
     gate.news_lines = [news_line(item, players) for item in items]
-    gate.advice = _advice(items, lineup, players, projections, event_id)
+    gate.advice = _advice(items, lineup, players, projections, event_id, chip)
     gate.events = projected_events(projections)
     return gate
 
@@ -1649,12 +1655,15 @@ def _advice(
     players: dict[int, Player],
     projections: dict[int, PlayerProjection],
     event_id: int,
+    chip: str,
 ) -> list[str]:
     """The plan's own re-pick for each doubtful starter or armband, in words.
 
-    The same fifteen picked again on today's numbers by the picker the
-    deadline run used: the moves and chip he is told to play, nothing
-    foreign. Never raises: advice is a line, not the text it rides on.
+    The same fifteen, with every other starter held, picked again on today's
+    numbers by the picker the deadline run used: the moves and chip he is told
+    to play, nothing foreign (:func:`aigaffer.reminder_gate.repick_advice`).
+    ``chip`` is the plan's, so a Triple Captain week says the chip moves with
+    the armband. Never raises: advice is a line, not the text it rides on.
     """
     if lineup is None or not any(item.doubtful for item in items):
         return []
@@ -1665,14 +1674,18 @@ def _advice(
             pid: projections[pid].per_gw.get(event_id, 0.0) if pid in projections else 0.0
             for pid in fifteen
         }
-        repicked = pick_lineup(fifteen, positions, gw_xp, attacking_evs(projections, event_id))
         by_id = {item.pid: item for item in items}
+        found = reminder_gate.repick_advice(
+            items, lineup, positions, gw_xp, attacking_evs(projections, event_id)
+        )
         return [
             advice_line(
                 pid, replaced, armbands, players,
                 out=by_id[pid].now_status in reminder_gate.OUT_STATUSES,
+                vice_only=armbands is not None and armbands[0] == lineup.captain,
+                chip=chip,
             )
-            for pid, replaced, armbands in reminder_gate.repick_advice(items, lineup, repicked)
+            for pid, replaced, armbands in found
         ]
     except Exception as error:  # a line, never the text it rides on
         print(RESCORE_SKIPPED.format(reason=f"advice {type(error).__name__}"))
@@ -1757,10 +1770,13 @@ def _rescorer(board: dict | None) -> Callable[[Key, bool], Rescore | None]:
 
 
 def _room(run_started: float | None) -> Callable[[], bool]:
-    """Whether a re-score at its longest limit still fits the run's budget."""
+    """Whether a re-score at its longest limit, with the model build's margin
+    on top (as the proof budgets it), still fits the run's budget."""
     if run_started is None:
         return lambda: True
-    return lambda: monotonic() + PROOF_TIME_LIMIT <= run_started + RESCORE_BY_SECONDS
+    return lambda: (
+        monotonic() + PROOF_TIME_LIMIT + PROOF_MARGIN <= run_started + RESCORE_BY_SECONDS
+    )
 
 
 def _still_line(

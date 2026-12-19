@@ -64,7 +64,10 @@ from aigaffer.report.render import (
     HUMAN_JUDGES,
     DIFFERS,
     FRESH_ELEVEN,
+    CANNOT_ENTER_POINTER,
     NEWS_CALM,
+    NEWS_CALM_ADVICE,
+    NEWS_CALM_ADVICE_ENTERED,
     NEWS_CALM_ENTERED,
     NEWS_HEADING,
     NEWS_HEADING_ENTERED,
@@ -2572,6 +2575,46 @@ def test_a_news_line_reads_like_a_person_wrote_it():
         f"{name} out: the plan's own re-pick benches him for {BOOTSTRAP_PLAYERS[9].web_name}"
         f" and captains {BOOTSTRAP_PLAYERS[13].web_name} (vice {BOOTSTRAP_PLAYERS[7].web_name})."
     )
+
+
+def test_a_calm_text_with_a_repick_asks_for_the_lineup_change():
+    # The plan's transfers stand; the lineup change above does not wait.
+    gate = gated(
+        news_lines=["Ferrer (your captain): available 100% → injured 0%"],
+        advice=["Ferrer out: the plan's own re-pick benches him for Tandy and captains Reyes (vice Haas)."],
+    )
+    alert = render_reminder(EVENT, actions(), actions(), {}, BOOTSTRAP, planned=LINEUP, gate=gate)
+    entered_text = render_entered_reminder(
+        EVENT, entered(), entered_actions(), entered_actions(), {}, BOOTSTRAP,
+        entered_lineup=LINEUP, gate=gate,
+    )
+
+    assert alert.rstrip().endswith(NEWS_CALM_ADVICE)
+    assert NEWS_CALM not in alert and "the plan above stands" not in alert
+    assert entered_text.rstrip().endswith(NEWS_CALM_ADVICE_ENTERED)
+
+
+def test_a_checklist_that_cannot_be_entered_does_not_call_itself_operative():
+    for gate in (
+        gated(shout=True, trigger="unaffordable", afford=Afford(short=1, clubs=())),
+        gated(shout=True, trigger="news+blocked", blocked=[18]),
+    ):
+        buzz = render_reminder_digest(
+            EVENT, actions(transfers=[[7, 9]]), actions(), {"buys_added": [9]}, BOOTSTRAP,
+            planned=LINEUP, gate=gate,
+        )
+
+        assert CANNOT_ENTER_POINTER.format(gw=2) in buzz
+        assert "stays the operative plan" not in buzz
+
+
+def test_the_advice_line_keeps_the_captain_when_only_the_vice_is_hit():
+    name = BOOTSTRAP_PLAYERS
+    vice = advice_line(13, [9], (8, 7), name, True, vice_only=True)
+    tc = advice_line(8, [9], (13, 7), name, True, chip="triple_captain")
+
+    assert vice.endswith(f"benches him for {name[9].web_name} and makes {name[7].web_name} vice-captain.")
+    assert f"puts the Triple Captain on {name[13].web_name} (vice {name[7].web_name})" in tc
 
 
 def test_an_entered_week_with_news_but_no_shout_is_calm_with_the_news():

@@ -300,19 +300,67 @@ def test_a_planned_buy_that_breaks_the_club_rule_is_caught():
     assert found.short == 0 and found.clubs == (4,)
 
 
-def test_the_repick_names_only_swaps_that_involve_the_news_man():
-    planned = LINEUP
-    repicked = Lineup(xi=[*range(2, 12), 12], captain=2, vice=3, bench=[1, 13, 14, 15])
-    captain_out = NewsItem(pid=1, role="captain", then_status="a", then_chance=100, now_status="i", now_chance=0, news="")
-    benchman_out = NewsItem(pid=13, role="bench", then_status="a", then_chance=100, now_status="i", now_chance=0, news="")
+# A legal fifteen in 3-4-3: keeper 1; defenders 2-4; midfielders 5-8;
+# forwards 9-11; bench keeper 12, defenders 13 and 14, midfielder 15.
+SHAPE = {1: 1, 2: 2, 3: 2, 4: 2, 5: 3, 6: 3, 7: 3, 8: 3, 9: 4, 10: 4, 11: 4, 12: 1, 13: 2, 14: 2, 15: 3}
+PLAN = Lineup(xi=list(range(1, 12)), captain=5, vice=6, bench=[12, 13, 14, 15])
+# The model's numbers today: every starter 5.0, the bench below, and 15 (a
+# midfielder on the bench) a model-minutes pick over forward 9 — the kind of
+# difference the gaffer's own minute calls make, and none of the news's business.
+XP = {pid: 5.0 for pid in range(1, 12)} | {12: 1.0, 13: 3.0, 14: 2.0, 15: 6.0}
+ATTACK = {pid: 1.0 for pid in range(1, 16)} | {5: 3.0, 10: 2.5, 6: 2.0}
 
-    assert repick_advice([captain_out, benchman_out], planned, repicked) == [(1, [12], (2, 3))]
+
+def out(pid, role="starter"):
+    return NewsItem(pid=pid, role=role, then_status="a", then_chance=100, now_status="i", now_chance=0, news="")
+
+
+def advice(*items, xp=None):
+    xp = dict(XP if xp is None else xp)
+    for item in items:
+        xp[item.pid] = 0.0
+    return repick_advice(list(items), PLAN, SHAPE, xp, ATTACK)
+
+
+def test_one_man_out_is_benched_for_one_man_and_nothing_else_moves():
+    # Probe 1: defender 3 out. The model would also start 15 over 9; that is
+    # not the news, so the line names the defender who takes his slot alone.
+    assert advice(out(3)) == [(3, [13], None)]
+
+
+def test_two_men_out_each_get_their_own_replacement():
+    # Probe 2: defender 3 and forward 9 out: each gets one bench man, never
+    # the same pair twice.
+    assert advice(out(3), out(9)) == [(3, [13], None), (9, [15], None)]
+
+
+def test_a_vice_out_moves_the_vice_and_never_the_gaffers_captain():
+    # Probe 3: vice 6 out; the model ranks 10 the best attacker after the
+    # captain. The captain stays the gaffer's.
+    assert advice(out(6, "vice")) == [(6, [15], (5, 10))]
+
+
+def test_a_captain_out_hands_the_armband_to_his_vice():
+    assert advice(out(5, "captain")) == [(5, [15], (6, 10))]
+
+
+def test_bench_news_and_a_fit_starter_give_no_advice():
+    fine = NewsItem(pid=7, role="starter", then_status="d", then_chance=25, now_status="d", now_chance=75, news="")
+    assert advice(out(13, "bench")) == [] and repick_advice([fine], PLAN, SHAPE, XP, ATTACK) == []
 
 
 def test_a_doubt_who_still_starts_only_moves_the_armband():
-    repicked = Lineup(xi=list(range(1, 12)), captain=2, vice=3, bench=[12, 13, 14, 15])
-    doubt = NewsItem(pid=1, role="captain", then_status="a", then_chance=100, now_status="d", now_chance=50, news="")
-    fine = NewsItem(pid=1, role="captain", then_status="d", then_chance=25, now_status="d", now_chance=75, news="")
+    doubt = NewsItem(pid=5, role="captain", then_status="a", then_chance=100, now_status="d", now_chance=50, news="")
 
-    assert repick_advice([doubt], LINEUP, repicked) == [(1, [], (2, 3))]
-    assert repick_advice([fine], LINEUP, repicked) == []
+    # Still worth his place over every bench man on today's numbers.
+    assert repick_advice([doubt], PLAN, SHAPE, XP | {15: 4.0}, ATTACK) == [(5, [], (6, 10))]
+
+
+def test_an_unproven_figure_past_the_bar_is_labelled_unscored():
+    fresh = (frozenset({7}), frozenset({31}), TC)
+    gate, _ = sized(
+        271.0, fresh_key=fresh, nets={VERDICT: 266.0, SOLVER: 266.0},
+        proven={(SOLVER, False): False, (SOLVER, True): False},
+    )
+
+    assert gate.shout is False and gate.trigger == UNSCORED

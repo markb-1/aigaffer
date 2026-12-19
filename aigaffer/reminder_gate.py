@@ -50,7 +50,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from aigaffer.data.models import Player
-from aigaffer.solver.lineup import Lineup
+from aigaffer.solver.lineup import FORWARD, MIDFIELDER, Lineup, pick_lineup
 
 # The bars, in window-net points. 2.0 sits above every best-vs-runner-up gap
 # the deadline shortlists showed in GW8-16 (0.11 to 1.81). A chip changes the
@@ -393,7 +393,12 @@ def size_up(
     elif gate.gain >= bar and news_arm:
         gate.trigger, gate.shout = NEWS_SIZE, True
         gate.up_to = not verdict.proven
-    elif solver_key is not None and solver_key != verdict_key and solver is None:
+    elif gate.gain >= bar and (
+        not verdict.proven
+        or (solver_key is not None and (solver is None or not solver.proven))
+    ):
+        # Past the bar, but on a figure that could not be proven or measured:
+        # calm, and the record says why.
         gate.trigger = UNSCORED
     return gate
 
@@ -403,35 +408,74 @@ def news_arm(items: Iterable[NewsItem]) -> bool:
     return any(item.role in PLAYING_ROLES for item in items)
 
 
+# What a held starter's projection is lifted by in the re-pick, so that only
+# a doubtful man's slot is open: far above any one week's points.
+HELD = 1000.0
+
+
 def repick_advice(
     items: Iterable[NewsItem],
     planned: Lineup | None,
-    repicked: Lineup | None,
+    positions: Mapping[int, int],
+    gw_xp: Mapping[int, float],
+    attacking: Mapping[int, float] | None = None,
 ) -> list[tuple[int, list[int], tuple[int, int] | None]]:
-    """For each doubtful starter or armband: who the plan's own re-pick
-    benches him for, and its armbands when his was one.
+    """For each doubtful starter or armband: the bench man who takes his slot,
+    and the new armbands when his was one.
 
-    ``repicked`` is the same fifteen picked again on today's numbers, so the
-    advice uses the moves and chip he is already told to play. Only swaps
-    that involve the news man are named. The rest of the re-pick may differ on
-    model minutes, and that is the settled argument, not news. Returns
-    ``(pid, replaced_by, armbands)`` entries: the man, the re-pick's starters
-    who come in when he drops out of its eleven, and the re-pick's captain and
-    vice when either armband was his and the re-pick moved it.
+    The re-pick holds every other starter of the plan in place, so the only
+    open slots are the doubtful men's and only the plan's own bench can fill
+    them: the advice never re-argues the rest of the gaffer's eleven, which
+    may differ from a model-minutes pick on his own settled calls. The
+    armbands move only when the news man wore one. A doubtful captain hands
+    it to his vice, and a new vice is the best fit attacker left. A doubtful
+    vice is replaced and the captain stays. Returns
+    ``(pid, replaced_by, armbands)`` entries in the news order.
     """
-    if planned is None or repicked is None:
+    if planned is None:
         return []
+    doubts = [
+        item for item in items
+        if item.doubtful and item.role in (CAPTAIN, VICE, STARTER) and item.pid in planned.xi
+    ]
+    if not doubts:
+        return []
+    doubtful = {item.pid for item in doubts}
+    fifteen = [*planned.xi, *planned.bench]
+    held = {
+        pid: gw_xp.get(pid, 0.0) + (HELD if pid in planned.xi and pid not in doubtful else 0.0)
+        for pid in fifteen
+    }
+    xi = pick_lineup(fifteen, dict(positions), held).xi
+    joined = [pid for pid in xi if pid not in planned.xi]
+    replaced: dict[int, list[int]] = {}
+    for pid in (item.pid for item in doubts if item.pid not in xi):
+        same = [other for other in joined if positions[other] == positions[pid]]
+        taken = (same or joined)[:1]
+        replaced[pid] = taken
+        joined = [other for other in joined if other not in taken]
+
+    key = attacking if attacking else gw_xp
+
+    def best(exclude: set[int]) -> int | None:
+        fit = [pid for pid in xi if pid not in exclude and pid not in doubtful]
+        attackers = [pid for pid in fit if positions[pid] in (MIDFIELDER, FORWARD)] or fit
+        return min(attackers, key=lambda pid: (-key.get(pid, 0.0), pid)) if attackers else None
+
+    captain, vice = planned.captain, planned.vice
+    if captain in doubtful:
+        captain = vice if vice not in doubtful else best(set())
+    if vice in doubtful or vice == captain:
+        vice = best({captain})
+    armbands = None
+    if (captain, vice) != (planned.captain, planned.vice) and None not in (captain, vice):
+        armbands = (captain, vice)
+    # The armband change rides the captain's line when he is hit, else the vice's.
+    wearer = planned.captain if planned.captain in doubtful else planned.vice
+
     advice = []
-    joined = [pid for pid in repicked.xi if pid not in planned.xi]
-    for item in items:
-        if not item.doubtful or item.role not in (CAPTAIN, VICE, STARTER):
-            continue
-        replaced = joined if item.pid not in repicked.xi else []
-        armbands = None
-        if item.pid in (planned.captain, planned.vice) and (
-            repicked.captain, repicked.vice
-        ) != (planned.captain, planned.vice):
-            armbands = (repicked.captain, repicked.vice)
-        if replaced or armbands:
-            advice.append((item.pid, replaced, armbands))
+    for item in doubts:
+        bands = armbands if item.pid == wearer else None
+        if replaced.get(item.pid) or bands:
+            advice.append((item.pid, replaced.get(item.pid, []), bands))
     return advice

@@ -3598,6 +3598,40 @@ def test_a_captain_ruled_out_at_t_minus_3_gets_the_news_and_the_plans_own_repick
     assert "captains " in alert[alert.index(f"- {name} out:"):]
     assert f"{name} (your captain)" in reminder["size"]["news"][0]
     assert f"CAPTAIN {name}" in alert, "the checklist is his, unchanged"
+    if not reminder["size"]["trigger"] in (reminder_gate.SIZE, reminder_gate.NEWS_SIZE):
+        assert alert.rstrip().endswith(render.NEWS_CALM_ADVICE), "make the change above"
+    vice = PLAYERS[record["vice"]].web_name
+    assert f"captains {vice} (vice " in alert, "his vice steps up"
+
+
+def test_the_rescore_budget_is_the_runs_own_clock(monkeypatch, tmp_path):
+    # No re-score starts unless its longest limit and the build's margin end
+    # inside RESCORE_BY_SECONDS of the run: past it the size is unscored and
+    # the text calm, with no solve spent.
+    now = orchestrator.monotonic()
+    budget = orchestrator.RESCORE_BY_SECONDS
+    slack = orchestrator.PROOF_TIME_LIMIT + orchestrator.PROOF_MARGIN
+    assert orchestrator._room(now)() is True
+    assert orchestrator._room(now - budget + slack + 5)() is True, "five seconds to spare"
+    assert orchestrator._room(now - budget + slack - 5)() is False, "five seconds short"
+    assert orchestrator._room(None)() is True
+
+    cfg = config(state_dir=tmp_path / "state")
+    store = Store(cfg.state_dir / "aigaffer.db")
+    client = make_client(pipeline_routes())
+    run_pipeline(cfg, client, store, "deadline", send=False)
+    record = store.decision(2, "deadline")
+    store.save_run(2, "deadline", "a verdict that differs", dict(record, transfers_in=[], transfers_out=[]))
+    asked = []
+    real = orchestrator._rescorer
+    monkeypatch.setattr(orchestrator, "_rescorer", lambda board: lambda key, retry: asked.append(key) or real(board)(key, retry))
+    monkeypatch.setattr(orchestrator, "RESCORE_BY_SECONDS", 0)
+
+    alert = run_pipeline(cfg, client, store, "reminder", send=False)
+
+    assert asked == []
+    assert store.decision(2, "reminder")["size"]["trigger"] == reminder_gate.UNSCORED
+    assert "⚠️" not in alert
 
 
 def priced(pid: int, rise: int) -> dict:
@@ -4766,7 +4800,8 @@ def test_a_signing_flagged_since_he_was_entered_is_news_at_t_minus_3(tmp_path):
     assert f"{PLAYERS[signing].web_name} (" in alert
     assert "available 100% → doubtful 50%" in alert
     assert any("doubtful 50%" in line for line in reminder["size"]["news"])
-    assert render.NEWS_CALM_ENTERED in alert, "news alone does not change the plan"
+    assert "⚠️" not in alert, "news alone does not change the plan"
+    assert render.NEWS_CALM_ENTERED in alert or render.NEWS_CALM_ADVICE_ENTERED in alert
 
 
 # --- what a recorded signing sells for, before the game has seen him ---------

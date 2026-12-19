@@ -266,6 +266,24 @@ NEWS_CALM = "None of it moves the plan materially — the plan above stands."
 NEWS_CALM_ENTERED = (
     "Transfers recorded; none of the news moves your entered plan materially."
 )
+# The same closes when a re-pick line asks for a lineup change: the transfers
+# stand, the change above is to be made, and the rest of the plan stands.
+NEWS_CALM_ADVICE = (
+    "None of it changes the transfers — make the lineup change above;"
+    " the rest of the plan stands."
+)
+NEWS_CALM_ADVICE_ENTERED = (
+    "Transfers recorded; none of the news changes them — make the lineup"
+    " change above; the rest of your entered plan stands."
+)
+# The loud phone's close when the checklist cannot be entered as written
+# (moves that no longer fit, or a planned buy flagged off the board): the
+# swaps listed are the solver's way round it, not an order.
+CANNOT_ENTER_POINTER = (
+    "The checklist above cannot be entered as written. Any swaps listed are"
+    " the solver's way round it — information, not an order; its full answer"
+    " is in state/reports/gw{gw}-reminder.md in the repo."
+)
 DIFFERS = "The solver's answer differs from the plan:"
 # The fresh solve's eleven, in the saved alert only, under its own checklist:
 # the phone never shows a team it does not tell him to field.
@@ -609,7 +627,9 @@ def render_reminder(
     elif not shout:
         sections += [block("## Do this", stored, True)]
         sections += lineup_block(planned, stored, PHONE_HEADING)
-        sections += _calm_close(gate, players, NEWS_HEADING, REMINDER_UNCHANGED, NEWS_CALM)
+        sections += _calm_close(
+            gate, players, NEWS_HEADING, REMINDER_UNCHANGED, NEWS_CALM, NEWS_CALM_ADVICE
+        )
     else:
         sections += [_alarm(gate, changes, fresh, stored, players, clubs, NEWS_MOVED, NEWS_HEADING)]
         sections += [block(GAFFER_VERDICT, stored, True)]
@@ -855,7 +875,7 @@ def render_reminder_digest(
             ]
         ),
         _alarm(gate, changes, fresh, stored, players, clubs, NEWS_MOVED, NEWS_HEADING, phone=True),
-        FRESH_SOLVE_POINTER.format(gw=event.id),
+        _pointer(gate).format(gw=event.id),
     ]
     return "\n\n".join(sections) + "\n"
 
@@ -945,7 +965,8 @@ def render_entered_reminder(
         ]
         sections += his(entered_lineup)
         sections += _calm_close(
-            gate, players, NEWS_HEADING_ENTERED, RECORDED_CALM, NEWS_CALM_ENTERED
+            gate, players, NEWS_HEADING_ENTERED, RECORDED_CALM, NEWS_CALM_ENTERED,
+            NEWS_CALM_ADVICE_ENTERED,
         )
     elif digest:
         sections += [
@@ -975,6 +996,14 @@ def render_entered_reminder(
     return "\n\n".join(sections) + "\n"
 
 
+def _pointer(gate: "Gate | None") -> str:
+    """The loud phone's close: the checklist stands, unless it cannot be
+    entered as written."""
+    if gate is not None and (gate.afford is not None or gate.blocked):
+        return CANNOT_ENTER_POINTER
+    return FRESH_SOLVE_POINTER
+
+
 def _shouts(gate: "Gate | None", changes: dict) -> bool:
     """Whether a reminder shouts: the gate's word, or for a caller from before
     the gate, any change at all."""
@@ -997,11 +1026,15 @@ def _calm_close(
     heading: str,
     calm: str,
     calm_with_news: str,
+    calm_with_advice: str,
 ) -> list[str]:
     """A calm reminder's ending: the news, if any, then a close that does not
-    contradict it."""
+    contradict it — one that asks for the lineup change when a re-pick line
+    names one."""
     news = _news_block(gate, heading)
-    return [calm] if news is None else [news, calm_with_news]
+    if news is None:
+        return [calm]
+    return [news, calm_with_advice if gate.advice else calm_with_news]
 
 
 def _alarm(
@@ -1117,14 +1150,23 @@ def advice_line(
     armbands: tuple[int, int] | None,
     players: dict[int, Player],
     out: bool,
+    *,
+    vice_only: bool = False,
+    chip: str = NO_CHIP,
 ) -> str:
     """The plan's own re-pick for one doubtful man: who he is benched for, and
-    the armbands when his was one."""
+    the armbands when his was one. ``vice_only`` is a vice hit with the
+    captain kept; on a Triple Captain week a new captain carries the chip."""
     said = []
     if replaced:
         said.append(f"benches him for {_names(replaced, players)}")
-    if armbands is not None:
-        said.append(f"captains {_who(armbands[0], players)} (vice {_who(armbands[1], players)})")
+    if armbands is not None and vice_only:
+        said.append(f"makes {_who(armbands[1], players)} vice-captain")
+    elif armbands is not None:
+        captains = "puts the Triple Captain on" if chip == TRIPLE_CAPTAIN else "captains"
+        said.append(
+            f"{captains} {_who(armbands[0], players)} (vice {_who(armbands[1], players)})"
+        )
     return (
         f"{_who(pid, players)} {'out' if out else 'doubtful'}: the plan's own re-pick"
         f" {' and '.join(said)}."
