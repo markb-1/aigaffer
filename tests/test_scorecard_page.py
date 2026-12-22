@@ -221,6 +221,17 @@ def test_calls_that_changed_the_models_number_stand_apart_from_those_that_agreed
     assert "GW16" in section and "too early" in section.lower() and str(sc.MIN_WEEKS) in section
 
 
+def test_the_page_claims_no_more_than_its_table_and_its_weeks_show():
+    text = full_page(book(split_week(half(1, 10, 20, 100, 400), half(0)), first=16))
+    assert "Some calls only agree" in text
+    assert "is scored once" not in text and "scores are set once" in text
+
+
+def test_a_week_whose_calls_could_not_be_split_is_drawn_without_them():
+    section = minutes_section(scored(calls={**calls(4, 114, 13, 4, 82, 114), "split": None}), first=16)
+    assert "|" not in section and "5 minutes or more" not in section
+
+
 def test_a_kind_of_call_nobody_has_made_has_no_average():
     section = minutes_section(split_week(half(1, 10, 20, 100, 400), half(0)), first=16)
     cells = [c.strip() for c in row(section, "Left it about the same").split("|")[2:-1]]

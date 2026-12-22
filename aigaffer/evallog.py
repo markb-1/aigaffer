@@ -89,10 +89,13 @@ def call_news(
     """What was behind each player's last call: the kind of news, how good its
     source, the day it was said, and FPL's own chance of him playing.
 
+    ``chance`` is as FPL gives it, and is None for a player it has never
+    flagged, which is most of them: that is no doubt about him, not a gap.
+
     ``earlier`` is the news ledger as the run found it. ``carried`` is that the
-    call only repeats it: the same minutes on the same quote. None is not
-    known, which for ``carried`` includes a ledger with nothing in it, since
-    one that could not be read looks the same.
+    call only repeats it: the same minutes on the same quote. None
+    anywhere else is not known, which for ``carried`` includes a ledger with
+    nothing in it, since one that could not be read looks the same.
     """
     kept = {}
     for call in record:

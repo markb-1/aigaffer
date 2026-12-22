@@ -347,7 +347,7 @@ def full_page(book: dict) -> str:
         *_minutes(season, "minutes" in drawn),
         *_every_week(season),
         "### How it is worked out",
-        "Each finished week is scored once, when its points are final. Both sides of every"
+        "Each finished week's scores are set once, when its points are final. Both sides of every"
         " comparison start from the same squad and get the game's automatic substitutions."
         " Everything set against the result was saved before the deadline. A week that can't"
         " be compared fairly is left out and listed above, never guessed.",
@@ -557,7 +557,7 @@ def _split_calls(season: _Season) -> list[str]:
         else ""
     )
     return [
-        "**When the gaffer changed the model's number.** Many calls only agree with the model,"
+        "**When the gaffer changed the model's number.** Some calls only agree with the model,"
         " so the ones that changed it are shown apart. This starts in GW16, the first week the"
         " model's own minutes were saved.",
         _table(

@@ -15,15 +15,18 @@ from aigaffer import evallog, orchestrator, runhealth
 from aigaffer.detailed.snapshot import load_snapshots
 from aigaffer.news_ledger import ledger_path
 from aigaffer.store import Store
-from tests.fixtures import PICKS_PATH, make_client, pipeline_routes
+from tests.fixtures import PICKS_15_IDS, PICKS_PATH, make_client, make_executed, pipeline_routes
 from tests.test_manager_agent import Block, FakeClient, reply, text
 from tests.test_orchestrator import (
     DEADLINE,
+    FH_SQUAD,
+    FH_XI,
     GRANT,
     TOKEN,
     config,
     decided,
     gaffer_cfg,
+    lineup_for,
     stub_gaffer,
     unavailable,
 )
@@ -56,7 +59,7 @@ def run(monkeypatch, tmp_path):
     sent: list[str] = []
     monkeypatch.setattr(orchestrator, "send_report", lambda *args, **_: sent.append(args[2]))
 
-    def one(decide=decided, mode="deadline", now: datetime = BEFORE, name="run", routes=None, ledger=None, **kwargs):
+    def one(decide=decided, mode="deadline", now: datetime = BEFORE, name="run", routes=None, ledger=None, entered=None, **kwargs):
         sent.clear()
         root = tmp_path / name
         root.mkdir(exist_ok=True)
@@ -69,8 +72,11 @@ def run(monkeypatch, tmp_path):
             gaffer, cfg = None, config(state_dir=root / "state", **phone)
         else:
             gaffer, cfg = stub_gaffer(monkeypatch, decide), gaffer_cfg(root, **phone)
+        store = Store(root / "aigaffer.db")
+        if entered is not None:
+            store.save_executed(entered)
         report = orchestrator.run_pipeline(
-            cfg, make_client(routes or pipeline_routes()), Store(root / "aigaffer.db"), mode,
+            cfg, make_client(routes or pipeline_routes()), store, mode,
             now=now, **kwargs,
         )
         return Ran(root, report, list(sent), gaffer)
@@ -317,22 +323,44 @@ def test_a_call_he_never_re_solved_on_has_no_eleven_to_undo(run):
     assert kept["top_after_calls"] is None
 
 
-def test_the_eleven_is_picked_again_with_one_call_undone(run):
-    out = run(decide=lambda c: replace(with_news(c), plan=c.solve0.choice)).eval
-    assert out["calls"][str(GRANT)]["flips_eleven"] in (True, False)
+def starter_ruled_out(consult, fifteen=None, chip="none"):
+    """The solver's own plan kept, and one of its outfield starters called to
+    nothing, which benches him."""
+    plan = consult.solve0.choice
+    team = plan if fifteen is None else replace(plan, squad=fifteen)
+    starter = lineup_for(team, consult.inputs, consult.projections).xi[-1]
+    _, adjusted = consult.resolver({starter: 0.0})
+    calls = [call(starter, 0.0)]
+    return replace(
+        decided(consult, plan=plan, chip=chip), projections=adjusted, adjustments=calls, record=calls,
+        lineup=lineup_for(plan, consult.inputs, adjusted),
+    )
 
 
-def test_the_eleven_that_is_picked_again_is_the_free_hits(run, free_hit_pick, monkeypatch):
-    asked = []
-    real = orchestrator.flips_eleven
-    monkeypatch.setattr(orchestrator, "flips_eleven", lambda gw, fifteen, *a: (asked.append(sorted(fifteen)), real(gw, fifteen, *a))[1])
+def test_a_call_that_benched_a_starter_is_told_from_one_that_did_not(run):
+    log = run(decide=starter_ruled_out).eval
+    (called, kept), = log["calls"].items()
+    assert int(called) in log["decided"]["bench"]
+    assert kept["flips_eleven"] is True
 
-    def played(consult):
-        return replace(with_news(consult), plan=consult.solve0.choice, chip="free_hit")
 
-    log = run(decide=played).eval
-    assert log["decided"]["fh"] == sorted(FREE_HIT_SQUAD) and asked == [sorted(FREE_HIT_SQUAD)]
-    assert log["calls"][str(GRANT)]["flips_eleven"] in (True, False)
+def test_the_eleven_that_is_picked_again_is_the_free_hits(run, free_hit_pick):
+    log = run(decide=lambda c: starter_ruled_out(c, FREE_HIT_SQUAD, "free_hit")).eval
+    (called, kept), = log["calls"].items()
+    assert log["decided"]["fh"] == sorted(FREE_HIT_SQUAD) and int(called) in log["decided"]["bench"]
+    assert kept["flips_eleven"] is True
+
+
+def test_no_call_could_have_changed_a_free_hit_he_entered_himself(run):
+    entered = make_executed(
+        chip="free_hit", transfers_in=[], transfers_out=[], squad_after=sorted(PICKS_15_IDS), bank_after=28,
+        ft_after=1, buy_prices={}, sell_prices={}, freehit_squad=FH_SQUAD, freehit_xi=FH_XI,
+        arrival_status=dict.fromkeys((9, 10, 12, 17, 18), "a"),
+    )
+    log = run(decide=with_news, entered=entered).eval
+    assert log["decided"]["fh"] == sorted(FH_SQUAD) and GRANT in FH_XI
+    assert log["calls"][str(GRANT)]["used"] == 20.0
+    assert log["calls"][str(GRANT)]["flips_eleven"] is None
 
 
 def test_the_plan_the_solver_ranked_first_after_his_calls_is_named(run):

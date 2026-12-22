@@ -711,8 +711,9 @@ BOOK = "scorecard.json"
 # different counts would be a conflict over nothing. The committed file says
 # only which weeks are scored, so the same weeks are the same bytes.
 TRIES = "scorecard-tries.json"
-# A change to what a week records is a new version: the file is then built
-# again from the stored records, which are all still there.
+# A new version builds the whole file again from the stored records. It is for a
+# change to what is already in a week. Something added to a week keeps the
+# version, and is filled in where it can be (:func:`_with_split`).
 VERSION = 1
 # The file's path in the repository, for the other scheduler's copy of it.
 BOOK_IN_REPO = f"state/{EVAL_DIR}/{BOOK}"
@@ -901,7 +902,21 @@ def _wants_scoring(week: dict | None) -> bool:
     if week is None:
         return True
     calls = week.get("calls")
-    return bool(calls and calls["model_n"] and "split" not in calls)
+    return bool(calls and calls.get("model_n") and "split" not in calls)
+
+
+def _with_split(week: dict, again: dict) -> dict:
+    """``week`` as it stands, with the split from scoring it ``again`` and not
+    one other thing. None when that scoring was not of the same calls, which
+    settles it: such a week is not asked for a third time."""
+    calls = week["calls"]
+    split = (again.get("calls") or {}).get("split")
+    if split is not None:
+        for total, part in (("model_n", "n"), ("own", "own"), ("model", "model")):
+            if round(sum(half[part] for half in split.values()), 1) != calls[total]:
+                split = None
+                break
+    return {**week, "calls": {**calls, "split": split}}
 
 
 def _next_due(
@@ -941,7 +956,9 @@ def _score_due(records: "_Records", book: dict, tries: dict[str, int]) -> int:
             print(STOPPED.format(gw=gw, reason=type(error).__name__))
             return scored
         try:
-            book["weeks"][key] = score_week(answers) if answers else _not_entered()
+            week = score_week(answers) if answers else _not_entered()
+            before = book["weeks"].get(key)
+            book["weeks"][key] = week if before is None else _with_split(before, week)
         except Exception as error:
             tries[key] = tries.get(key, 0) + 1
             print(UNSCORED.format(gw=gw, reason=type(error).__name__))

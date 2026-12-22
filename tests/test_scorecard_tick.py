@@ -198,6 +198,46 @@ def test_a_week_scored_before_the_calls_were_split_is_scored_once_more(world):
     assert again.asked == [("bootstrap",)]
 
 
+def test_scoring_a_week_again_changes_nothing_but_the_split(world):
+    called(world, 2)
+    world.tick(Api())
+    whole = world.book
+    as_older_code_left(world, 2)
+    # Another captain and another average since: the row must not hear of it.
+    world.advise(2, when=deadline(2) - timedelta(hours=1), captain=13, vice=12, model_minutes={"12": 70.0},
+                 adjustments=[{"player_id": 12, "expected_minutes": 80.0, "reason": "r"}])
+    api = Api()
+    api.live = lambda gw: {pid: LiveStats(minutes=90, total_points=2 + gw * (pid == 10) + (pid == 2)) for pid in POSITIONS}
+    world.tick(api)
+    assert world.book == whole
+
+
+@pytest.mark.parametrize("minutes, model", [(80.0, None), (50.0, {"12": 70.0})], ids=["none", "of-other-calls"])
+def test_a_split_that_is_not_of_the_calls_scored_is_none_and_not_asked_for_again(world, minutes, model):
+    called(world, 2)
+    world.tick(Api())
+    as_older_code_left(world, 2)
+    before = world.book["weeks"]["2"]
+    changes = {} if model is None else {"model_minutes": model}
+    world.advise(2, when=deadline(2) - timedelta(hours=1),
+                 adjustments=[{"player_id": 12, "expected_minutes": minutes, "reason": "r"}], **changes)
+    world.tick(Api())
+    after = world.book["weeks"]["2"]
+    assert after["calls"].pop("split") is None and after == before
+    again = Api()
+    world.tick(again)
+    assert again.asked == [("bootstrap",)]
+
+
+def test_a_damaged_row_does_not_stop_the_weeks_after_it(world):
+    world.tick(Api(finals=2))
+    book = world.book
+    book["weeks"]["1"]["calls"] = {"n": 1}
+    world.path.write_text(sc._book_text(book), encoding="utf-8")
+    world.tick(Api(finals=3))
+    assert "3" in world.book["weeks"]
+
+
 def test_a_week_that_cannot_be_scored_again_stays_as_it_was(world):
     called(world, 2)
     world.tick(Api())
