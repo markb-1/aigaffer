@@ -69,6 +69,7 @@ seen. The solve holds the entered moves still in week 1, and every document
 says what squad it is working from.
 """
 
+import json
 import os
 from time import monotonic
 from collections import defaultdict
@@ -77,7 +78,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import httpx
 
@@ -152,7 +153,13 @@ from aigaffer.evallog import team as eval_team
 from aigaffer.executed import Executed, apply_executed
 from aigaffer.fielding import entered_free_hit as _entered_free_hit
 from aigaffer.fielding import fielded_lineup as _fielded_lineup
-from aigaffer.layout import detailed_path, link_detailed, write_verdict
+from aigaffer.layout import (
+    detailed_path,
+    link_detailed,
+    replace_section,
+    verdict_path,
+    write_verdict,
+)
 from aigaffer.ledger import Observation, observe, selling_price
 from aigaffer.news_ledger import (
     SEARCH_BUDGET,
@@ -232,7 +239,8 @@ from aigaffer.solver.plans import (
 )
 from aigaffer.store import Store
 
-if TYPE_CHECKING:  # imported inside _consult and nowhere else at module scope
+if TYPE_CHECKING:  # imported inside a function and nowhere else at module scope
+    from aigaffer.bets import Bets
     from aigaffer.manager.agent import ManagerDecision
 
 DEADLINE_MODE, SCOUT_MODE, REMINDER_MODE = "deadline", "scout", "reminder"
@@ -375,6 +383,11 @@ REASONS_SKIPPED = "detailed: reasons skipped ({reason})"
 # Said when the README's standing line could not be fetched or written; the
 # report is already saved and the run goes on, the reason an error's class name.
 STANDING_SKIPPED = "readme: standing skipped ({reason})"
+# The biggest bets (:mod:`aigaffer.bets`): what they cost the run, and what the
+# log says when they, or the gaffer's lines on them, could not be had.
+BETS_WEIGHED = "bets: {shown} shown, {left} left out, {seconds:.0f}s"
+BETS_SKIPPED = "bets: skipped ({reason})"
+BETS_LINES_SKIPPED = "bets: the gaffer's lines skipped ({reason})"
 
 # The reason a manager whose own module would not import is withheld under.
 # There is no decision to label and the class name already went to stdout;
@@ -736,11 +749,13 @@ def run_pipeline(
     # The proofs of every solve the gaffer asks for, beside the first: the
     # decision's plan is proven by whichever of them produced it, if any.
     proofs: list[Proof] = []
+    # And the solves themselves, for the biggest bets to find his plan's board.
+    solves: list[SolveResult] = [solved]
     gaffer = _consult(
         cfg, effective, solved, projections, xmins, prices, strengths=strengths,
         mode=mode, today=clock.date(), now=clock, news=news,
         last_week=review_lessons(store, effective.event.id),
-        table=table, continuity=earlier, proofs=proofs,
+        table=table, continuity=earlier, proofs=proofs, solves=solves,
     )
     # A decision whose plan was built for a chip this week it does not play
     # is re-planned, once, if the conversation could not (C2/C7).
@@ -776,6 +791,7 @@ def run_pipeline(
         event.id, costed, choice, chip, executed, solved, gaffer, lineup,
         effective.players, calendar,
     )
+    told = _biggest_bets(mode, gaffer, solves, choice, chip, effective, run_started)
     # The player rows, built once, here, on the projections the decision was
     # costed on, and handed to the report, the digest and the snapshot alike:
     # the card on the phone and the snapshot's Week plan then read numbers
@@ -859,6 +875,7 @@ def run_pipeline(
         wildcard=solved.wildcard.record() if solved.wildcard is not None else None,
         still=still,
         checks=[check.text for check in checks],
+        bets=None if told is None else told.section,
     )
     # Asked for, and not there at all. Not the same as the kill switch, no key
     # or a draft — those are choices, and the invariant is that they render
@@ -974,6 +991,8 @@ def run_pipeline(
         decision["chip_rule"] = gaffer.chip_rule
     if checks:
         decision["checks"] = [check.record() for check in checks]
+    if told is not None:
+        decision["bets"] = told.record
     if gaffer is not None:
         # Both halves of the record go in, superseded entries and all: the ones
         # a re-solve spent, and the ones he only wrote down. This is what
@@ -1097,7 +1116,7 @@ def run_pipeline(
             try:
                 _write_detailed(
                     cfg, event, mode,
-                    _run_snapshot(
+                    ({} if told is None else {"bets": told.for_him}) | _run_snapshot(
                         cfg, mode, clock, effective, solved, gaffer,
                         choice, costed, rows, calendar, chip, decision,
                         freehit_squad, freehit_xi,
@@ -1144,6 +1163,7 @@ def run_pipeline(
             cards=cards,
             continuity=said,
             still=still,
+            bets=None if told is None else told.phone,
         )
         # The two lines the report carries that the renderer cannot know
         # about ride the digest too, under the same conditions: the accident
@@ -1171,7 +1191,9 @@ def run_pipeline(
     # "unavailable" in his slots; this rewrites it with his words, or leaves
     # it as it is. Only a week he decided has words of his to ask for.
     if detailed and gaffer is not None and gaffer.source == BY_MANAGER:
-        _add_reasons(cfg, event, mode, gaffer)
+        reasons = _add_reasons(cfg, event, mode, gaffer)
+        if told is not None and reasons is not None:
+            _add_against(cfg, event, mode, told, reasons)
         # And the same record with what the reasons cost.
         if logged is not None:
             _relog_health(cfg, event, logged, gaffer, run_started)
@@ -2594,6 +2616,7 @@ def _consult(
     table: list[TeamRow] | None = None,
     continuity: Continuity | None = None,
     proofs: list[Proof] | None = None,
+    solves: list[SolveResult] | None = None,
 ) -> "ManagerDecision | None":
     """Put the week to the manager, and come back with the week to enter.
 
@@ -2633,7 +2656,7 @@ def _consult(
     when the proof can finish inside his budget: a re-solve he asks for late
     is the sweep alone, so the proof can never lengthen his worst case. The
     proofs go into ``proofs``, when given, for the record to find the one
-    behind the plan he finalizes.
+    behind the plan he finalizes, and the re-solves into ``solves``.
     """
     if solved.draft_mode or not cfg.manager_enabled:
         return None
@@ -2707,6 +2730,8 @@ def _consult(
         )
         if proofs is not None and again.proof is not None:
             proofs.append(again.proof)
+        if solves is not None:
+            solves.append(again)
         return again, adjusted
 
     budget = SEARCH_BUDGET.get(mode) if mode is not None else None
@@ -3690,6 +3715,100 @@ def _checks(
         return []
 
 
+class Told(NamedTuple):
+    """The biggest bets, made ready before anything is sent: the report's
+    section, the phone's lines, the record, and the record with the words the
+    gaffer is shown for each (``says``)."""
+
+    bets: "Bets"
+    names: dict[int, str]
+    section: str | None
+    phone: list[str]
+    record: dict
+    for_him: dict
+
+
+def _biggest_bets(
+    mode: str,
+    gaffer: "ManagerDecision | None",
+    solves: list[SolveResult],
+    choice: Plan,
+    chip: str,
+    inputs: PipelineInputs,
+    run_started: float,
+) -> Told | None:
+    """The decided plan's biggest bets (:mod:`aigaffer.bets`), or None.
+
+    Only for a scout or deadline report the gaffer decided, on a plan whose net
+    is this week's. ``solves`` is the first solve and each of his re-solves, in
+    order: a plan in none of them is a re-plan, which after a re-solve may be from
+    an earlier board and is priced again. Never raises, and builds every word
+    here, so that a failure costs the section and nothing after it.
+
+    Imported here because the module reads the what-if's margins, and the
+    what-if imports this one.
+    """
+    if mode not in (SCOUT_MODE, DEADLINE_MODE) or gaffer is None or gaffer.source != BY_MANAGER:
+        return None
+    if choice.path is None or not net_is_current(choice, chip, inputs.executed):
+        return None
+    try:
+        from aigaffer.bets import RUN_CUTOFF_SECONDS, find_bets, says
+
+        home = next((s for s in solves if any(plan is choice for plan in s.plans)), None)
+        board = gaffer.board
+        if board is None:
+            board = (home or solves[0]).board
+        if board is None:
+            return None
+        final = next((s for s in solves if s.board is board), None)
+        first = solves[0]
+        found = find_bets(
+            choice, board, chip=chip,
+            priced_here=len(solves) == 1 if home is None else home.board is board,
+            wildcard=None if final is None else final.wildcard,
+            entered=inputs.executed is not None and inputs.executed.chip == chip,
+            end_by=run_started + RUN_CUTOFF_SECONDS,
+            panel=first.wildcard if final is not first and gaffer.adjustments else None,
+        )
+        if found is None:
+            return None
+        print(BETS_WEIGHED.format(
+            shown=len(found.bets), left=len(found.left_out), seconds=found.seconds
+        ))
+        names = {pid: player.web_name for pid, player in inputs.players.items()}
+        record = json.loads(json.dumps(found.record()))
+        for_him = {**record, "bets": [
+            {**kept, "says": says(bet, names), "men": [*bet.keep, *bet.buy]}
+            for kept, bet in zip(record["bets"], found.bets)
+        ]}
+        return Told(found, names, found.section(names), found.phone(names), record, for_him)
+    except Exception as error:  # the bets, not the week
+        print(BETS_SKIPPED.format(reason=type(error).__name__))
+        return None
+
+
+def _add_against(
+    cfg: Config, event: Event, mode: str, told: Told, reasons: dict
+) -> None:
+    """Put the gaffer's line against each bet into the week's report, which
+    was saved with the numbers before the phone. Only that section changes,
+    and each file is swapped whole: a failure leaves the numbers as they were."""
+    try:
+        against = {item["id"]: item["against"] for item in reasons.get("bets") or []}
+        if not against or told.section is None:
+            return
+        fresh = told.bets.section(told.names, against)
+        for path in (
+            verdict_path(cfg.state_dir.parent, event.id),
+            cfg.state_dir / "reports" / f"gw{event.id}-{mode}.md",
+        ):
+            if not replace_section(path, told.section, fresh):
+                print(BETS_LINES_SKIPPED.format(reason=f"no section in {path.name}"))
+    except Exception as error:  # his lines, not the numbers
+        print(BETS_LINES_SKIPPED.format(reason=type(error).__name__))
+
+
 def _chip_baseline(plans: list[Plan], choice: Plan) -> Plan:
     """The plan the chip numbers are measured against.
 
@@ -4108,9 +4227,11 @@ def _render_detailed_report(cfg: Config, event: Event) -> None:
     link_detailed(root, event.id)
 
 
-def _add_reasons(cfg: Config, event: Event, mode: str, gaffer: "ManagerDecision") -> None:
+def _add_reasons(
+    cfg: Config, event: Event, mode: str, gaffer: "ManagerDecision"
+) -> dict | None:
     """Ask the gaffer for his reasons and write them into this run's snapshot
-    and the gameweek's detailed report.
+    and the gameweek's detailed report; the reasons, or None without any.
 
     After the phone, so a slow conversation — two requests of up to three
     minutes each — never holds up the owner's message. The snapshot is read
@@ -4132,16 +4253,18 @@ def _add_reasons(cfg: Config, event: Event, mode: str, gaffer: "ManagerDecision"
         from aigaffer.manager.detailed_writer import ReasonsUnavailable, write_reasons
     except Exception as error:  # a broken install costs the prose, not the week
         print(REASONS_SKIPPED.format(reason=type(error).__name__))
-        return
+        return None
+    reasons = None
     try:
         snapshot = next(s for s in load_snapshots(cfg.state_dir, event.id) if s["mode"] == mode)
-        snapshot["reasons"] = write_reasons(cfg, snapshot)
+        reasons = snapshot["reasons"] = write_reasons(cfg, snapshot)
         write_snapshot(cfg.state_dir, event.id, mode, snapshot)
         _render_detailed_report(cfg, event)
     except ReasonsUnavailable as error:
         print(REASONS_SKIPPED.format(reason=error))
     except Exception as error:  # the gaffer's words are a luxury here too
         print(REASONS_SKIPPED.format(reason=type(error).__name__))
+    return reasons
 
 
 def _write_report(cfg: Config, event_id: int, mode: str, report: str) -> None:

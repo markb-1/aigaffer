@@ -69,6 +69,7 @@ MAX_REQUESTS = 2
 TRANSFER_WORDS = 60
 SKIPPED_WORDS = 40
 PROSE_WORDS = 80
+AGAINST_WORDS = 30
 
 SYSTEM_PROMPT = (
     "You are the gaffer of a Fantasy Premier League team. Your decision for"
@@ -135,6 +136,23 @@ TOOLS = [
     }
 ]
 
+# Asked for only when the run weighed its biggest bets (:mod:`aigaffer.bets`).
+BETS_PROMPT = (
+    " The briefing also lists your biggest bets, each already weighed: its number"
+    " and its close or clear are final. For each, give the best case against it"
+    f" in one plain sentence of {AGAINST_WORDS} words at most, by its id: the"
+    " fixtures, form, minutes or news that would make it wrong. Use only facts in"
+    " the briefing, and do not repeat the number or the verdict."
+)
+_BETS_SLOT = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {"id": {"type": "string"}, "against": _REASON},
+        "required": ["id", "against"],
+    },
+}
+
 ASK = f"Call {ANSWER} now with your reasons — no more discussion."
 
 # Hiding behind the numbers instead of owning them: "the projection says",
@@ -168,7 +186,9 @@ def validate_reasons(args: dict, snapshot: dict) -> dict:
     """
     if not isinstance(args, dict):
         args = {}
+    bets = {"bets": _against(args.get("bets"), snapshot)} if _bets(snapshot) else {}
     return {
+        **bets,
         "transfers": _about("transfers", _transfers, args.get("transfers"), snapshot),
         "captain": _about("captain", _prose, args.get("captain"), "captain", PROSE_WORDS),
         "chips": _about("chips", _chips, args.get("chips"), snapshot),
@@ -336,6 +356,30 @@ def _skipped(items: Any, snapshot: dict) -> list[dict]:
     return [{"id": pid, "reason": reasons[pid]} for pid in ids if pid in reasons]
 
 
+def _bets(snapshot: dict) -> list[dict]:
+    """The run's biggest bets, as its snapshot keeps them; most have none."""
+    return (snapshot.get("bets") or {}).get("bets") or []
+
+
+def _against(items: Any, snapshot: dict) -> list[dict]:
+    """The lines against each bet that hold up, in the bets' order. Never a
+    ToolError, as :func:`_skipped` is not: a bad line is that bet's loss alone."""
+    ids = {str(bet["id"]): bet["id"] for bet in _bets(snapshot)}
+    lines: dict[Any, str] = {}
+    for item in items if isinstance(items, list) else []:
+        key = ids.get(str(item.get("id"))) if isinstance(item, dict) else None
+        if key is None or key in lines:
+            continue
+        try:
+            text = _prose(item.get("against"), "against", AGAINST_WORDS)
+        except ToolError:
+            continue
+        text = re.sub(r"^against:\s*", "", text, flags=re.IGNORECASE)
+        if text:
+            lines[key] = text if text[-1] in ".!?" else f"{text}."
+    return [{"id": key, "against": lines[key]} for key in ids.values() if key in lines]
+
+
 # --- the briefing ----------------------------------------------------------------
 
 
@@ -430,7 +474,36 @@ def reasons_briefing(snapshot: dict) -> str:
     if snapshot.get("calendar"):
         lines.append("Calendar:")
         lines += [f"- {line}" for line in snapshot["calendar"]]
+    if _bets(snapshot):
+        lines += _bets_briefing(snapshot)
     return "\n".join(lines)
+
+
+def _bets_briefing(snapshot: dict) -> list[str]:
+    """Each bet with its number and the facts a case against it can rest on:
+    the men it turns on, their clubs' places and last results."""
+    players = snapshot["players"]
+    lines = ["", f"## Your biggest bets (one line against each, by id; {AGAINST_WORDS} words at most)"]
+    men: list[int] = []
+    for bet in _bets(snapshot):
+        lines.append(f"- id {bet['id']}: {bet['says']}")
+        men += [bet["id"]] if bet["kind"] == "buy" else []
+        men += bet.get("men") or []
+    men = [pid for pid in dict.fromkeys(men) if pid in players]
+    if men:
+        lines += ["", "The men they turn on:", *(_player_line(snapshot, pid) for pid in men)]
+    clubs = {players[pid]["c"] for pid in men}
+    clubs |= {opponent for pid in men for games in players[pid]["f"].values() for opponent, _ in games}
+    rows = [row for row in (snapshot.get("table") or {}).get("rows") or [] if row["c"] in clubs]
+    if rows:
+        lines += ["", "Their clubs and opponents (league place; last results, oldest first):"]
+        lines += [_club_line(row) for row in rows]
+    return lines
+
+
+def _club_line(row: dict) -> str:
+    last = ", ".join(f"{won} {gf}-{ga} {opp}({where})" for won, gf, ga, opp, where in row["l5"])
+    return f"- {row['c']} ({row['cf']}): {row['pos']}; {last or 'nothing played'}"
 
 
 def _names(snapshot: dict, pids: list[int]) -> str:
@@ -482,6 +555,16 @@ def write_reasons(cfg: Config, snapshot: dict, client: Any = None) -> dict:
         return conversation.run()
     except anthropic.AnthropicError as error:
         raise ReasonsUnavailable(type(error).__name__) from error
+
+
+def _tools(snapshot: dict) -> list[dict]:
+    """The answer tool, with an optional slot for the bets when there are any."""
+    if not _bets(snapshot):
+        return TOOLS
+    [tool] = TOOLS
+    schema = tool["input_schema"]
+    slots = {**schema["properties"], "bets": _BETS_SLOT}
+    return [{**tool, "input_schema": {**schema, "properties": slots}}]
 
 
 class _Conversation:
@@ -567,8 +650,8 @@ class _Conversation:
             "model": self.cfg.manager_model,
             "max_tokens": MAX_TOKENS,
             "output_config": EFFORT,
-            "system": [_cached(SYSTEM_PROMPT)],
-            "tools": TOOLS,
+            "system": [_cached(SYSTEM_PROMPT + (BETS_PROMPT if _bets(self.snapshot) else ""))],
+            "tools": _tools(self.snapshot),
             "messages": messages,
         }
 

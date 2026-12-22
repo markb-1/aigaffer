@@ -364,6 +364,7 @@ def render_report(
     wildcard: dict | None = None,
     still: str | None = None,
     checks: list[str] | None = None,
+    bets: str | None = None,
 ) -> str:
     """The whole report as one markdown string. Pure; no I/O.
 
@@ -421,6 +422,9 @@ def render_report(
     the gaffer's view — or where it would be, with no gaffer — because they
     are read against the decision just explained. None or empty adds nothing.
 
+    ``bets`` is the plan's biggest bets (:mod:`aigaffer.bets`), a whole section
+    already worded, straight after the gaffer's view. None adds nothing.
+
     A chosen plan whose net and path assumed a different chip this week from
     the one played (:func:`net_is_current`) never shows them: its candidate
     row says the net was not re-planned, the road ahead says the same of the
@@ -452,6 +456,7 @@ def render_report(
         *([] if action.do_this is None else [action.do_this]),
         _recommendation(choice, players, clubs, cards=cards, chip=chip),
         *([] if gaffer is None else [_gaffer(gaffer, players)]),
+        *([] if bets is None else [bets]),
         *([_checks(checks)] if checks else []),
         _team_sheet(lineup, players, projections, free_hit),
         _candidates(
@@ -656,6 +661,7 @@ def render_digest(
     cards: CardInputs | None = None,
     continuity: str | None = None,
     still: str | None = None,
+    bets: list[str] | None = None,
 ) -> str:
     """The report as the phone gets it. Pure; no I/O.
 
@@ -675,6 +681,8 @@ def render_digest(
     ``cards`` is the transfer cards' input, as :func:`render_report` takes it:
     under the recommendation each move gets its card. None prints the bullets.
     ``continuity`` opens the checklist, as it does the full report's.
+    ``bets`` are the close calls among the plan's biggest bets
+    (:mod:`aigaffer.bets`), a line each above the pointer; none, no lines.
 
     Straight after the checklist it carries the whole eleven and the bench
     (:func:`phone_lineup`), because the full report that holds them is on
@@ -720,6 +728,8 @@ def render_digest(
     sections.append(_recommendation(choice, players, clubs, cards=cards, chip=chip))
     if gaffer is not None:
         sections.append(_gaffer_digest(gaffer))
+    if bets:
+        sections.append("\n".join(bets))
     sections.append(FULL_REPORT_POINTER.format(gw=event.id))
     return "\n\n".join(sections) + "\n"
 

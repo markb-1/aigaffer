@@ -361,6 +361,26 @@ detailed report: for each transfer, the captain, the chip, the plan over the
 others, and each player passed over. If that fails,
 those slots say "reason unavailable" and nothing else is lost.
 
+**Biggest bets.** Once a scout or deadline plan is final, the bot challenges it
+(`aigaffer/bets.py`). It takes this week's chip and the three buys the plan
+counts on for the most points. Each buy is tested by solving the same window
+again without him, and the chip by the best plan that does not play it this
+week. The report says what each is worth, whether it is close or clear, and
+what the plan would be without him.
+
+- A buy is **close** when taking 10% off his points in the plan would wipe out
+  what he adds. A chip is close inside a margin: 8 points for a Wildcard and 4
+  for the others. The 4 for a Bench Boost or Triple Captain is a first guess.
+- A solve that ran out of time is never called clear. The bet is close "at
+  most" or "not settled".
+- The gaffer adds one line against each bet after the phone message has gone.
+  He sees the numbers and cannot change them, the plan or the verdict.
+- The bets get five minutes at most and must end by minute 20 of the run. If
+  anything goes wrong the report goes out without them.
+
+The phone gets the close ones only, two at most. The run's record keeps every
+gap, so the 10% rule can be judged later.
+
 **The earlier call.** A run is shown what the last run of the same gameweek
 decided, and why. If it decides something else it has to say so in a line the
 report opens with: *Changed from Tuesday's early look: now roll, because …*. If
