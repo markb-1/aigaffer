@@ -27,6 +27,7 @@ from pathlib import Path
 from aigaffer.data.models import Event, Player
 from aigaffer.fielding import fielded_lineup
 from aigaffer.model.xp import PlayerProjection
+from aigaffer.news_ledger import Entry
 from aigaffer.solver.lineup import Lineup, attacking_evs, pick_lineup
 from aigaffer.solver.multiweek import FREE_HIT
 from aigaffer.solver.optimizer import Plan
@@ -82,6 +83,72 @@ def minute_calls(
     }
 
 
+def call_news(
+    record: Iterable[dict], players: dict[int, Player], earlier: dict[int, Entry]
+) -> dict[str, dict]:
+    """What was behind each player's last call: the kind of news, how good its
+    source, the day it was said, and FPL's own chance of him playing.
+
+    ``chance`` is as FPL gives it, and is None for a player it has never
+    flagged, which is most of them: that is no doubt about him, not a gap.
+
+    ``earlier`` is the news ledger as the run found it. ``carried`` is that the
+    call only repeats it: the same minutes on the same quote. None
+    anywhere else is not known, which for ``carried`` includes a ledger with
+    nothing in it, since one that could not be read looks the same.
+    """
+    kept = {}
+    for call in record:
+        pid, quoted = call["player_id"], call.get("quote_date")
+        player, before = players.get(pid), earlier.get(pid)
+        carried = None
+        if quoted is not None and earlier:
+            carried = before is not None and (before.expected_minutes, before.quote_date) == (
+                call["expected_minutes"], quoted,
+            )
+        kept[str(pid)] = {
+            "category": call.get("category"),
+            "tier": call.get("tier"),
+            "quote_date": quoted,
+            "chance": None if player is None else player.chance_of_playing_next_round,
+            "carried": carried,
+        }
+    return kept
+
+
+def flips_eleven(
+    gw: int,
+    fifteen: Iterable[int],
+    players: dict[int, Player],
+    costed: dict[int, PlayerProjection],
+    model: dict[int, PlayerProjection],
+    applied: Iterable[dict],
+) -> dict[str, bool]:
+    """For each call the decision was costed on: with that call alone undone,
+    would the eleven picked from this same ``fifteen`` have been another?
+
+    It says nothing about the plan. A call that got a man sold is False here,
+    because he is not in the fifteen to be picked or left out.
+    """
+    squad = list(fifteen)
+    positions = {pid: players[pid].element_type for pid in squad}
+
+    def eleven(projections: dict[int, PlayerProjection]) -> set[int]:
+        points = {
+            pid: projections[pid].per_gw.get(gw, 0.0) for pid in squad if pid in projections
+        }
+        return set(pick_lineup(squad, positions, points).xi)
+
+    picked = eleven(costed)
+    flips = {}
+    for pid in {entry["player_id"] for entry in applied}:
+        undone = {other: xp for other, xp in costed.items() if other != pid}
+        if pid in model:
+            undone[pid] = model[pid]
+        flips[str(pid)] = pid in squad and eleven(undone) != picked
+    return flips
+
+
 def lined_up(chip: str | None, lineup: Lineup, freehit: Iterable[int] | None) -> dict:
     """A team sheet: the chip, the armbands, the bench in substitution order,
     and on a free hit the temporary fifteen they all belong to."""
@@ -126,6 +193,7 @@ def build_eval(
     planner: dict,
     decided: dict,
     health: dict,
+    top_after_calls: int | None = None,
 ) -> dict:
     """The run, as one JSON-ready dict.
 
@@ -134,7 +202,8 @@ def build_eval(
     decision was made on. That is the plan's team sheet and not the gaffer's:
     he may overrule its armbands or decline its chip, so what was actually sent
     is ``decided``. ``planner`` is what the solver chose on the model's own
-    minutes, before he was asked.
+    minutes, before he was asked, and ``top_after_calls`` the plan it ranked
+    first when he last re-solved, None when he never did.
 
     ``pool`` is the snapshot's players, ``clock`` the run's and ``stamp`` the
     same time as the snapshot writes it. A record over :data:`MAX_BYTES` keeps
@@ -159,6 +228,7 @@ def build_eval(
             for pid, plan in sorted(plans.items())
         },
         "planner": planner,
+        "top_after_calls": top_after_calls,
         "decided": decided,
         "health": health,
     }

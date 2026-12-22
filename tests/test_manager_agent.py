@@ -823,6 +823,21 @@ def test_the_decision_carries_the_plan_registry():
     assert decision.registry[3] is decision.plan
 
 
+def test_the_decision_names_the_last_re_solves_first_plan():
+    answers = iter([SOLVE1, replace(SOLVE1, choice=FRESH_HIT)])
+    twice = [reply(use("resolve", {})), reply(use("resolve", {}))]
+    _, decision = converse(
+        [*twice, reply(use("finalize_decision", finalize(plan_id=0)))],
+        lambda overrides: (next(answers), XP_AFTER),
+    )
+    assert decision.solver_top is FRESH_HIT and decision.plan is SWAP
+
+
+def test_with_no_re_solve_there_is_no_plan_after_his_calls():
+    _, decision = converse([reply(use("finalize_decision", finalize()))])
+    assert decision.solver_top is None
+
+
 def test_a_fallback_carries_the_solvers_shortlist_as_its_registry():
     # The fallback is the solver's own week, chosen from the shortlist the
     # briefing printed — so that is the registry, even after a re-solve that

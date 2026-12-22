@@ -377,9 +377,26 @@ def test_the_last_call_on_a_player_is_the_one_scored():
     # His misses: 10 and 10. Everyone at 90: 0 and 40. The model, on 12: 20.
     assert scored["calls"] == {
         "n": 2, "miss": 20.0, "ninety": 40.0, "model_n": 1, "model": 20.0, "own": 10.0,
+        "split": {
+            "moved": {"n": 1, "own": 10.0, "model": 20.0, "own_sq": 100.0, "model_sq": 400.0},
+            "agreed": {"n": 0, "own": 0.0, "model": 0.0, "own_sq": 0.0, "model_sq": 0.0},
+        },
     }
     assert scored["diff"]["minutes_ninety"] == 10.0
     assert scored["diff"]["minutes_model"] == 10.0
+
+
+def test_a_call_moves_the_model_at_five_minutes_and_agrees_with_it_under_that():
+    calls = [call(12, 75.0), call(13, 65.0), call(14, 74.9)]
+    decision = record(adjustments=calls, model_minutes={"12": 70.0, "13": 70.0, "14": 70.0})
+    split = week(decision, played(p12=(90, 2), p13=(90, 2), p14=(60, 2)))["calls"]["split"]
+    assert (split["moved"]["n"], split["agreed"]["n"]) == (2, 1)
+    assert (split["moved"]["own_sq"], split["moved"]["model_sq"]) == (15.0**2 + 25.0**2, 2 * 20.0**2)
+    assert (split["agreed"]["own_sq"], split["agreed"]["model_sq"]) == (222.0, 100.0)
+
+
+def test_a_week_without_the_models_minutes_is_not_split():
+    assert "split" not in week(record(adjustments=[call(12, 80.0)]))["calls"]
 
 
 def test_a_double_or_blank_gameweek_is_no_test_of_a_minutes_call():

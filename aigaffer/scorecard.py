@@ -90,6 +90,11 @@ REASONS = {
 REBUILDS = (FREE_HIT, WILDCARD)
 
 
+# A minutes call this far from the model's own number changed it; one nearer
+# only agreed with it.
+MOVED_MINUTES = 5.0
+
+
 class Missing(Exception):
     """A measure this week cannot have, for one of :data:`REASONS`."""
 
@@ -500,7 +505,9 @@ class _Advice:
         """The minutes calls the decision was costed on: what they missed by in
         all, beside calling everyone at ninety and, where it was kept, the
         model. One match only: a call is for a match, and a week of two or of
-        none does not test it."""
+        none does not test it. ``split`` has those with the model's minutes in
+        two, the calls that moved its number and the ones that agreed with it,
+        and each side's misses squared beside the misses."""
         called: dict[int, float] = {}
         for entry in self.record.get("adjustments") or []:
             called[entry["player_id"]] = float(entry["expected_minutes"])
@@ -514,6 +521,21 @@ class _Advice:
         def missed(guess: dict[int, float]) -> float:
             return round(sum(abs(guess[pid] - minutes[pid]) for pid in guess), 1)
 
+        def squared(guess: dict[int, float]) -> float:
+            return round(sum((guess[pid] - minutes[pid]) ** 2 for pid in guess), 1)
+
+        def half(pids: set[int]) -> dict:
+            own, theirs = ({pid: guess[pid] for pid in pids} for guess in (called, model))
+            return {
+                "n": len(pids),
+                "own": missed(own),
+                "model": missed(theirs),
+                "own_sq": squared(own),
+                "model_sq": squared(theirs),
+            }
+
+        moved = {pid for pid in model if abs(called[pid] - model[pid]) >= MOVED_MINUTES}
+        split = {"moved": half(moved), "agreed": half(set(model) - moved)}
         return {
             "n": len(called),
             "miss": missed(called),
@@ -521,6 +543,7 @@ class _Advice:
             "model_n": len(model),
             "model": missed(model),
             "own": missed({pid: called[pid] for pid in model}),
+            **({"split": split} if model else {}),
         }
 
     def differs(self) -> list[str] | None:
@@ -688,8 +711,9 @@ BOOK = "scorecard.json"
 # different counts would be a conflict over nothing. The committed file says
 # only which weeks are scored, so the same weeks are the same bytes.
 TRIES = "scorecard-tries.json"
-# A change to what a week records is a new version: the file is then built
-# again from the stored records, which are all still there.
+# A new version builds the whole file again from the stored records. It is for a
+# change to what is already in a week. Something added to a week keeps the
+# version, and is filled in where it can be (:func:`_with_split`).
 VERSION = 1
 # The file's path in the repository, for the other scheduler's copy of it.
 BOOK_IN_REPO = f"state/{EVAL_DIR}/{BOOK}"
@@ -872,6 +896,29 @@ def _finals(bootstrap: Bootstrap) -> list[int]:
     return [event.id for event in bootstrap.events if event.finished and event.data_checked]
 
 
+def _wants_scoring(week: dict | None) -> bool:
+    """Not scored yet, or scored with the model's minutes by code from before
+    the calls were split. Such a week stays as it is until it is scored again."""
+    if week is None:
+        return True
+    calls = week.get("calls")
+    return bool(calls and calls.get("model_n") and "split" not in calls)
+
+
+def _with_split(week: dict, again: dict) -> dict:
+    """``week`` as it stands, with the split from scoring it ``again`` and not
+    one other thing. None when that scoring was not of the same calls, which
+    settles it: such a week is not asked for a third time."""
+    calls = week["calls"]
+    split = (again.get("calls") or {}).get("split")
+    if split is not None:
+        for total, part in (("model_n", "n"), ("own", "own"), ("model", "model")):
+            if round(sum(half[part] for half in split.values()), 1) != calls[total]:
+                split = None
+                break
+    return {**week, "calls": {**calls, "split": split}}
+
+
 def _next_due(
     book: dict, tries: dict[str, int], finals: list[int], seen: set[int]
 ) -> int | None:
@@ -879,7 +926,7 @@ def _next_due(
     due = [
         gw
         for gw in finals
-        if str(gw) not in book["weeks"]
+        if _wants_scoring(book["weeks"].get(str(gw)))
         and gw not in seen
         and tries.get(str(gw), 0) < MAX_TRIES
     ]
@@ -909,7 +956,9 @@ def _score_due(records: "_Records", book: dict, tries: dict[str, int]) -> int:
             print(STOPPED.format(gw=gw, reason=type(error).__name__))
             return scored
         try:
-            book["weeks"][key] = score_week(answers) if answers else _not_entered()
+            week = score_week(answers) if answers else _not_entered()
+            before = book["weeks"].get(key)
+            book["weeks"][key] = week if before is None else _with_split(before, week)
         except Exception as error:
             tries[key] = tries.get(key, 0) + 1
             print(UNSCORED.format(gw=gw, reason=type(error).__name__))

@@ -8,8 +8,19 @@ import pytest
 
 from aigaffer import evallog
 from aigaffer.data.models import Player
-from aigaffer.evallog import MAX_BYTES, TooLarge, build_eval, minute_calls, model_minutes, team, write_eval
+from aigaffer.evallog import (
+    MAX_BYTES,
+    TooLarge,
+    build_eval,
+    call_news,
+    flips_eleven,
+    minute_calls,
+    model_minutes,
+    team,
+    write_eval,
+)
 from aigaffer.model.xp import PlayerProjection
+from aigaffer.news_ledger import Entry
 from aigaffer.solver.lineup import Lineup
 from aigaffer.solver.multiweek import PlannedPath
 from aigaffer.solver.optimizer import Plan
@@ -88,6 +99,77 @@ def test_a_call_made_again_after_the_re_solve_keeps_both_numbers():
 def test_a_call_never_re_solved_on_was_not_used():
     kept = minute_calls(GW, {}, {}, [call(7, 40.0)], applied=[])
     assert kept == {"7": {"model": None, "called": 40.0, "used": None, "xp_model": None}}
+
+
+# --- what was behind a call -------------------------------------------------
+
+
+def found(pid: int, minutes: float, category="rotation", tier=3, quoted="2026-12-18") -> dict:
+    return {**call(pid, minutes), "category": category, "tier": tier, "quote_date": quoted}
+
+
+def known(pid: int, minutes: float, quoted: str) -> Entry:
+    return Entry(
+        player_id=pid, gw=GW, category="nailed", expected_minutes=minutes, tier=2, quote_date=quoted, source=None,
+        note="n", return_gw=None, checked_at=CLOCK.isoformat(), run="scout", fpl={},
+    )
+
+
+def test_a_call_keeps_what_kind_of_news_it_was_and_fpls_chance():
+    doubtful = player(7).model_copy(update={"chance_of_playing_next_round": 75})
+    kept = call_news([found(7, 60.0, tier=1), found(7, 10.0)], {7: doubtful}, {8: known(8, 80.0, "2026-12-14")})
+    assert kept == {
+        "7": {"category": "rotation", "tier": 3, "quote_date": "2026-12-18", "chance": 75, "carried": False}
+    }
+
+
+def test_the_same_minutes_on_the_same_quote_are_carried():
+    before = {7: known(7, 80.0, "2026-12-14"), 8: known(8, 80.0, "2026-12-14"), 9: known(9, 80.0, "2026-12-14")}
+    record = [found(7, 80.0, quoted="2026-12-14"), found(8, 70.0, quoted="2026-12-14"), found(9, 80.0)]
+    kept = call_news(record, {}, before)
+    assert {pid: entry["carried"] for pid, entry in kept.items()} == {"7": True, "8": False, "9": False}
+
+
+def test_what_is_not_known_about_a_call_is_null():
+    kept = call_news([call(7, 40.0)], {}, {7: known(7, 40.0, "2026-12-14")})
+    assert kept == {"7": dict.fromkeys(("category", "tier", "quote_date", "chance", "carried"))}
+
+
+def test_with_no_ledger_to_look_in_nobody_can_say_what_was_carried():
+    assert call_news([found(7, 40.0)], {}, {})["7"]["carried"] is None
+
+
+# --- would the eleven have been another -------------------------------------
+
+FIFTEEN = list(range(1, 16))
+PLAYERS = {pid: player(pid) for pid in range(1, 31)}
+
+
+def worth(**points) -> dict[int, PlayerProjection]:
+    """Everyone at 3 points, and ``p13=0.5`` style changes."""
+    given = {pid: 3.0 for pid in PLAYERS} | {int(k[1:]): v for k, v in points.items()}
+    return {
+        pid: PlayerProjection(player_id=pid, per_gw={GW: xp}, total=xp, attacking_per_gw={GW: xp})
+        for pid, xp in given.items()
+    }
+
+
+def test_a_call_that_benched_a_starter_changes_the_eleven():
+    model, costed = worth(p15=6.0, p14=5.0, p13=5.0), worth(p15=0.5, p14=5.5, p13=5.0)
+    assert flips_eleven(GW, FIFTEEN, PLAYERS, costed, model, [call(15, 10.0), call(14, 90.0)]) == {
+        "15": True, "14": False,
+    }
+
+
+def test_a_call_on_a_man_outside_the_fifteen_cannot_change_its_eleven():
+    model, costed = worth(p20=9.0), worth(p20=0.5)
+    assert flips_eleven(GW, FIFTEEN, PLAYERS, costed, model, [call(20, 10.0)]) == {"20": False}
+
+
+def test_a_man_the_model_had_nothing_on_is_worth_nothing_to_it():
+    costed = worth(p15=6.0)
+    model = {pid: xp for pid, xp in worth().items() if pid != 15}
+    assert flips_eleven(GW, FIFTEEN, PLAYERS, costed, model, [call(15, 90.0)]) == {"15": True}
 
 
 # --- the record -------------------------------------------------------------
