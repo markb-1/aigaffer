@@ -330,6 +330,9 @@ class ManagerDecision:
     # The board the projections in force were solved on (plans.Sweep.board):
     # the orchestrator's re-plan asks it when the conversation could not.
     board: dict | None = None
+    # The plan his last re-solve ranked first, for the evaluation log alone;
+    # None when he never re-solved.
+    solver_top: Plan | None = None
     # The chip rule's part in this decision, when it had one: the chip it
     # bound, whether it played it ("played"), let a decline through on news
     # ("declined_with_news", with the news), or the solver's week played it
@@ -1032,6 +1035,7 @@ class _Conversation:
             registry=dict(self.registry),
             replan_spent=self.replan_spent,
             board=self.board,
+            solver_top=self._solver_top(),
             chip_rule=self.rule_news,
         )
         decision = replace(decision, change_reason=self._kept(args, final, decision))
@@ -1150,6 +1154,7 @@ class _Conversation:
                 change_reason=RULE_REASON,
                 replan_spent=self.replan_spent,
                 board=self.board,
+                solver_top=self._solver_top(),
                 chip_rule={
                     "chip": kind, "status": "played", "refused": refused, "news": [],
                     "proven": _proven(chip_plan),
@@ -1509,6 +1514,10 @@ class _Conversation:
             # report have always read; the news fields ride on ``record``.
             side.append(_brief(record))
         return applied, unapplied
+
+    def _solver_top(self) -> Plan | None:
+        last = max(self.choices)
+        return self.choices[last] if last else None
 
     def _lineup(self, plan: Plan) -> Lineup:
         """The eleven ``plan`` fields next gameweek, on the projections in force.

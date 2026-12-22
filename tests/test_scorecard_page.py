@@ -188,6 +188,57 @@ def test_minutes_calls_stand_beside_calling_everyone_at_ninety():
     assert "|" not in section and "Nearer" not in section
 
 
+def half(n=0, own=0.0, model=0.0, own_sq=0.0, model_sq=0.0):
+    return {"n": n, "own": own, "model": model, "own_sq": own_sq, "model_sq": model_sq}
+
+
+def minutes_section(*weeks, first=1):
+    return full_page(book(*weeks, first=first)).split("### Minutes calls")[1].split("\n### ")[0]
+
+
+def split_week(moved, agreed):
+    n = moved["n"] + agreed["n"]
+    both = {key: moved[key] + agreed[key] for key in ("own", "model")}
+    return scored(calls={**calls(n, both["own"], 10 * n, n, both["model"], both["own"]),
+                         "split": {"moved": moved, "agreed": agreed}})
+
+
+def test_calls_that_changed_the_models_number_stand_apart_from_those_that_agreed():
+    section = minutes_section(
+        scored(calls=calls(5, 70, 75)),
+        split_week(half(1, 80, 36, 6400, 1296), half(2, 10, 12, 100, 144)),
+        split_week(half(1, 0, 48, 0, 2304), half(0)),
+        first=15,
+    )
+    # Moved: 80 and 0 against 36 and 48. The squares' means: 3200 and 1800.
+    assert row(section, "Changed it by 5 minutes or more").count("|") == 7
+    cells = [c.strip() for c in row(section, "Changed it by 5 minutes or more").split("|")[2:-1]]
+    assert cells == ["2", "40.0", "42.0", "56.6", "42.4"]
+    cells = [c.strip() for c in row(section, "Left it about the same").split("|")[2:-1]]
+    assert cells == ["2", "5.0", "6.0", "7.1", "8.5"]
+    cells = [c.strip() for c in row(section, "All of them").split("|")[2:-1]]
+    assert cells == ["4", "22.5", "24.0", "40.3", "30.6"]
+    assert "GW16" in section and "too early" in section.lower() and str(sc.MIN_WEEKS) in section
+
+
+def test_a_kind_of_call_nobody_has_made_has_no_average():
+    section = minutes_section(split_week(half(1, 10, 20, 100, 400), half(0)), first=16)
+    cells = [c.strip() for c in row(section, "Left it about the same").split("|")[2:-1]]
+    assert cells == ["0", "–", "–", "–", "–"]
+
+
+def test_enough_weeks_are_not_called_early_and_still_get_no_verdict():
+    weeks = [split_week(half(1, 10, 20, 100, 400), half(0)) for _ in range(sc.MIN_WEEKS)]
+    section = minutes_section(*weeks, first=16)
+    assert "too early" not in section.lower() and "no verdict" in section
+
+
+def test_a_week_scored_before_the_split_was_kept_draws_the_page_it_always_did():
+    section = minutes_section(scored(calls=calls(4, 114, 13, 4, 82, 114)), first=16)
+    assert "On the 4 calls where the model's own minutes were saved" in section
+    assert "|" not in section and "5 minutes or more" not in section
+
+
 def test_proven_minutes_calls_give_no_second_figure_to_square():
     weeks = [scored(5 * (-1) ** i, diff={"minutes_ninety": v}, calls=calls()) for i, v in enumerate(CLEAR)]
     text = opening(full_page(book(*weeks)))

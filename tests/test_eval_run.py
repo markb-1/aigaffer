@@ -13,6 +13,7 @@ import pytest
 
 from aigaffer import evallog, orchestrator, runhealth
 from aigaffer.detailed.snapshot import load_snapshots
+from aigaffer.news_ledger import ledger_path
 from aigaffer.store import Store
 from tests.fixtures import PICKS_PATH, make_client, pipeline_routes
 from tests.test_manager_agent import Block, FakeClient, reply, text
@@ -55,10 +56,14 @@ def run(monkeypatch, tmp_path):
     sent: list[str] = []
     monkeypatch.setattr(orchestrator, "send_report", lambda *args, **_: sent.append(args[2]))
 
-    def one(decide=decided, mode="deadline", now: datetime = BEFORE, name="run", routes=None, **kwargs):
+    def one(decide=decided, mode="deadline", now: datetime = BEFORE, name="run", routes=None, ledger=None, **kwargs):
         sent.clear()
         root = tmp_path / name
         root.mkdir(exist_ok=True)
+        if ledger is not None:
+            path = ledger_path(root / "state")
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(ledger), encoding="utf-8")
         phone = dict(telegram_token=TOKEN, telegram_chat_id="42")
         if decide is None:
             gaffer, cfg = None, config(state_dir=root / "state", **phone)
@@ -88,6 +93,29 @@ def re_solved(consult, first=20.0, then=None):
         captain=solved.lineup.captain, vice=solved.lineup.vice, projections=adjusted,
         adjustments=calls[:1], unapplied=calls[1:], record=calls, registry=registry,
     )
+
+
+def found(minutes, quoted="2026-08-20"):
+    return {**call(GRANT, minutes), "category": "doubt", "tier": 2, "quote_date": quoted,
+            "source": "paper", "return_gw": None}
+
+
+def with_news(consult, then=None):
+    """``re_solved``, his record as the conversation keeps it, and the plan the
+    re-solve ranked first."""
+    decision = re_solved(consult, 20.0, then)
+    record = [found(20.0)] + ([] if then is None else [found(then)])
+    return replace(decision, record=record, solver_top=decision.plan)
+
+
+def earlier_entry(minutes, quoted="2026-08-20"):
+    """The ledger as the scout left it."""
+    return {str(GRANT): {
+        "player_id": GRANT, "gw": GW, "category": "doubt", "expected_minutes": minutes, "tier": 2,
+        "quote_date": quoted, "source": "paper", "note": "n", "return_gw": None,
+        "checked_at": (BEFORE - timedelta(hours=20)).isoformat(), "run": "scout",
+        "fpl": {"status": "a", "chance_of_playing_next_round": None, "news": "", "news_added": None},
+    }}
 
 
 def overruled(consult):
@@ -262,6 +290,58 @@ def test_the_log_tells_his_last_word_from_the_number_used(run):
     assert kept["xp_model"] > row["x"][GW]
 
 
+NEWS = ("category", "tier", "quote_date", "chance", "carried")
+
+
+def test_a_call_keeps_the_news_behind_it(run):
+    kept = run(decide=with_news, ledger=earlier_entry(20.0)).eval["calls"][str(GRANT)]
+    assert [kept[key] for key in NEWS] == ["doubt", 2, "2026-08-20", None, True]
+    fresh = run(decide=with_news, ledger=earlier_entry(60.0), name="fresh").eval["calls"][str(GRANT)]
+    assert fresh["carried"] is False
+
+
+def test_a_call_with_no_ledger_entry_is_kept_with_what_is_known(run):
+    kept = run(decide=with_news).eval["calls"][str(GRANT)]
+    assert (kept["category"], kept["carried"]) == ("doubt", None)
+    bare = run(decide=lambda c: re_solved(c, 20.0), name="bare").eval["calls"][str(GRANT)]
+    assert [bare[key] for key in NEWS] == [None] * 5 and bare["called"] == 20.0
+
+
+def test_a_call_he_never_re_solved_on_has_no_eleven_to_undo(run):
+    def noted(consult):
+        return replace(decided(consult), adjustments=[], unapplied=[call(GRANT, 0.0)], record=[found(0.0)])
+
+    kept = run(decide=noted).eval
+    assert kept["calls"][str(GRANT)]["used"] is None
+    assert kept["calls"][str(GRANT)]["flips_eleven"] is None
+    assert kept["top_after_calls"] is None
+
+
+def test_the_eleven_is_picked_again_with_one_call_undone(run):
+    out = run(decide=lambda c: replace(with_news(c), plan=c.solve0.choice)).eval
+    assert out["calls"][str(GRANT)]["flips_eleven"] in (True, False)
+
+
+def test_the_eleven_that_is_picked_again_is_the_free_hits(run, free_hit_pick, monkeypatch):
+    asked = []
+    real = orchestrator.flips_eleven
+    monkeypatch.setattr(orchestrator, "flips_eleven", lambda gw, fifteen, *a: (asked.append(sorted(fifteen)), real(gw, fifteen, *a))[1])
+
+    def played(consult):
+        return replace(with_news(consult), plan=consult.solve0.choice, chip="free_hit")
+
+    log = run(decide=played).eval
+    assert log["decided"]["fh"] == sorted(FREE_HIT_SQUAD) and asked == [sorted(FREE_HIT_SQUAD)]
+    assert log["calls"][str(GRANT)]["flips_eleven"] in (True, False)
+
+
+def test_the_plan_the_solver_ranked_first_after_his_calls_is_named(run):
+    ran = run(decide=with_news)
+    log = ran.eval
+    assert log["top_after_calls"] == log["chosen"] != log["planner"]["plan"]
+    assert ran.snapshot["plans"][log["top_after_calls"]]["resolved"] is True
+
+
 def test_a_week_with_no_calls_keeps_no_model_minutes(run):
     silent = run(decide=lambda c: replace(decided(c), adjustments=[]))
     assert "model_minutes" not in silent.decision()
@@ -324,6 +404,19 @@ def test_a_log_that_fails_costs_the_log_alone(run, monkeypatch, capsys, name):
     same_week(whole, broken)
     out = capsys.readouterr().out
     assert "eval log skipped: RuntimeError" in out and "secret words" not in out
+
+
+@pytest.mark.parametrize("name, lost", [("call_news", NEWS), ("flips_eleven", ("flips_eleven",))])
+def test_a_fact_about_the_calls_that_fails_costs_itself_alone(run, monkeypatch, capsys, name, lost):
+    whole = run(decide=with_news, name="whole")
+    monkeypatch.setattr(orchestrator, name, boom)
+    broken = run(decide=with_news, name="broken")
+    same_week(whole, broken)
+    ours, theirs = whole.eval["calls"][str(GRANT)], broken.eval["calls"][str(GRANT)]
+    assert theirs == {key: value for key, value in ours.items() if key not in lost}
+    assert set(lost) <= set(ours)
+    out = capsys.readouterr().out
+    assert "RuntimeError" in out and "secret words" not in out
 
 
 def test_counters_that_fail_cost_the_counts_alone(run, monkeypatch):

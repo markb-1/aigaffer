@@ -140,7 +140,14 @@ from aigaffer.detailed.snapshot import (
     snapshot_path,
     write_snapshot,
 )
-from aigaffer.evallog import build_eval, minute_calls, model_minutes, write_eval
+from aigaffer.evallog import (
+    build_eval,
+    call_news,
+    flips_eleven,
+    minute_calls,
+    model_minutes,
+    write_eval,
+)
 from aigaffer.evallog import team as eval_team
 from aigaffer.executed import Executed, apply_executed
 from aigaffer.fielding import entered_free_hit as _entered_free_hit
@@ -338,6 +345,9 @@ DETAILED_SKIPPED = "detailed: report skipped ({reason})"
 # deadline run's evaluation record. The exception's class and no more.
 MODEL_MINUTES_SKIPPED = "model minutes skipped: {reason}"
 EVAL_SKIPPED = "eval log skipped: {reason}"
+# A fact about the calls that could not be worked out; the record goes in
+# without it.
+CALL_FACT_SKIPPED = "eval log: {fact} left out ({reason})"
 # The league table is context for the gaffer and the question handler, never
 # the week: a table that will not build is a run without it, said once by the
 # exception's class alone.
@@ -1153,6 +1163,7 @@ def run_pipeline(
         logged = _log_eval(
             cfg, clock, effective, executed, solved, gaffer, choice, chip, lineup,
             solver_chip, solver_lineup, projections, costed, xmins, rows, run_started,
+            news,
         )
     # The gaffer's reasons for the long read, last of all: a short Opus
     # conversation that can take minutes, and the phone is the thing that
@@ -3874,6 +3885,7 @@ def _log_eval(
     xmins: dict[int, float],
     rows: dict[int, dict],
     run_started: float,
+    news: LedgerView,
 ) -> dict | None:
     """Write the gameweek's evaluation record (:mod:`aigaffer.evallog`) and
     return it, or None when there is none. Never raises.
@@ -3884,7 +3896,8 @@ def _log_eval(
 
     ``projections`` and ``xmins`` are the model's own and ``costed`` what the
     decision was made on. ``solver_chip`` and ``solver_lineup`` are the first
-    solve's week, as the record's ``solver_actions`` has it.
+    solve's week, as the record's ``solver_actions`` has it. ``news`` is the
+    ledger as the run found it.
     """
     event = effective.event
     try:
@@ -3900,8 +3913,11 @@ def _log_eval(
             calls=(
                 {}
                 if gaffer is None
-                else minute_calls(
-                    event.id, xmins, projections, gaffer.record, gaffer.adjustments
+                else _with_facts(
+                    minute_calls(
+                        event.id, xmins, projections, gaffer.record, gaffer.adjustments
+                    ),
+                    effective, executed, gaffer, choice, chip, projections, costed, news,
                 )
             ),
             pool=rows,
@@ -3921,12 +3937,54 @@ def _log_eval(
                 _freehit_team(chip, choice, executed)[0],
             ),
             health=_health(gaffer, run_started),
+            top_after_calls=(
+                None
+                if gaffer is None or gaffer.solver_top is None
+                else _plan_id(plans, gaffer.solver_top)
+            ),
         )
         write_eval(cfg.state_dir, event.id, record)
         return record
     except Exception as error:  # the record of the week, not the week
         print(EVAL_SKIPPED.format(reason=type(error).__name__))
         return None
+
+
+def _with_facts(
+    calls: dict[str, dict],
+    effective: PipelineInputs,
+    executed: Executed | None,
+    gaffer: "ManagerDecision",
+    choice: Plan,
+    chip: str,
+    projections: dict[int, PlayerProjection],
+    costed: dict[int, PlayerProjection],
+    news: LedgerView,
+) -> dict[str, dict]:
+    """``calls`` with the news behind each and whether undoing it would change
+    the eleven. Either that fails is left out of every call, and the rest of
+    the record stands."""
+    try:
+        found = call_news(
+            gaffer.record, effective.players,
+            {pid: judged.entry for pid, judged in news.entries.items()},
+        )
+        unknown = dict.fromkeys(("category", "tier", "quote_date", "chance", "carried"))
+        calls = {pid: {**call, **found.get(pid, unknown)} for pid, call in calls.items()}
+    except Exception as error:  # a fact for later, not the record
+        print(CALL_FACT_SKIPPED.format(fact="the news behind the calls", reason=type(error).__name__))
+    try:
+        # A free hit he has entered is an eleven he picked himself: none of
+        # these calls could have changed it.
+        entered = chip == FREE_HIT and executed is not None and executed.freehit_xi
+        flips = {} if entered else flips_eleven(
+            effective.event.id, _freehit_team(chip, choice, executed)[0] or choice.squad,
+            effective.players, costed, projections, gaffer.adjustments,
+        )
+        calls = {pid: {**call, "flips_eleven": flips.get(pid)} for pid, call in calls.items()}
+    except Exception as error:  # as above
+        print(CALL_FACT_SKIPPED.format(fact="the eleven without each call", reason=type(error).__name__))
+    return calls
 
 
 def _relog_health(

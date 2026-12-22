@@ -9,7 +9,7 @@ happening first, in three lines, then the decisions, then the detail. "The team"
 is the one that was entered, which is not always the one advised.
 """
 
-from math import ceil, floor, log10
+from math import ceil, floor, log10, sqrt
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -20,6 +20,7 @@ from aigaffer.scorecard import (
     LEANING_WORSE,
     MEASURES,
     MIN_WEEKS,
+    MOVED_MINUTES,
     NO_DIFFERENCE,
     REASONS,
     TOO_EARLY,
@@ -523,9 +524,56 @@ def _minutes(season: _Season, drawn: bool) -> list[str]:
             f"On the {_count(count, 'call')} where the model's own minutes were saved, the gaffer"
             f" was out by {own:.1f} and the model by {model:.1f}."
         )
+    parts += _split_calls(season)
     if drawn:
         parts.append(_picture("minutes", "How far out the minutes calls were, by week"))
     return parts
+
+
+def _split_calls(season: _Season) -> list[str]:
+    """The calls that changed the model's number apart from those that agreed
+    with it. No verdict: it is a closer look at a comparison already made."""
+    split = [week["split"] for week in season.kept("calls").values() if week.get("split")]
+    if not split:
+        return []
+    keys = ("n", "own", "model", "own_sq", "model_sq")
+    moved, agreed = (
+        {key: sum(week[half][key] for week in split) for key in keys} for half in ("moved", "agreed")
+    )
+
+    def cells(words: str, half: dict) -> list[str]:
+        n = half["n"]
+        if not n:
+            return [words, "0", *["–"] * 4]
+        return [
+            words, str(n), f"{half['own'] / n:.1f}", f"{half['model'] / n:.1f}",
+            f"{sqrt(half['own_sq'] / n):.1f}", f"{sqrt(half['model_sq'] / n):.1f}",
+        ]
+
+    early = (
+        f"It is too early to read much into this: {_count(len(split), 'week')} so far, and"
+        f" nothing on this page is called proven before {MIN_WEEKS}. "
+        if len(split) < MIN_WEEKS
+        else ""
+    )
+    return [
+        "**When the gaffer changed the model's number.** Many calls only agree with the model,"
+        " so the ones that changed it are shown apart. This starts in GW16, the first week the"
+        " model's own minutes were saved.",
+        _table(
+            ["What the gaffer did", "Calls", "Gaffer out by", "Model out by",
+             "Gaffer, big misses count more", "Model, big misses count more"],
+            [
+                cells(f"Changed it by {MOVED_MINUTES:g} minutes or more", moved),
+                cells("Left it about the same", agreed),
+                cells("All of them", {key: moved[key] + agreed[key] for key in keys}),
+            ],
+        ),
+        "All in minutes, and lower is better. **Big misses count more** in the last two columns:"
+        " a player expected to start who never comes on hurts a team more than several taken off"
+        " a little early. (It is the root mean square.)",
+        f"{early}The split gets no verdict of its own.",
+    ]
 
 
 def _every_week(season: _Season) -> list[str]:

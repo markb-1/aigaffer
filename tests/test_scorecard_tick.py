@@ -172,6 +172,43 @@ def test_a_scored_week_is_never_asked_about_again(world):
     assert world.files() == before
 
 
+def called(world, gw):
+    world.advise(gw, when=deadline(gw) - timedelta(hours=2), model_minutes={"12": 70.0},
+                 adjustments=[{"player_id": 12, "expected_minutes": 80.0, "reason": "r"}])
+
+
+def as_older_code_left(world, gw):
+    """``gw`` in the book with the model's minutes and no split of the calls."""
+    book = world.book
+    del book["weeks"][str(gw)]["calls"]["split"]
+    world.path.write_text(sc._book_text(book), encoding="utf-8")
+
+
+def test_a_week_scored_before_the_calls_were_split_is_scored_once_more(world):
+    called(world, 2)
+    world.tick(Api())
+    whole = world.book
+    as_older_code_left(world, 2)
+    api = Api()
+    world.tick(api)
+    assert world.book == whole
+    assert {q[1] for q in api.asked if q[0] in ("live", "entry")} == {2}
+    again = Api()
+    world.tick(again)
+    assert again.asked == [("bootstrap",)]
+
+
+def test_a_week_that_cannot_be_scored_again_stays_as_it_was(world):
+    called(world, 2)
+    world.tick(Api())
+    as_older_code_left(world, 2)
+    before = world.book
+    api = Api()
+    api.broken["live"] = down()
+    world.tick(api)
+    assert world.book == before
+
+
 def test_the_next_final_week_costs_its_own_requests(world):
     world.tick(Api(finals=2))
     api = Api(finals=3)
