@@ -1,4 +1,23 @@
 {
+  "115": {
+    "category": "nailed",
+    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "expected_minutes": 85.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 17,
+    "note": "Preview (21 Dec) says De Cuyper should keep the left wing until Mitoma is fit to start; Mitoma is close but not back yet.",
+    "player_id": 115,
+    "quote_date": "2026-12-21",
+    "return_gw": null,
+    "run": "early",
+    "source": "OG.com Fulham v Brighton preview, 21 Dec 2026",
+    "tier": 3
+  },
   "12": {
     "category": "injured",
     "checked_at": "2026-10-22T23:35:04.582571+00:00",
@@ -94,6 +113,25 @@
     "source": "FPL flag / earlier run",
     "tier": 1
   },
+  "249": {
+    "category": "nailed",
+    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "expected_minutes": 85.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 17,
+    "note": "Everton preview (21 Dec): Barry has played through a minor ankle problem; the only Everton absentees named are Garner (suspended) and Norgaard.",
+    "player_id": 249,
+    "quote_date": "2026-12-21",
+    "return_gw": null,
+    "run": "early",
+    "source": "OG.com Everton v Sunderland preview, 21 Dec 2026",
+    "tier": 3
+  },
   "31": {
     "category": "rotation",
     "checked_at": "2026-12-18T17:35:08.317932+00:00",
@@ -114,23 +152,23 @@
     "tier": 3
   },
   "346": {
-    "category": "doubt",
-    "checked_at": "2026-12-18T17:35:08.317932+00:00",
-    "expected_minutes": 65.0,
+    "category": "nailed",
+    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "expected_minutes": 87.0,
     "fpl": {
-      "chance_of_playing_next_round": 75,
-      "news": "Knock - 75% chance of playing",
+      "chance_of_playing_next_round": 100,
+      "news": "",
       "news_added": "2026-12-17T15:30:05.764040Z",
-      "status": "d"
+      "status": "a"
     },
-    "gw": 16,
-    "note": "Farke (club team news 17 Dec): Calvert-Lewin took a hit on his foot; a late call with Justin and Gudmundsson. Previews still expect him to start. FPL 75%. Kept at 65 as a genuine doubt.",
+    "gw": 17,
+    "note": "Earlier FPL doubt flag (17 Dec) has cleared to fit; every predicted Leeds XI for Aston Villa away (22 Dec) leads with him up front.",
     "player_id": 346,
-    "quote_date": "2026-12-17",
+    "quote_date": "2026-12-22",
     "return_gw": null,
-    "run": "deadline",
-    "source": "Leeds United club team news / Farke press conference",
-    "tier": 1
+    "run": "early",
+    "source": "Predicted lineups (betting previews / lineup sites), 22 Dec 2026",
+    "tier": 3
   },
   "388": {
     "category": "rotation",
@@ -172,7 +210,7 @@
   },
   "411": {
     "category": "nailed",
-    "checked_at": "2026-12-15T18:35:08.999758+00:00",
+    "checked_at": "2026-12-22T18:35:08.586753+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -180,32 +218,32 @@
       "news_added": "2026-10-19T13:00:10.543876Z",
       "status": "a"
     },
-    "gw": 16,
-    "note": "Man City v Hull preview: City have no fresh fitness concerns and will lean on Haaland.",
+    "gw": 17,
+    "note": "Predicted Man City XI at Newcastle (22 Dec) has Haaland up front; only Kovacic listed injured.",
     "player_id": 411,
-    "quote_date": "2026-12-15",
+    "quote_date": "2026-12-22",
     "return_gw": null,
     "run": "early",
-    "source": "Manchester City vs Hull City prediction preview",
+    "source": "AOL Man City XI vs Newcastle, 22 Dec 2026",
     "tier": 3
   },
   "427": {
-    "category": "rotation",
-    "checked_at": "2026-12-11T19:35:09.282625+00:00",
-    "expected_minutes": 72.0,
+    "category": "doubt",
+    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "expected_minutes": 60.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
       "news_added": null,
       "status": "a"
     },
-    "gw": 15,
-    "note": "Two Crystal Palace v Man Utd previews (ESPN team news, a prediction site, both dated 11 Dec) have Mbeumo in the predicted XI on the right; last 5 minutes are erratic (82 21 45 45 75), so 72 rather than 90.",
+    "gw": 17,
+    "note": "Conflicting 22 Dec previews: one lists Mbeumo as a doubt who may miss Forest, another expects him to lead the line with Fernandes. Cut only modestly from 67 given last week's lesson about predicted XIs.",
     "player_id": 427,
-    "quote_date": "2026-12-11",
+    "quote_date": "2026-12-22",
     "return_gw": null,
-    "run": "deadline",
-    "source": "ESPN / predicted line-ups, Crystal Palace v Man Utd preview",
+    "run": "early",
+    "source": "Yahoo/Standard Man Utd XI preview and betting preview, 22 Dec 2026",
     "tier": 3
   },
   "480": {
@@ -265,6 +303,25 @@
     "source": "Flashscore match report / confirmed lineups",
     "tier": 2
   },
+  "586": {
+    "category": "nailed",
+    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "expected_minutes": 90.0,
+    "fpl": {
+      "chance_of_playing_next_round": 100,
+      "news": "",
+      "news_added": "2026-12-04T18:30:06.286524Z",
+      "status": "a"
+    },
+    "gw": 17,
+    "note": "Hull's absentee list for Liverpool (22 Dec) names Targett, Giles, Matazo, Stroud, Morita, Iroegbunam, McBurnie; Mendy not among them and the FPL card note shows he is still on 4 yellows, so the feared fifth-booking ban did not happen.",
+    "player_id": 586,
+    "quote_date": "2026-12-22",
+    "return_gw": null,
+    "run": "early",
+    "source": "Hull v Liverpool absentee list / Hull preview, 22 Dec 2026",
+    "tier": 2
+  },
   "60": {
     "category": "nailed",
     "checked_at": "2026-12-15T18:35:08.999758+00:00",
@@ -321,5 +378,24 @@
     "run": "deadline",
     "source": "Earlier run (tier 2 report)",
     "tier": 2
+  },
+  "95": {
+    "category": "nailed",
+    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "expected_minutes": 82.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 17,
+    "note": "Predicted Brentford XI at Ipswich (updated 22 Dec) has O.Dango starting; preview says he is available; Brentford's absentees are Kelleher (ban), Wilson, Collins, Henry.",
+    "player_id": 95,
+    "quote_date": "2026-12-22",
+    "return_gw": null,
+    "run": "early",
+    "source": "FPL predicted lineups GW17 / betting preview, 22 Dec 2026",
+    "tier": 3
   }
 }
