@@ -9,8 +9,11 @@ chose over the solver's is judged as he sent it.
 
 * A buy is **close** when taking a tenth off his points, as the plan counts
   them, would wipe out the gap; a chip when the gap is inside its margin.
-* A solve that stopped on its time limit can only have missed a better plan, so
-  its gap is a ceiling. Close stays close; anything else is **not settled**.
+* A solve that stopped on its time limit can only have missed a better plan. On
+  the plan without the bet that makes the gap a ceiling: close stays close, and
+  anything else is **not settled**. On the decided plan it makes the gap too
+  small, so his moves are priced again first, and if that is not proven either
+  only a clear bet against a proven answer stands.
 * A bet with no answer, or no time left to ask, is left out and recorded.
 
 Nothing here can change the week: it is read after the decision, on copies of
@@ -22,7 +25,7 @@ from dataclasses import dataclass, field
 from math import ceil, floor
 from time import monotonic
 
-from aigaffer.chips import BENCH_BOOST, FREE_HIT, TRIPLE_CAPTAIN, WILDCARD
+from aigaffer.chips import BENCH_BOOST, TRIPLE_CAPTAIN, WILDCARD, held_for
 from aigaffer.report.render import NO_CHIP, chip_label, plural
 from aigaffer.solver.multiweek import _free_hit_prices
 from aigaffer.solver.optimizer import Plan
@@ -54,6 +57,10 @@ ALL_CLOSE = (
     " player is a worry."
 )
 ONE_CLOSE = "This is a close call. That says how fine the choice is, not that anything is wrong with it."
+NONE_SETTLED = (
+    "There was not enough time to test this plan's biggest bets properly, so there is no"
+    " verdict on them this time."
+)
 LATER_WEEKS = "Later weeks count for less in these numbers."
 PANEL_DIFFERS = (
     "The Chip EV panel says {panel} because it was worked out before the gaffer"
@@ -65,6 +72,7 @@ NO_TIME = "out of time"
 NO_PLAN = "no plan without it"
 NO_COUNT = "his points were not read"
 NO_PRICE = "not priced on the final minutes"
+ENTERED = "moves already entered"
 
 _WEEKS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight")
 
@@ -86,6 +94,8 @@ class Bet:
     counted: float | None = None
     margin: float | None = None
     later_week: int | None = None
+    # Whether the chip can still be played after the window.
+    keeps: bool = True
     keep: list[int] = field(default_factory=list)
     buy: list[int] = field(default_factory=list)
     other: dict | None = None
@@ -114,6 +124,7 @@ class Bets:
 
     window: list[int]
     decided: float
+    proven: bool = True
     repriced: bool = False
     seconds: float = 0.0
     bets: list[Bet] = field(default_factory=list)
@@ -121,7 +132,7 @@ class Bets:
 
     def record(self) -> dict:
         return {
-            "window": list(self.window), "decided": round(self.decided, 2),
+            "window": list(self.window), "decided": round(self.decided, 2), "proven": self.proven,
             "repriced": self.repriced, "seconds": round(self.seconds, 1),
             "bets": [bet.record() for bet in self.bets], "left_out": list(self.left_out),
         }
@@ -133,6 +144,8 @@ class Bets:
         gaffer's line for each bet he wrote one for."""
         if not self.bets:
             return None
+        if all(bet.label == UNSETTLED for bet in self.bets):
+            return f"{HEADING}\n\n{NONE_SETTLED}"
         names, against = names or {}, against or {}
         lines = [HEADING, ""]
         if all(bet.label == CLOSE for bet in self.bets):
@@ -163,8 +176,9 @@ def find_bets(
     """The decided plan's bets, or None when it makes none.
 
     ``board`` is the window on the final minutes (``Sweep.board``).
-    ``priced_here`` says ``choice`` was solved on it; a plan from an earlier
-    board is first priced again there, moves and chip pinned. ``wildcard`` is
+    ``priced_here`` says ``choice`` was solved on it. A plan from an earlier
+    board, or one its solve never proved, is first priced again there, moves
+    and chip pinned. ``wildcard`` is
     that board's wildcard row, and ``panel`` the first solve's when his minutes
     are what separates the two. ``entered`` is a chip the owner has already
     played, which is no longer a bet. ``end_by`` is the
@@ -178,12 +192,19 @@ def find_bets(
     window = list(board["events"])
     left_out: list[dict] = []
 
-    if not priced_here:
+    repriced = False
+    if not priced_here or not choice.path.proven:
         again = _priced_again(choice, board, clock)
-        if again is None:
+        if again is None and not priced_here:
             left_out.append({"kind": "plan", "id": None, "why": NO_PRICE})
-            return Bets(window, choice.objective, seconds=monotonic() - started, left_out=left_out)
-        choice = again
+            return Bets(
+                window, choice.objective, proven=False, seconds=monotonic() - started,
+                left_out=left_out,
+            )
+        if again is not None and (
+            not priced_here or again.path.proven or again.objective > choice.objective
+        ):
+            choice, repriced = again, True
 
     counted = choice.path.counted
     ranked = sorted(
@@ -208,7 +229,7 @@ def find_bets(
         else:
             left_out.append({"kind": kind, "id": key, "why": answer})
     return Bets(
-        window, choice.objective, repriced=not priced_here,
+        window, choice.objective, proven=choice.path.proven, repriced=repriced,
         seconds=monotonic() - started, bets=bets, left_out=left_out,
     )
 
@@ -226,8 +247,8 @@ class _Clock:
 
 
 def _priced_again(choice: Plan, board: dict, clock: _Clock) -> Plan | None:
-    """His moves and chip on the final board, or None without a proven answer
-    that is his opening: anything less is no yardstick."""
+    """His moves and chip on the final board, or None without an answer that is
+    his opening. Its path says whether it was proven."""
     limit = clock.limit()
     if limit is None:
         return None
@@ -244,7 +265,7 @@ def _priced_again(choice: Plan, board: dict, clock: _Clock) -> Plan | None:
     plan, path = answer
     his = (sorted(choice.transfers_in), sorted(choice.transfers_out), chip)
     same = (sorted(plan.transfers_in), sorted(plan.transfers_out), path.week1_chip) == his
-    return plan if same and path.proven else None
+    return plan if same else None
 
 
 def _chip_bet(
@@ -252,6 +273,12 @@ def _chip_bet(
     panel: WildcardNow | None, clock: _Clock,
 ) -> Bet | str:
     margin, seconds, other = CHIP_MARGIN[chip], 0.0, None
+    # Playing one on top of moves already entered refunds their hits, which
+    # this does not count. The run's own wildcard row is refused for it too.
+    if chip == WILDCARD and board["lock"] is not None:
+        return ENTERED
+    window = board["events"]
+    held = held_for(board["held_chips"], chip, window[0])
     if chip == WILDCARD and wildcard is not None and wildcard.off_objective is not None:
         without, proven, later = wildcard.off_objective, wildcard.off_proven, wildcard.later_week
     else:
@@ -266,10 +293,15 @@ def _chip_bet(
         plan, path = answer
         without, proven, other = plan.objective, path.proven, _moves(plan, board)
         later = next((move.event for move in path.moves if move.chip == chip), None)
+    # Two of a kind can be held, one a half: the other one's week is not this
+    # one waiting.
+    if held is None or later is None or not held.allows(later):
+        later = None
     gap = choice.objective - without
     return Bet(
-        "chip", chip, _label(gap < margin, proven), gap, choice.objective, without, proven,
-        len(board["events"]), seconds, margin=margin, later_week=later, other=other,
+        "chip", chip, _label(gap < margin, choice.path.proven, proven), gap, choice.objective, without, proven,
+        len(board["events"]), seconds, margin=margin, later_week=later,
+        keeps=held is not None and held.stop_event > window[-1], other=other,
         panel=_panel(gap, choice, wildcard, panel) if chip == WILDCARD else None,
     )
 
@@ -312,8 +344,8 @@ def _buy_bet(choice: Plan, board: dict, pid: int, clock: _Clock) -> Bet | str:
         key=lambda p: (-(worth[p].total if p in worth else 0.0), p),
     )
     return Bet(
-        "buy", pid, _label(gap <= SHORTFALL * counted, path.proven), gap, choice.objective,
-        plan.objective, path.proven, len(board["events"]), seconds, counted=counted,
+        "buy", pid, _label(gap <= SHORTFALL * counted, choice.path.proven, path.proven), gap,
+        choice.objective, plan.objective, path.proven, len(board["events"]), seconds, counted=counted,
         keep=[p for p in fresh if p in owned], buy=[p for p in fresh if p not in owned],
         other=_moves(plan, board),
     )
@@ -339,10 +371,12 @@ def _without(board: dict, pid: int) -> dict | None:
     return board
 
 
-def _label(close: bool, proven: bool) -> str:
+def _label(close: bool, decided_proven: bool, without_proven: bool) -> str:
+    """Close needs the decided plan's number to be exact, and clear needs the
+    other plan's to be: each side's doubt can only move the gap one way."""
     if close:
-        return CLOSE
-    return CLEAR if proven else UNSETTLED
+        return CLOSE if decided_proven else UNSETTLED
+    return CLEAR if without_proven else UNSETTLED
 
 
 def _moves(plan: Plan, board: dict) -> dict:
@@ -388,6 +422,10 @@ def _about(points: float) -> str:
     return f"about {plural(floor(points + 0.5), 'point')}"
 
 
+def _at_most(points: float) -> str:
+    return f"{plural(ceil(points - 1e-6), 'point')} at most"
+
+
 def _buy_worth(bet: Bet) -> str:
     if bet.gap < 0:
         better = _better_without(bet)
@@ -399,7 +437,7 @@ def _buy_worth(bet: Bet) -> str:
         return f"Worth less than half a point {weeks}."
     if bet.proven:
         return f"Worth {_about(bet.gap)} {weeks}."
-    return f"Worth {_about(bet.gap)} at most {weeks}: the check ran out of time."
+    return f"Worth {_at_most(bet.gap)} {weeks}: the check ran out of time."
 
 
 def _better_without(bet: Bet) -> str:
@@ -415,11 +453,20 @@ def _better_without(bet: Bet) -> str:
 
 
 def _waiting(bet: Bet) -> str:
-    return "keeping it" if bet.later_week is None else f"waiting until GW{bet.later_week}"
+    if bet.later_week is not None:
+        return f"waiting until GW{bet.later_week}"
+    return "keeping it" if bet.keeps else "not playing it"
 
 
 def _ceiling(points: float) -> str:
     return f"{ceil(points * 10 - 1e-6) / 10:.1f}"
+
+
+def _worse(bet: Bet) -> str:
+    """How far a chip is behind waiting; against an unproven plan, at least."""
+    if bet.proven:
+        return f"{-bet.gap:.1f}"
+    return f"at least {floor(-bet.gap * 10 + 1e-6) / 10:.1f}"
 
 
 def _chip_worth(bet: Bet) -> str:
@@ -427,7 +474,7 @@ def _chip_worth(bet: Bet) -> str:
     if f"{abs(bet.gap):.1f}" == "0.0":
         return f"The solver scores it level with {waiting}."
     if bet.gap < 0:
-        return f"The solver scores {waiting} {'' if bet.proven else 'at least '}{-bet.gap:.1f} points higher."
+        return f"The solver scores {waiting} {_worse(bet)} points higher."
     if bet.proven:
         return f"Worth {bet.gap:.1f} points more than {waiting}."
     return f"Worth {_ceiling(bet.gap)} points at most over {waiting}: the check ran out of time."
@@ -460,11 +507,11 @@ def _short(bet: Bet, names: dict[int, str]) -> str:
         if f"{abs(bet.gap):.1f}" == "0.0":
             return f"{title}, level with {waiting}"
         if bet.gap < 0:
-            return f"{title}, {'' if bet.proven else 'at least '}{-bet.gap:.1f} points worse than {waiting}"
+            return f"{title}, {_worse(bet)} points worse than {waiting}"
         much = f"{bet.gap:.1f}" if bet.proven else f"at most {_ceiling(bet.gap)}"
         return f"{title}, {much} points better than {waiting}"
     if bet.gap < 0:
         return f"{title}, {_better_without(bet)}"
     if bet.gap < 0.5:
         return f"{title}, worth less than half a point"
-    return f"{title}, worth {_about(bet.gap)}{'' if bet.proven else ' at most'}"
+    return f"{title}, worth {_about(bet.gap) if bet.proven else _at_most(bet.gap)}"

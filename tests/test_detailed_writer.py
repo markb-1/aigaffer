@@ -533,6 +533,19 @@ def test_with_bets_he_is_shown_them_and_asked_for_a_line_each():
     assert "- NEW (Newcastle)" not in briefing, "nobody in the bets plays for or against them"
 
 
+def test_with_nothing_settled_he_is_not_asked():
+    unsettled = {"bets": [{**bet, "label": "not settled"} for bet in BETS["bets"]]}
+
+    assert reasons_briefing(snap(bets=unsettled, table=TABLE)) == reasons_briefing(snap(table=TABLE))
+    assert "bets" not in validate_reasons(GOOD, snap(bets=unsettled))
+
+
+def test_a_second_line_for_one_bet_is_dropped():
+    answer = {**GOOD, "bets": [{"id": "7", "against": "First."}, {"id": "7", "against": "Second."}]}
+
+    assert validate_reasons(answer, with_bets())["bets"] == [{"id": 7, "against": "First."}]
+
+
 def test_his_lines_come_back_in_the_bets_order_by_their_own_ids():
     answer = {**GOOD, "bets": [
         {"id": "7", "against": "Against: he has LEE away first"},

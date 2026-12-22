@@ -357,8 +357,10 @@ def _skipped(items: Any, snapshot: dict) -> list[dict]:
 
 
 def _bets(snapshot: dict) -> list[dict]:
-    """The run's biggest bets, as its snapshot keeps them; most have none."""
-    return (snapshot.get("bets") or {}).get("bets") or []
+    """The run's biggest bets, as its snapshot keeps them; most have none, and
+    a run that settled none of its own prints no list to put his lines in."""
+    bets = (snapshot.get("bets") or {}).get("bets") or []
+    return bets if any(bet["label"] != "not settled" for bet in bets) else []
 
 
 def _against(items: Any, snapshot: dict) -> list[dict]:

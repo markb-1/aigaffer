@@ -8,6 +8,7 @@ import re
 from contextlib import suppress
 from dataclasses import replace
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -96,20 +97,50 @@ def test_the_section_follows_the_gaffers_view_and_the_phone_has_the_close_calls(
     assert headings[headings.index("## The Gaffer's view") + 1] == "## Biggest bets"
     [line] = [line for line in text.splitlines() if line.startswith("Close call: ")]
     assert line.endswith(", worth about 1 point.")
-    assert text.splitlines()[-1].startswith("Full report:")
+    phone_lines = text.splitlines()
+    assert phone_lines[-3:] == [line, "", "Full report: GW2.md in the repo."]
+    assert phone_lines.index("## The Gaffer's view") < phone_lines.index(line)
     assert "## Biggest bets" not in text
 
 
 @pytest.mark.parametrize("case", ["early", "fallback"])
 def test_no_solve_is_spent_on_a_week_that_does_not_show_them(monkeypatch, tmp_path, phone, case):
-    def never(*args, **kwargs):
-        raise AssertionError("asked")
-
-    monkeypatch.setattr(bets, "find_bets", never)
+    asked = []
+    monkeypatch.setattr(bets, "find_bets", lambda *args, **kwargs: asked.append(args))
     decide, mode = (unavailable, "scout") if case == "fallback" else (his_buy, "early")
     report, _, record, snapshot, _ = one_run(monkeypatch, tmp_path / "run", phone, decide, mode)
 
+    assert asked == []
     assert "bets" not in record and "bets" not in snapshot and "Biggest bets" not in report
+
+
+def weigh(monkeypatch, *, chip, planned, executed=None, board="board"):
+    """``_biggest_bets`` on a stand-in week: what it asked, if it did."""
+    asked = []
+    monkeypatch.setattr(bets, "find_bets", lambda *args, **kwargs: asked.append(kwargs))
+    choice = SimpleNamespace(path=SimpleNamespace(week1_chip=planned))
+    solve = SimpleNamespace(plans=[choice], board=board, wildcard=None)
+    gaffer = SimpleNamespace(source="manager", board=board, adjustments=[])
+    inputs = SimpleNamespace(executed=executed, players={})
+    assert orchestrator._biggest_bets("scout", gaffer, [solve], choice, chip, inputs, 0.0) is None
+    return asked
+
+
+def test_a_plan_whose_net_is_for_another_chip_is_not_weighed(monkeypatch):
+    assert weigh(monkeypatch, chip="none", planned="free_hit") == []
+    assert len(weigh(monkeypatch, chip="free_hit", planned="free_hit")) == 1
+
+
+def test_a_chip_the_owner_has_entered_is_passed_as_entered(monkeypatch):
+    [entered] = weigh(monkeypatch, chip="wildcard", planned="none", executed=SimpleNamespace(chip="wildcard"))
+    [planned] = weigh(monkeypatch, chip="wildcard", planned="wildcard", executed=SimpleNamespace(chip="none"))
+
+    assert entered["entered"] is True and planned["entered"] is False
+
+
+def test_with_no_board_nothing_is_asked_and_nothing_is_logged(monkeypatch, capsys):
+    assert weigh(monkeypatch, chip="none", planned="none", board=None) == []
+    assert capsys.readouterr().out == ""
 
 
 # --- which board, which chip number ------------------------------------------------
@@ -170,6 +201,17 @@ def test_a_re_plan_is_priced_here_only_when_there_is_one_board_it_can_be_from(mo
     assert kwargs["priced_here"] is (resolves == 0)
 
 
+def test_a_resolve_with_no_minutes_changed_explains_nothing(monkeypatch, tmp_path, phone):
+    def resolved(consult):
+        again, projections = consult.resolver({})
+        plan = next(p for p in again.plans if p.transfers_in)
+        return replace(decided(consult, plan=plan), board=again.board, projections=projections, adjustments=[])
+
+    _, _, kwargs = asked_with(monkeypatch, tmp_path / "run", phone, resolved)
+
+    assert kwargs["priced_here"] is True and kwargs["panel"] is None
+
+
 def test_with_no_resolve_his_minutes_explain_nothing(monkeypatch, tmp_path, phone):
     _, _, kwargs = asked_with(monkeypatch, tmp_path / "run", phone, his_buy)
 
@@ -185,6 +227,21 @@ def test_the_bets_end_by_minute_twenty_of_the_run(monkeypatch, tmp_path, phone):
     after = orchestrator.monotonic()
 
     assert before + 1200 <= kwargs["end_by"] <= after + 1200
+
+
+def test_minute_twenty_is_counted_from_the_start_of_a_long_run(monkeypatch, tmp_path, phone):
+    late = [0.0]
+    real = orchestrator.monotonic
+    monkeypatch.setattr(orchestrator, "monotonic", lambda: real() + late[0])
+
+    def slow(consult):
+        late[0] = 17 * 60.0
+        return his_buy(consult)
+
+    before = real()
+    _, _, kwargs = asked_with(monkeypatch, tmp_path / "run", phone, slow)
+
+    assert before + 1200 <= kwargs["end_by"] <= real() + 1200, "three minutes left, not twenty"
 
 
 def test_the_caps_leave_the_run_inside_its_limits():

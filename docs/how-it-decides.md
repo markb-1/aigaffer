@@ -371,8 +371,11 @@ what the plan would be without him.
 - A buy is **close** when taking 10% off his points in the plan would wipe out
   what he adds. A chip is close inside a margin: 8 points for a Wildcard and 4
   for the others. The 4 for a Bench Boost or Triple Captain is a first guess.
-- A solve that ran out of time is never called clear. The bet is close "at
-  most" or "not settled".
+- If the solve without the bet ran out of time, the bet is never called clear.
+  It is close "at most" or "not settled". If the decided plan's own solve ran
+  out of time, its moves are priced again first. If that runs out too, only a
+  clear bet stands and the rest are "not settled". When nothing can be
+  settled, one sentence says so.
 - The gaffer adds one line against each bet after the phone message has gone.
   He sees the numbers and cannot change them, the plan or the verdict.
 - The bets get five minutes at most and must end by minute 20 of the run. If
