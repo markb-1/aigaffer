@@ -14,6 +14,7 @@ from aigaffer.layout import (
     DETAILED_MARKER,
     detailed_path,
     link_detailed,
+    replace_section,
     verdict_path,
     week_dir,
     write_verdict,
@@ -181,3 +182,25 @@ def test_linking_a_week_with_no_verdict_writes_nothing(tmp_path):
 
     assert root_verdicts(tmp_path) == []
     assert sorted(p.name for p in week_dir(tmp_path, 16).iterdir()) == ["GW16 Detailed Report.md"]
+
+
+def test_a_section_is_swapped_and_every_other_line_kept(tmp_path):
+    write_verdict(tmp_path, 17, "# GW17\n\n## Bets\n\n- one\n\nroll\n")
+    detailed_path(tmp_path, 17).parent.mkdir(parents=True)
+    detailed_path(tmp_path, 17).write_text("long read\n", encoding="utf-8")
+    link_detailed(tmp_path, 17)
+    path = verdict_path(tmp_path, 17)
+    before = path.read_text(encoding="utf-8")
+
+    assert replace_section(path, "## Bets\n\n- one", "## Bets\n\n- one, and why not") is True
+
+    assert path.read_text(encoding="utf-8") == before.replace("- one", "- one, and why not")
+    assert link_target(path) == detailed_path(tmp_path, 17).resolve()
+
+
+def test_a_section_that_is_not_there_once_is_left_alone(tmp_path):
+    path = write_verdict(tmp_path, 17, "twice\ntwice\n")
+
+    assert replace_section(path, "twice", "x") is False
+    assert replace_section(path, "never", "x") is False
+    assert path.read_text(encoding="utf-8") == "twice\ntwice\n"

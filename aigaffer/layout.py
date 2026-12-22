@@ -112,6 +112,18 @@ def link_detailed(root: Path, gw: int) -> None:
         _replace(path, linked)
 
 
+def replace_section(path: Path, old: str, new: str) -> bool:
+    """Swap ``old`` for ``new`` in the report at ``path``, atomically and
+    touching nothing else; False, and the file as it was, unless ``old`` is
+    there exactly once."""
+    with path.open(encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    if text.count(old) != 1:
+        return False
+    _replace(path, text.replace(old, new))
+    return True
+
+
 def _move_into_folder(root: Path, gw: int) -> None:
     source = root / f"GW{gw}.md"
     target = week_dir(root, gw) / f"GW{gw}.md"

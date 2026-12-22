@@ -133,6 +133,7 @@ SOLVER_CACHE_MODULES = frozenset(
         "tests.test_continuity_run",
         "tests.test_early_scout",
         "tests.test_whatif",
+        "tests.test_bets_run",
     }
 )
 

@@ -60,7 +60,8 @@ where the season stands (points, overall rank, team value, bank, free
 transfers). Under it is one `Chips:` line, such as `Chips: TC GW15 · BB GW17 ·
 FH GW12 · WC — · expire GW19`, where `now` marks a chip played this week. Then
 come the ⏰ checklist of moves, priced; the eleven and the bench; the gaffer's
-opening paragraph; and a pointer to the full report. It is one screen you can
+opening paragraph; up to two close calls, when the plan has any; and a pointer
+to the full report. It is one screen you can
 act on. The reminder and the withheld-report alert open with the same season
 line.
 

@@ -31,6 +31,8 @@ import pytest
 
 from aigaffer.config import Config
 from aigaffer.manager.detailed_writer import (
+    BETS_PROMPT,
+    TOOLS,
     ANSWER,
     ReasonsUnavailable,
     SYSTEM_PROMPT,
@@ -484,3 +486,91 @@ def test_the_prompt_carries_the_rules():
     assert "do not change" in SYSTEM_PROMPT.lower()
     assert "what the armband was chosen on" in SYSTEM_PROMPT
     assert ANSWER in SYSTEM_PROMPT
+
+
+# --- the biggest bets --------------------------------------------------------------
+
+BETS = {
+    "bets": [
+        {"kind": "chip", "id": "wildcard", "label": "close", "says": "**Wildcard now: close.** Worth 1.5 points more.", "men": []},
+        {"kind": "buy", "id": 7, "label": "clear", "says": "**Cucurella: clear.** Worth about 6 points.", "men": [5]},
+    ],
+}
+TABLE = {"avg": 1.4, "rows": [
+    {"c": "CHE", "cf": "Chelsea", "pos": 9, "l5": [["L", 0, 2, "ARS", "h"], ["W", 1, 0, "SUN", "a"]]},
+    {"c": "NEW", "cf": "Newcastle", "pos": 4, "l5": []},
+]}
+
+
+def with_bets(**over):
+    return snap(bets=BETS, table=TABLE, **over)
+
+
+def test_without_bets_the_request_is_the_one_it_always_was():
+    client = FakeClient([reply(use(ANSWER, GOOD))])
+    write_reasons(CFG, snap(), client)
+    [request] = client.requests
+
+    assert request["system"][0]["text"] == SYSTEM_PROMPT
+    assert request["tools"] == TOOLS and "bets" not in TOOLS[0]["input_schema"]["properties"]
+    assert "biggest bets" not in reasons_briefing(snap())
+    assert "bets" not in validate_reasons({**GOOD, "bets": [{"id": "7", "against": "x"}]}, snap())
+
+
+def test_with_bets_he_is_shown_them_and_asked_for_a_line_each():
+    client = FakeClient([reply(use(ANSWER, GOOD))])
+    write_reasons(CFG, with_bets(), client)
+    [request] = client.requests
+    briefing = reasons_briefing(with_bets())
+
+    assert request["system"][0]["text"] == SYSTEM_PROMPT + BETS_PROMPT
+    schema = request["tools"][0]["input_schema"]
+    assert "bets" in schema["properties"] and "bets" not in schema["required"]
+    assert briefing.startswith(reasons_briefing(snap(table=TABLE)))
+    assert "- id wildcard: **Wildcard now: close.**" in briefing
+    assert "- id 7: **Cucurella: clear.**" in briefing
+    assert "- CHE (Chelsea): 9; L 0-2 ARS(h), W 1-0 SUN(a)" in briefing
+    assert "- NEW (Newcastle)" not in briefing, "nobody in the bets plays for or against them"
+
+
+def test_with_nothing_settled_he_is_not_asked():
+    unsettled = {"bets": [{**bet, "label": "not settled"} for bet in BETS["bets"]]}
+
+    assert reasons_briefing(snap(bets=unsettled, table=TABLE)) == reasons_briefing(snap(table=TABLE))
+    assert "bets" not in validate_reasons(GOOD, snap(bets=unsettled))
+
+
+def test_a_second_line_for_one_bet_is_dropped():
+    answer = {**GOOD, "bets": [{"id": "7", "against": "First."}, {"id": "7", "against": "Second."}]}
+
+    assert validate_reasons(answer, with_bets())["bets"] == [{"id": 7, "against": "First."}]
+
+
+def test_his_lines_come_back_in_the_bets_order_by_their_own_ids():
+    answer = {**GOOD, "bets": [
+        {"id": "7", "against": "Against: he has LEE away first"},
+        {"id": "wildcard", "against": "It is gone for good."},
+    ]}
+
+    assert validate_reasons(answer, with_bets())["bets"] == [
+        {"id": "wildcard", "against": "It is gone for good."},
+        {"id": 7, "against": "he has LEE away first."},
+    ]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        None, "words", [None], [{"id": "7"}], [{"id": "7", "against": ""}],
+        [{"id": "7", "against": "word " * 31}], [{"id": "7", "against": "# A heading"}],
+        [{"id": "7", "against": "The model says he will not play."}],
+        [{"id": "99", "against": "Not a bet."}], [{"id": ["7"], "against": "No such id."}],
+    ],
+)
+def test_a_bad_line_costs_nothing_else_he_wrote(bad):
+    client = FakeClient([reply(use(ANSWER, {**GOOD, "bets": bad}))])
+    reasons = write_reasons(CFG, with_bets(), client)
+
+    assert len(client.requests) == 1, "a bad line is not worth a retry"
+    assert reasons.pop("bets") == []
+    assert reasons == validate_reasons(GOOD, snap())

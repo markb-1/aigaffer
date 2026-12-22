@@ -207,6 +207,7 @@ back, so the window can only under-count that corner, never promise money it
 does not have.
 """
 
+from collections import defaultdict
 from dataclasses import dataclass, field, replace
 
 import pulp
@@ -225,6 +226,7 @@ from aigaffer.model.xp import PlayerProjection
 from aigaffer.solver.lineup import attacking_evs, pick_lineup
 from aigaffer.solver.optimizer import (
     BENCH_BUY_CHARGE,
+    BOOSTED,
     DEFENDER,
     FORWARD,
     GOALKEEPER,
@@ -533,6 +535,12 @@ class PlannedPath:
     ``transfer_cost`` is the per-transfer cost it paid, for every move outside
     a wildcard week. ``objective`` carries both, and ``xp_total`` neither:
     they are not points anyone scores.
+
+    ``counted`` is each player's points as the objective counted them over the
+    window: decayed, with his armbands, his bench weeks at the bench's weights
+    and a chip's extra share. On a free-hit week it is the free hit's team that
+    counts. Taking a tenth off a player's projections takes a tenth of this off
+    the plan (:mod:`aigaffer.bets`).
     """
 
     moves: list[PlannedMove]
@@ -549,6 +557,7 @@ class PlannedPath:
     ft_credit: float = 0.0
     transfer_cost: float = 0.0
     weekly_armband: dict[int, WeekArmband] = field(default_factory=dict)
+    counted: dict[int, float] = field(default_factory=dict)
 
 
 def optimize_path(
@@ -1316,6 +1325,7 @@ def optimize_path(
     weekly_xp: dict[int, float] = {}
     weekly_armband: dict[int, WeekArmband] = {}
     path_moves: list[PlannedMove] = []
+    scored: list[tuple] = []
     opening: list[int] = []
     opening_xi: list[int] = []
     opening_hits = 0
@@ -1416,6 +1426,11 @@ def optimize_path(
                 benched_buys[p] = benched_buys.get(p, 0) + 1
 
         weekly_xp[event] = week_xp
+        scored.append(
+            (decay ** (w - 1), w, *best_oneweek_squad[w], None, settings, 1) if fh_on
+            else (decay ** (w - 1), w, chosen, eleven, captain[w],
+                  BOOSTED if bb_on else settings, 2 if tc_on else 1)
+        )
         if w > 1:
             worn = _read_armband(
                 fh_on, best_oneweek_squad.get(w), chosen, eleven, captain[w],
@@ -1490,6 +1505,7 @@ def optimize_path(
         ft_credit=ft_credit,
         transfer_cost=transfer_cost,
         weekly_armband=weekly_armband,
+        counted=_counted(scored, points, players),
     )
     plan = Plan(
         squad=opening,
@@ -1514,6 +1530,49 @@ def optimize_path(
         path=path,
     )
     return plan, path
+
+
+def _counted(
+    scored: list[tuple], points: dict[tuple[int, int], float], players: dict[int, Player]
+) -> dict[int, float]:
+    """Every player's points as the objective counted them
+    (:class:`PlannedPath`), from each week's team as it was scored. Broad on
+    purpose, as :func:`_read_armband` is: empty rather than a window lost."""
+    try:
+        total: dict[int, float] = defaultdict(float)
+        for weight, w, fifteen, eleven, worn, settings, armbands in scored:
+            week = {p: points[p, w] for p in fifteen}
+            if worn is not None:
+                worn = {p: worn[p].value() or 0.0 for p in eleven}
+            for p, share in _shares(week, eleven, worn, players, settings, armbands).items():
+                total[p] += weight * share
+        return dict(total)
+    except Exception as error:  # noqa: BLE001 — see the docstring
+        print(f"counted points read-out skipped: {type(error).__name__}")
+        return {}
+
+
+def _shares(
+    points: dict[int, float],
+    eleven: list[int],
+    worn: dict[int, float] | None,
+    players: dict[int, Player],
+    settings: WindowSettings,
+    armbands: int,
+) -> dict[int, float]:
+    """One week's score, player by player, undecayed: ``points`` is the
+    fifteen's, ``worn`` the solved armband values (None: the eleven's best
+    wears it, as on a free-hit week)."""
+    if worn is None:
+        worn = {max(eleven, key=lambda p: points[p]): 1.0}
+    shares = {p: points[p] * (1 + armbands * worn.get(p, 0.0)) for p in eleven}
+    bench = sorted(set(points) - set(eleven), key=lambda p: -points[p])
+    slots = iter(settings.bench_order)
+    for p in bench:
+        keeper = players[p].element_type == GOALKEEPER
+        weight = settings.bench_gk if keeper else next(slots, settings.bench_order[-1])
+        shares[p] = weight * points[p]
+    return shares
 
 
 def _read_armband(
