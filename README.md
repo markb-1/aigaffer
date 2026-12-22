@@ -14,20 +14,20 @@ ever made for you, and the final tap in the app is yours.
 <!-- scorecard:start -->
 ## How is it doing?
 
-After GW15, the team is **133 points ahead** of the average manager (923 to 790). The team's lead over the average manager looks like more than luck. None of the bot's decisions is proven good or bad yet.
+After GW16, the team is **157 points ahead** of the average manager (1,015 to 858). The team's lead over the average manager looks like more than luck. None of the bot's decisions is proven good or bad yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="state/scorecard/points-dark.svg">
-  <img alt="Running total: after GW15 the team is 133 points ahead of the average manager" src="state/scorecard/points-light.svg">
+  <img alt="Running total: after GW16 the team is 157 points ahead of the average manager" src="state/scorecard/points-light.svg">
 </picture>
 
 |  | Compared with | Points so far | Weeks the score differed | Proven? |
 | --- | --- | --- | --- | --- |
-| The team | the average manager | +133 | 13 of 15 | **Yes, better** |
-| Transfers | making none | +13 | 3 of 7 | Too early |
-| Captain | the priciest attacker in the squad | +7 | 3 of 14 | Not proven either way |
-| Captain | the planner's captain | +4 | 1 of 13 | Not proven either way |
-| The gaffer's changes | the planner left alone | −4 | 3 of 9 | Not proven either way |
+| The team | the average manager | +157 | 14 of 16 | **Yes, better** |
+| Transfers | making none | +21 | 4 of 8 | Not proven either way |
+| Captain | the priciest attacker in the squad | +7 | 3 of 15 | Not proven either way |
+| Captain | the planner's captain | +4 | 1 of 14 | Not proven either way |
+| The gaffer's changes | the planner left alone | −4 | 3 of 10 | Not proven either way |
 
 The **planner** is the maths that picks the plan. The **gaffer** is the Claude agent that reads the news and may change it. "The team" is the one entered, which isn't always the one advised.
 

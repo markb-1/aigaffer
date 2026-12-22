@@ -4,35 +4,37 @@
 <text x="16.0" y="28.0" fill="#191919" font-size="16" font-weight="600" text-anchor="start">Each decision: points a week, with the likely range</text>
 <line x1="262.0" y1="78.0" x2="262.0" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
 <text x="262.0" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">−2</text>
-<line x1="346.5" y1="78.0" x2="346.5" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
-<text x="346.5" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">0</text>
-<line x1="431.0" y1="78.0" x2="431.0" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
-<text x="431.0" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">+2</text>
-<line x1="515.5" y1="78.0" x2="515.5" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
-<text x="515.5" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">+4</text>
+<line x1="329.6" y1="78.0" x2="329.6" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
+<text x="329.6" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">0</text>
+<line x1="397.2" y1="78.0" x2="397.2" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
+<text x="397.2" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">+2</text>
+<line x1="464.8" y1="78.0" x2="464.8" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
+<text x="464.8" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">+4</text>
+<line x1="532.4" y1="78.0" x2="532.4" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
+<text x="532.4" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">+6</text>
 <line x1="600.0" y1="78.0" x2="600.0" y2="284.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
-<text x="600.0" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">+6</text>
-<line x1="346.5" y1="78.0" x2="346.5" y2="284.0" stroke="#666666" stroke-width="1.5" stroke-linecap="butt" stroke-dasharray="5 4"/>
-<text x="346.5" y="68.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">0 = no difference</text>
+<text x="600.0" y="304.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">+8</text>
+<line x1="329.6" y1="78.0" x2="329.6" y2="284.0" stroke="#666666" stroke-width="1.5" stroke-linecap="butt" stroke-dasharray="5 4"/>
+<text x="329.6" y="68.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">0 = no difference</text>
 <text x="616.0" y="68.0" fill="#666666" font-size="12" font-weight="400" text-anchor="start">Likely range</text>
 <text x="16.0" y="107.0" fill="#191919" font-size="13" font-weight="600" text-anchor="start">Transfers</text>
 <text x="16.0" y="124.0" fill="#666666" font-size="12" font-weight="400" text-anchor="start">v making none</text>
-<line x1="270.5" y1="109.0" x2="579.4" y2="109.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
-<circle cx="425.0" cy="109.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="616.0" y="113.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−1.8 to +5.5</text>
+<line x1="282.5" y1="109.0" x2="554.2" y2="109.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="418.3" cy="109.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="616.0" y="113.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−1.4 to +6.6</text>
 <text x="16.0" y="157.0" fill="#191919" font-size="13" font-weight="600" text-anchor="start">Captain</text>
 <text x="16.0" y="174.0" fill="#666666" font-size="12" font-weight="400" text-anchor="start">v the priciest attacker in the squad</text>
-<line x1="298.6" y1="159.0" x2="436.6" y2="159.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
-<circle cx="367.6" cy="159.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="616.0" y="163.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−1.1 to +2.1</text>
+<line x1="294.5" y1="159.0" x2="396.3" y2="159.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="345.4" cy="159.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="616.0" y="163.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−1.0 to +2.0</text>
 <text x="16.0" y="207.0" fill="#191919" font-size="13" font-weight="600" text-anchor="start">Captain</text>
 <text x="16.0" y="224.0" fill="#666666" font-size="12" font-weight="400" text-anchor="start">v the planner's captain</text>
-<line x1="319.8" y1="209.0" x2="399.2" y2="209.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
-<circle cx="359.5" cy="209.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="616.0" y="213.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−0.6 to +1.2</text>
+<line x1="310.2" y1="209.0" x2="368.3" y2="209.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="339.3" cy="209.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="616.0" y="213.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−0.6 to +1.1</text>
 <text x="16.0" y="257.0" fill="#191919" font-size="13" font-weight="600" text-anchor="start">The gaffer's changes</text>
 <text x="16.0" y="274.0" fill="#666666" font-size="12" font-weight="400" text-anchor="start">v the planner left alone</text>
-<line x1="269.3" y1="259.0" x2="386.1" y2="259.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
-<circle cx="327.7" cy="259.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="616.0" y="263.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−1.8 to +0.9</text>
+<line x1="275.3" y1="259.0" x2="356.9" y2="259.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="316.1" cy="259.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="616.0" y="263.5" fill="#191919" font-size="13" font-weight="400" text-anchor="start">−1.6 to +0.8</text>
 </svg>
