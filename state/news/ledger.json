@@ -1,7 +1,7 @@
 {
   "115": {
     "category": "nailed",
-    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
     "expected_minutes": 85.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -10,12 +10,12 @@
       "status": "a"
     },
     "gw": 17,
-    "note": "Preview (21 Dec) says De Cuyper should keep the left wing until Mitoma is fit to start; Mitoma is close but not back yet.",
+    "note": "Fresh entry carried: nailed, 85 mins (predicted line-ups 21 Dec).",
     "player_id": 115,
     "quote_date": "2026-12-21",
     "return_gw": null,
-    "run": "early",
-    "source": "OG.com Fulham v Brighton preview, 21 Dec 2026",
+    "run": "scout",
+    "source": "earlier run",
     "tier": 3
   },
   "12": {
@@ -36,6 +36,25 @@
     "run": "deadline",
     "source": "Arteta post-match press conference via AFP / Sky Sports, 22 Oct 2026",
     "tier": 1
+  },
+  "127": {
+    "category": "nailed",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "expected_minutes": 80.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 17,
+    "note": "In Fantasy Football Hub's predicted Brighton XI at Fulham (22 Dec); scored twice v Ipswich on 20 Dec. No injury mention.",
+    "player_id": 127,
+    "quote_date": "2026-12-22",
+    "return_gw": null,
+    "run": "scout",
+    "source": "Fantasy Football Hub predicted lineups GW17",
+    "tier": 3
   },
   "13": {
     "category": "doubt",
@@ -95,27 +114,27 @@
     "tier": 2
   },
   "173": {
-    "category": "doubt",
-    "checked_at": "2026-10-30T17:35:03.267078+00:00",
-    "expected_minutes": 30.0,
+    "category": "nailed",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "expected_minutes": 90.0,
     "fpl": {
-      "chance_of_playing_next_round": 50,
-      "news": "Calf injury - 50% chance of playing",
+      "chance_of_playing_next_round": 100,
+      "news": "",
       "news_added": "2026-10-24T17:00:09.115906Z",
-      "status": "d"
+      "status": "a"
     },
-    "gw": 9,
-    "note": "Fresh entry from earlier run: 50% flag, doubt.",
+    "gw": 17,
+    "note": "Coventry Telegraph's Coventry v Chelsea injury piece (22 Dec) lists Coventry's absentees as Awoniyi, Eccles and Wright only; Thomas not among them and has played 90 in each of his last five. The October doubt is stale.",
     "player_id": 173,
-    "quote_date": "2026-10-29",
+    "quote_date": "2026-12-22",
     "return_gw": null,
-    "run": "deadline",
-    "source": "FPL flag / earlier run",
-    "tier": 1
+    "run": "scout",
+    "source": "Coventry Telegraph, Coventry v Chelsea injury latest",
+    "tier": 2
   },
   "249": {
     "category": "nailed",
-    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
     "expected_minutes": 85.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -124,12 +143,31 @@
       "status": "a"
     },
     "gw": 17,
-    "note": "Everton preview (21 Dec): Barry has played through a minor ankle problem; the only Everton absentees named are Garner (suspended) and Norgaard.",
+    "note": "Fresh entry carried: nailed, 85 mins (predicted line-ups 21 Dec).",
     "player_id": 249,
     "quote_date": "2026-12-21",
     "return_gw": null,
-    "run": "early",
-    "source": "OG.com Everton v Sunderland preview, 21 Dec 2026",
+    "run": "scout",
+    "source": "earlier run",
+    "tier": 3
+  },
+  "250": {
+    "category": "nailed",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "expected_minutes": 90.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 17,
+    "note": "In Fantasy Football Hub's predicted Fulham XI v Brighton (22 Dec); not on Fulham's injury list.",
+    "player_id": 250,
+    "quote_date": "2026-12-22",
+    "return_gw": null,
+    "run": "scout",
+    "source": "Fantasy Football Hub predicted lineups GW17",
     "tier": 3
   },
   "31": {
@@ -227,10 +265,29 @@
     "source": "AOL Man City XI vs Newcastle, 22 Dec 2026",
     "tier": 3
   },
+  "426": {
+    "category": "nailed",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "expected_minutes": 90.0,
+    "fpl": {
+      "chance_of_playing_next_round": 100,
+      "news": "",
+      "news_added": "2026-11-27T13:00:06.141043Z",
+      "status": "a"
+    },
+    "gw": 17,
+    "note": "In the Evening Standard's predicted United XI v Forest (22 Dec); United's injured list is Sesko, Ugarte, Baleba and Yoro, with doubts over Mbeumo, De Ligt and Martinez. Fernandes is not among them and scored twice at Arsenal.",
+    "player_id": 426,
+    "quote_date": "2026-12-22",
+    "return_gw": null,
+    "run": "scout",
+    "source": "Evening Standard / Yahoo Sports",
+    "tier": 2
+  },
   "427": {
     "category": "doubt",
-    "checked_at": "2026-12-22T18:35:08.586753+00:00",
-    "expected_minutes": 60.0,
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "expected_minutes": 30.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
@@ -238,13 +295,13 @@
       "status": "a"
     },
     "gw": 17,
-    "note": "Conflicting 22 Dec previews: one lists Mbeumo as a doubt who may miss Forest, another expects him to lead the line with Fernandes. Cut only modestly from 67 given last week's lesson about predicted XIs.",
+    "note": "Evening Standard (via Yahoo, 22 Dec) lists Mbeumo as a doubt for Nottingham Forest after he was seen limping after the defeat at Arsenal, and leaves him out of its predicted United XI.",
     "player_id": 427,
     "quote_date": "2026-12-22",
     "return_gw": null,
-    "run": "early",
-    "source": "Yahoo/Standard Man Utd XI preview and betting preview, 22 Dec 2026",
-    "tier": 3
+    "run": "scout",
+    "source": "Evening Standard / Yahoo Sports, Man Utd v Nottingham Forest team news",
+    "tier": 2
   },
   "480": {
     "category": "nailed",
@@ -267,7 +324,7 @@
   },
   "566": {
     "category": "nailed",
-    "checked_at": "2026-12-15T18:35:08.999758+00:00",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -275,14 +332,14 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 16,
-    "note": "Antonio Silva in predicted BOU XI v COV; not on injury list.",
+    "gw": 17,
+    "note": "Bournemouth manager confirmed no new injury concerns before Tottenham (afcb.co.uk, 23 Dec); only Toth and Juanlu absent. Silva has played 90 in each of his last five.",
     "player_id": 566,
-    "quote_date": "2026-12-14",
+    "quote_date": "2026-12-23",
     "return_gw": null,
-    "run": "early",
-    "source": "Bournemouth vs Coventry prediction/lineups preview",
-    "tier": 3
+    "run": "scout",
+    "source": "afcb.co.uk pre-Tottenham press conference",
+    "tier": 1
   },
   "572": {
     "category": "nailed",
@@ -324,7 +381,7 @@
   },
   "60": {
     "category": "nailed",
-    "checked_at": "2026-12-15T18:35:08.999758+00:00",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -332,14 +389,14 @@
       "news_added": null,
       "status": "a"
     },
-    "gw": 16,
-    "note": "In predicted BOU XI v COV; not on injury list.",
+    "gw": 17,
+    "note": "Bournemouth manager reported no new injury concerns (afcb.co.uk, 23 Dec); Hill has played 90 in each of his last five.",
     "player_id": 60,
-    "quote_date": "2026-12-14",
+    "quote_date": "2026-12-23",
     "return_gw": null,
-    "run": "early",
-    "source": "Bournemouth vs Coventry prediction/lineups preview",
-    "tier": 3
+    "run": "scout",
+    "source": "afcb.co.uk pre-Tottenham press conference",
+    "tier": 1
   },
   "68": {
     "category": "nailed",
@@ -381,7 +438,7 @@
   },
   "95": {
     "category": "nailed",
-    "checked_at": "2026-12-22T18:35:08.586753+00:00",
+    "checked_at": "2026-12-23T23:35:08.391177+00:00",
     "expected_minutes": 82.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -390,12 +447,12 @@
       "status": "a"
     },
     "gw": 17,
-    "note": "Predicted Brentford XI at Ipswich (updated 22 Dec) has O.Dango starting; preview says he is available; Brentford's absentees are Kelleher (ban), Wilson, Collins, Henry.",
+    "note": "Fresh entry carried: nailed, 82 mins (predicted line-ups 22 Dec).",
     "player_id": 95,
     "quote_date": "2026-12-22",
     "return_gw": null,
-    "run": "early",
-    "source": "FPL predicted lineups GW17 / betting preview, 22 Dec 2026",
+    "run": "scout",
+    "source": "earlier run",
     "tier": 3
   }
 }
