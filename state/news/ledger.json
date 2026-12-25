@@ -1,7 +1,7 @@
 {
   "115": {
     "category": "nailed",
-    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "checked_at": "2026-12-25T17:35:08.345575+00:00",
     "expected_minutes": 85.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -10,12 +10,12 @@
       "status": "a"
     },
     "gw": 17,
-    "note": "Fresh entry carried: nailed, 85 mins (predicted line-ups 21 Dec).",
+    "note": "Carried fresh entry: nailed starter per predicted line-ups.",
     "player_id": 115,
     "quote_date": "2026-12-21",
     "return_gw": null,
-    "run": "scout",
-    "source": "earlier run",
+    "run": "deadline",
+    "source": "predicted line-ups",
     "tier": 3
   },
   "12": {
@@ -134,7 +134,7 @@
   },
   "249": {
     "category": "nailed",
-    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "checked_at": "2026-12-25T17:35:08.345575+00:00",
     "expected_minutes": 85.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -143,12 +143,12 @@
       "status": "a"
     },
     "gw": 17,
-    "note": "Fresh entry carried: nailed, 85 mins (predicted line-ups 21 Dec).",
+    "note": "Carried fresh entry: nailed starter per predicted line-ups.",
     "player_id": 249,
     "quote_date": "2026-12-21",
     "return_gw": null,
-    "run": "scout",
-    "source": "earlier run",
+    "run": "deadline",
+    "source": "predicted line-ups",
     "tier": 3
   },
   "250": {
@@ -438,7 +438,7 @@
   },
   "95": {
     "category": "nailed",
-    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "checked_at": "2026-12-25T17:35:08.345575+00:00",
     "expected_minutes": 82.0,
     "fpl": {
       "chance_of_playing_next_round": null,
@@ -447,12 +447,12 @@
       "status": "a"
     },
     "gw": 17,
-    "note": "Fresh entry carried: nailed, 82 mins (predicted line-ups 22 Dec).",
+    "note": "Carried fresh entry: nailed starter per predicted line-ups; Brentford preview 23 Dec raised no issue for him.",
     "player_id": 95,
     "quote_date": "2026-12-22",
     "return_gw": null,
-    "run": "scout",
-    "source": "earlier run",
+    "run": "deadline",
+    "source": "predicted line-ups",
     "tier": 3
   }
 }

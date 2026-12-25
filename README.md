@@ -9,7 +9,7 @@ ever made for you, and the final tap in the app is yours.
 
 📋 **Latest verdict: [GW17](GW17.md)** <!-- latest-verdict -->
 
-🏆 **After GW16:** 1,015 pts · world rank 395,119 · Ireland rank 13,654 <!-- season-standing -->
+🏆 **After GW16:** 1,015 pts · world rank 395,120 · Ireland rank 13,654 <!-- season-standing -->
 
 <!-- scorecard:start -->
 ## How is it doing?
