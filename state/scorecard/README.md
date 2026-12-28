@@ -1,12 +1,12 @@
 # How is it doing?
 
-- **The team:** After GW16, the team is **157 points ahead** of the average manager (1,015 to 858).
+- **The team:** After GW17, the team is **157 points ahead** of the average manager (1,075 to 918).
 - **Proven so far:** The team's lead over the average manager looks like more than luck. None of the bot's decisions is proven good or bad yet.
 - **What to watch:** Transfers against making none is the closest to an answer: +21 over 8 weeks, which could still be luck.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="points-dark.svg">
-  <img alt="Running total: after GW16 the team is 157 points ahead of the average manager" src="points-light.svg">
+  <img alt="Running total: after GW17 the team is 157 points ahead of the average manager" src="points-light.svg">
 </picture>
 
 ## Was it the team as advised?
@@ -14,12 +14,12 @@
 Not always. This is where it differed:
 
 - Different players: GW1 and GW4
-- A different eleven: GW7 and GW11
+- A different eleven: GW7, GW11 and GW17
 - A different captain: GW6 and GW14
 - A different vice-captain: GW1 and GW16
 - The bench in another order: GW6, GW8 and GW12 to GW14
 
-Since GW6, the team has scored 647 points (+88 against the average). The advised team would have scored 665 (+106): 18 more.
+Since GW6, the team has scored 707 points (+88 against the average). The advised team would have scored 722 (+103): 15 more.
 
 The decisions below are the bot's advice, whatever was entered.
 
@@ -29,15 +29,15 @@ Each decision is scored against a simple alternative. Above zero means the bot's
 
 | Decision | Compared with | Total so far | A week (likely range) | Weeks the score differed | Proven? |
 | --- | --- | --- | --- | --- | --- |
-| The team | the average manager | +157 | +9.8 (+1.8 to +17.8) | 14 of 16 | **Yes, better** |
+| The team | the average manager | +157 | +9.2 (+1.6 to +16.9) | 14 of 17 | **Yes, better** |
 | Transfers | making none | +21 | +2.6 (−1.4 to +6.6) | 4 of 8 | Not proven either way |
-| Captain | the priciest attacker in the squad | +7 | +0.5 (−1.0 to +2.0) | 3 of 15 | Not proven either way |
-| Captain | the planner's captain | +4 | +0.3 (−0.6 to +1.1) | 1 of 14 | Not proven either way |
-| The gaffer's changes | the planner left alone | −4 | −0.4 (−1.6 to +0.8) | 3 of 10 | Not proven either way |
+| Captain | the priciest attacker in the squad | +7 | +0.4 (−1.0 to +1.8) | 3 of 16 | Not proven either way |
+| Captain | the planner's captain | +4 | +0.3 (−0.5 to +1.1) | 1 of 15 | Not proven either way |
+| The gaffer's changes | the planner left alone | −4 | −0.4 (−1.4 to +0.7) | 3 of 11 | Not proven either way |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="decisions-dark.svg">
-  <img alt="Each decision's weekly difference with its likely range: Transfers against making none +2.6; Captain against the priciest attacker in the squad +0.5; Captain against the planner's captain +0.3; The gaffer's changes against the planner left alone −0.4" src="decisions-light.svg">
+  <img alt="Each decision's weekly difference with its likely range: Transfers against making none +2.6; Captain against the priciest attacker in the squad +0.4; Captain against the planner's captain +0.3; The gaffer's changes against the planner left alone −0.4" src="decisions-light.svg">
 </picture>
 
 **The likely range** is where the true weekly difference probably sits: if it includes zero, this could be luck. A decision is called proven only when the whole range is on one side of zero and there are at least 8 weeks. (It is a 99% range. "Leaning" means that a 95% range would leave zero out and this one doesn't.)
@@ -57,39 +57,40 @@ What each chip the bot advised added that week. Each is played once or twice a s
 | Bench Boost | GW8 | +5 | the same team without the chip |
 | Free Hit | GW15 | −18 | the usual squad that week |
 | Triple Captain | GW16 | +13 | the same team without the chip |
+| Wildcard | GW17 | – | one week can't judge it |
 
 ## More detail
 
 ### Projected points
 
-Over 9 weeks the advised elevens were projected 474 points and scored 424: −5.6 a week, likely range −18.4 to +7.2. Not proven either way. With automatic substitutes they scored 441 (−3.7 a week). No captain is counted.
+Over 10 weeks the advised elevens were projected 529 points and scored 469: −6.0 a week, likely range −17.2 to +5.1. Not proven either way. With automatic substitutes they scored 486 (−4.3 a week). No captain is counted.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="eleven-dark.svg">
   <img alt="The advised eleven, projected and scored, by week" src="eleven-light.svg">
 </picture>
 
-Across every player projected, not just the eleven, the projections are 0.09 points a player too low on average. **How well they rank the players** (1 is perfect, 0 is no better than chance): 0.57 for everyone, but 0.26 among those who played. Much of the first number is knowing who won't play.
+Across every player projected, not just the eleven, the projections are 0.07 points a player too low on average. **How well they rank the players** (1 is perfect, 0 is no better than chance): 0.58 for everyone, but 0.26 among those who played. Much of the first number is knowing who won't play.
 
-FPL's own forecast ranks the same players at 0.59, and the bot's at 0.63, over 1 week.
+FPL's own forecast ranks the same players at 0.59, and the bot's at 0.64, over 2 weeks.
 
 ### Minutes calls
 
-The gaffer can say how long a player will be on the pitch. Over 83 calls, the gaffer was out by 15.4 minutes on average; saying 90 every time would have been out by 14.0.
+The gaffer can say how long a player will be on the pitch. Over 86 calls, the gaffer was out by 15.3 minutes on average; saying 90 every time would have been out by 14.0.
 
-On the 4 calls where the model's own minutes were saved, the gaffer was out by 28.5 and the model by 20.4.
+On the 7 calls where the model's own minutes were saved, the gaffer was out by 21.1 and the model by 15.6.
 
 **When the gaffer changed the model's number.** Some calls only agree with the model, so the ones that changed it are shown apart. This starts in GW16, the first week the model's own minutes were saved.
 
 | What the gaffer did | Calls | Gaffer out by | Model out by | Gaffer, big misses count more | Model, big misses count more |
 | --- | --- | --- | --- | --- | --- |
 | Changed it by 5 minutes or more | 2 | 41.0 | 22.6 | 56.6 | 26.3 |
-| Left it about the same | 2 | 16.0 | 18.2 | 18.4 | 19.3 |
-| All of them | 4 | 28.5 | 20.4 | 42.1 | 23.0 |
+| Left it about the same | 5 | 13.2 | 12.8 | 16.1 | 15.4 |
+| All of them | 7 | 21.1 | 15.6 | 33.2 | 19.1 |
 
 All in minutes, and lower is better. **Big misses count more** in the last two columns: a player expected to start who never comes on hurts a team more than several taken off a little early. (It is the root mean square.)
 
-It is too early to read much into this: 1 week so far, and nothing on this page is called proven before 8. The split gets no verdict of its own.
+It is too early to read much into this: 2 weeks so far, and nothing on this page is called proven before 8. The split gets no verdict of its own.
 
 ### Every week
 
@@ -111,6 +112,7 @@ It is too early to read much into this: 1 week so far, and nothing on this page 
 | GW14 | 61 | 48 | 68 | 0 | +7 | – | – |
 | GW15 | 60 | 55 | 60 | – | 0 | 0 | 0 |
 | GW16 | 92 | 68 | 92 | +8 | 0 | 0 | 0 |
+| GW17 | 60 | 60 | 57 | – | 0 | 0 | 0 |
 
 | Week | Eleven projected | Eleven scored | Minutes calls | Out by, on average |
 | --- | --- | --- | --- | --- |
@@ -128,10 +130,11 @@ It is too early to read much into this: 1 week so far, and nothing on this page 
 | GW14 | 53 | 55 | 5 | 6 |
 | GW15 | 56 | 54 | 8 | 14 |
 | GW16 | 57 | 66 | 4 | 28 |
+| GW17 | 55 | 45 | 3 | 11 |
 
 **Weeks left out, and why**
 
-- Transfers against making none: GW1 (the bot drafted a squad of its own that week); GW2 to GW7 (the projections weren't saved); GW15 (a Free Hit isn't a transfer).
+- Transfers against making none: GW1 (the bot drafted a squad of its own that week); GW2 to GW7 (the projections weren't saved); GW15 (a Free Hit isn't a transfer); GW17 (a Wildcard isn't a transfer).
 - Captain against the priciest attacker in the squad: GW1 (the bot drafted a squad of its own that week).
 - Captain against the planner's captain: GW1 (the bot drafted a squad of its own that week); GW14 (only one of the two changed the whole squad with a chip).
 - The gaffer's changes against the planner left alone: GW1 (the bot drafted a squad of its own that week); GW2 to GW5 (the bench wasn't recorded yet); GW14 (only one of the two changed the whole squad with a chip).
