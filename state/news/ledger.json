@@ -304,27 +304,27 @@
     "tier": 3
   },
   "411": {
-    "category": "nailed",
-    "checked_at": "2026-12-22T18:35:08.586753+00:00",
-    "expected_minutes": 90.0,
+    "category": "rotation",
+    "checked_at": "2026-12-29T00:35:08.345913+00:00",
+    "expected_minutes": 70.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
       "news": "",
       "news_added": "2026-10-19T13:00:10.543876Z",
       "status": "a"
     },
-    "gw": 17,
-    "note": "Predicted Man City XI at Newcastle (22 Dec) has Haaland up front; only Kovacic listed injured.",
+    "gw": 18,
+    "note": "Manager said at the Everton pre-match press conference (28 Dec) that the squad needs rotating and that even Haaland cannot play every match; on 24 Dec he said City would plan rests for him. Semenyo back from injury and named as the alternative at centre-forward. One predicted-lineup piece still expects Haaland to start after scoring in seven straight, so a start is still likelier than not, but a rest or an early hook is a real risk.",
     "player_id": 411,
-    "quote_date": "2026-12-22",
+    "quote_date": "2026-12-28",
     "return_gw": null,
-    "run": "early",
-    "source": "AOL Man City XI vs Newcastle, 22 Dec 2026",
-    "tier": 3
+    "run": "deadline",
+    "source": "Man City pre-match press conference via mancity.com / Sports Mole, 28 Dec 2026",
+    "tier": 1
   },
   "426": {
     "category": "nailed",
-    "checked_at": "2026-12-23T23:35:08.391177+00:00",
+    "checked_at": "2026-12-29T00:35:08.345913+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -332,13 +332,13 @@
       "news_added": "2026-11-27T13:00:06.141043Z",
       "status": "a"
     },
-    "gw": 17,
-    "note": "In the Evening Standard's predicted United XI v Forest (22 Dec); United's injured list is Sesko, Ugarte, Baleba and Yoro, with doubts over Mbeumo, De Ligt and Martinez. Fernandes is not among them and scored twice at Arsenal.",
+    "gw": 18,
+    "note": "Predicted lineup piece (Evening Standard) says the captain will almost certainly start v Sunderland; no injury.",
     "player_id": 426,
-    "quote_date": "2026-12-22",
+    "quote_date": "2026-12-28",
     "return_gw": null,
-    "run": "scout",
-    "source": "Evening Standard / Yahoo Sports",
+    "run": "deadline",
+    "source": "Evening Standard predicted XI, 28 Dec 2026",
     "tier": 2
   },
   "427": {
@@ -419,7 +419,7 @@
   },
   "586": {
     "category": "injured",
-    "checked_at": "2026-12-27T21:35:08.284084+00:00",
+    "checked_at": "2026-12-29T00:35:08.345913+00:00",
     "expected_minutes": 10.0,
     "fpl": {
       "chance_of_playing_next_round": 75,
@@ -428,12 +428,12 @@
       "status": "d"
     },
     "gw": 18,
-    "note": "Forced off v Liverpool on Boxing Day with a suspected hamstring injury, facing a scan; reports call his Leeds availability a major doubt.",
+    "note": "Fresh entry carried: hamstring, doubtful for Hull v Leeds; Hull previews (28 Dec) still list Mendy as a doubt and the assistant manager talks of a defensive shortage.",
     "player_id": 586,
     "quote_date": "2026-12-27",
-    "return_gw": null,
-    "run": "scout",
-    "source": "Hull Live-style report 'Hull City hit with 3 blows' (27 Dec) and Hull absentee round-up (26 Dec)",
+    "return_gw": 19,
+    "run": "deadline",
+    "source": "Earlier run (tier 2); confirmed by Sports Mole / Hard Tackle Hull v Leeds previews 28 Dec 2026",
     "tier": 2
   },
   "60": {
