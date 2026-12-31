@@ -15,17 +15,17 @@
 <line x1="60.0" y1="52.0" x2="630.0" y2="52.0" stroke="#e7e7e7" stroke-width="1.0" stroke-linecap="butt"/>
 <text x="50.0" y="56.5" fill="#666666" font-size="13" font-weight="400" text-anchor="end">+200</text>
 <text x="74.0" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW1</text>
-<text x="141.8" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW3</text>
-<text x="209.5" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW5</text>
-<text x="277.2" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW7</text>
-<text x="345.0" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW9</text>
-<text x="412.8" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW11</text>
-<text x="480.5" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW13</text>
-<text x="548.2" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW15</text>
-<text x="616.0" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW17</text>
+<text x="137.8" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW3</text>
+<text x="201.5" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW5</text>
+<text x="265.3" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW7</text>
+<text x="329.1" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW9</text>
+<text x="392.8" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW11</text>
+<text x="456.6" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW13</text>
+<text x="520.4" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW15</text>
+<text x="584.1" y="276.0" fill="#666666" font-size="12" font-weight="400" text-anchor="middle">GW17</text>
 <line x1="60.0" y1="215.2" x2="630.0" y2="215.2" stroke="#666666" stroke-width="1.5" stroke-linecap="butt" stroke-dasharray="5 4"/>
-<polyline points="74.0,218.5 107.9,189.9 141.8,184.2 175.6,168.7 209.5,158.9 243.4,158.9 277.2,143.4 311.1,137.7 345.0,144.2 378.9,135.2 412.8,135.2 446.6,130.3 480.5,121.4 514.4,110.8 548.2,106.7 582.1,87.1 616.0,87.1" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="616.0" cy="87.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="638.0" y="92.1" fill="#191919" font-size="16" font-weight="600" text-anchor="start">+157</text>
+<polyline points="74.0,218.5 105.9,189.9 137.8,184.2 169.6,168.7 201.5,158.9 233.4,158.9 265.3,143.4 297.2,137.7 329.1,144.2 360.9,135.2 392.8,135.2 424.7,130.3 456.6,121.4 488.5,110.8 520.4,106.7 552.2,87.1 584.1,87.1 616.0,85.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="616.0" cy="85.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="638.0" y="90.5" fill="#191919" font-size="16" font-weight="600" text-anchor="start">+159</text>
 <text x="638.0" y="219.7" fill="#666666" font-size="13" font-weight="400" text-anchor="start">average</text>
 </svg>
