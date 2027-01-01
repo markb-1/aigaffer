@@ -1,21 +1,21 @@
 {
   "115": {
     "category": "nailed",
-    "checked_at": "2026-12-25T17:35:08.345575+00:00",
-    "expected_minutes": 85.0,
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
+    "expected_minutes": 80.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
       "news_added": null,
       "status": "a"
     },
-    "gw": 17,
-    "note": "Carried fresh entry: nailed starter per predicted line-ups.",
+    "gw": 19,
+    "note": "Predicted to start v Man Utd; typically subbed late.",
     "player_id": 115,
-    "quote_date": "2026-12-21",
+    "quote_date": "2027-01-01",
     "return_gw": null,
     "run": "deadline",
-    "source": "predicted line-ups",
+    "source": "Sports Mole preview",
     "tier": 3
   },
   "12": {
@@ -134,21 +134,21 @@
   },
   "249": {
     "category": "nailed",
-    "checked_at": "2026-12-25T17:35:08.345575+00:00",
-    "expected_minutes": 85.0,
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
+    "expected_minutes": 78.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
       "news_added": null,
       "status": "a"
     },
-    "gw": 17,
-    "note": "Carried fresh entry: nailed starter per predicted line-ups.",
+    "gw": 19,
+    "note": "Previews (Sports Mole, league preview) expect Barry to return to Everton's starting XI at Leeds after 11-minute cameo.",
     "player_id": 249,
-    "quote_date": "2026-12-21",
+    "quote_date": "2026-12-31",
     "return_gw": null,
     "run": "deadline",
-    "source": "predicted line-ups",
+    "source": "Sports Mole preview",
     "tier": 3
   },
   "250": {
@@ -170,9 +170,28 @@
     "source": "Fantasy Football Hub predicted lineups GW17",
     "tier": 3
   },
+  "277": {
+    "category": "nailed",
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
+    "expected_minutes": 88.0,
+    "fpl": {
+      "chance_of_playing_next_round": null,
+      "news": "",
+      "news_added": null,
+      "status": "a"
+    },
+    "gw": 19,
+    "note": "Mendy hamstring doubt leaves Egan and Ajayi as likely centre-back pairing at Sunderland (statistical preview).",
+    "player_id": 277,
+    "quote_date": "2026-12-31",
+    "return_gw": null,
+    "run": "deadline",
+    "source": "Sunderland-Hull statistical preview",
+    "tier": 3
+  },
   "279": {
     "category": "nailed",
-    "checked_at": "2026-12-27T21:35:08.284084+00:00",
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
     "expected_minutes": 90.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -180,14 +199,14 @@
       "news_added": "2026-08-22T17:30:07.668197Z",
       "status": "a"
     },
-    "gw": 18,
-    "note": "Not named among Hull's two suspensions or nine injuries in the 26-27 Dec absentee reports; Hull are short of defenders, so he should start.",
+    "gw": 19,
+    "note": "Likely CB pairing with Egan with Mendy a doubt.",
     "player_id": 279,
-    "quote_date": "2026-12-27",
+    "quote_date": "2026-12-31",
     "return_gw": null,
-    "run": "scout",
-    "source": "Hull absentee reports, 26-27 Dec",
-    "tier": 2
+    "run": "deadline",
+    "source": "Sunderland-Hull statistical preview",
+    "tier": 3
   },
   "31": {
     "category": "rotation",
@@ -210,7 +229,7 @@
   },
   "346": {
     "category": "nailed",
-    "checked_at": "2026-12-30T23:35:08.457755+00:00",
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
     "expected_minutes": 87.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -219,17 +238,17 @@
       "status": "a"
     },
     "gw": 19,
-    "note": "Scored a penalty v Hull and was withdrawn on 67 with Leeds 3 up, explicitly to save him for Everton on Friday. Knock from mid-December cleared.",
+    "note": "Carried from earlier run: nailed Leeds starter.",
     "player_id": 346,
     "quote_date": "2026-12-29",
     "return_gw": null,
-    "run": "scout",
-    "source": "FPL notes (Fantasy Football Scout-style) 30 Dec; Leeds Live",
+    "run": "deadline",
+    "source": "earlier run (tier 2)",
     "tier": 2
   },
   "366": {
     "category": "rotation",
-    "checked_at": "2026-12-30T23:35:08.457755+00:00",
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
     "expected_minutes": 72.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -238,17 +257,17 @@
       "status": "a"
     },
     "gw": 19,
-    "note": "Benched v Hull on Boxing Day after illness, but restored to the Liverpool XI v Aston Villa (confirmed XI, 29/30 Dec) and played 90. Illness worries in the squad and a rotating head coach keep some risk; set 72.",
+    "note": "Carried from earlier run: Liverpool rotation risk in busy holiday schedule.",
     "player_id": 366,
     "quote_date": "2026-12-30",
     "return_gw": null,
-    "run": "scout",
-    "source": "Confirmed Liverpool XI vs Aston Villa (club-focused site); Liverpool v Hull team news 26 Dec",
+    "run": "deadline",
+    "source": "earlier run (tier 2)",
     "tier": 2
   },
   "368": {
     "category": "nailed",
-    "checked_at": "2026-12-30T23:35:08.457755+00:00",
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
     "expected_minutes": 88.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
@@ -257,12 +276,12 @@
       "status": "a"
     },
     "gw": 19,
-    "note": "Started every recent game; Iraola said 28 Dec he has 'no doubt' over Szoboszlai's midfield role; started at right-back v Villa. Nailed.",
+    "note": "Carried from earlier run: nailed Liverpool starter per manager.",
     "player_id": 368,
     "quote_date": "2026-12-28",
     "return_gw": null,
-    "run": "scout",
-    "source": "Iraola quotes via Guardian, 28 Dec; confirmed XI v Villa",
+    "run": "deadline",
+    "source": "earlier run (manager)",
     "tier": 1
   },
   "388": {
@@ -304,9 +323,9 @@
     "tier": 3
   },
   "411": {
-    "category": "rotation",
-    "checked_at": "2026-12-30T23:35:08.457755+00:00",
-    "expected_minutes": 80.0,
+    "category": "nailed",
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
+    "expected_minutes": 87.0,
     "fpl": {
       "chance_of_playing_next_round": 100,
       "news": "",
@@ -314,13 +333,13 @@
       "status": "a"
     },
     "gw": 19,
-    "note": "Played 90 in the 0-0 at Everton on 29 Dec; Maresca: he is playing all the minutes so at some point needs rest, but has four days to recover before Spurs. Small rest risk.",
+    "note": "Manager signalled Haaland will start v Spurs; rest more likely in the FA Cup tie the following weekend (Yahoo/MEN report of pre-match presser).",
     "player_id": 411,
-    "quote_date": "2026-12-29",
+    "quote_date": "2027-01-01",
     "return_gw": null,
-    "run": "scout",
-    "source": "Maresca post-match comments, 29 Dec",
-    "tier": 1
+    "run": "deadline",
+    "source": "Yahoo Sports / Manchester Evening News",
+    "tier": 2
   },
   "426": {
     "category": "nailed",
@@ -494,22 +513,22 @@
     "tier": 2
   },
   "95": {
-    "category": "nailed",
-    "checked_at": "2026-12-25T17:35:08.345575+00:00",
-    "expected_minutes": 82.0,
+    "category": "rotation",
+    "checked_at": "2027-01-01T00:35:08.174356+00:00",
+    "expected_minutes": 65.0,
     "fpl": {
       "chance_of_playing_next_round": null,
       "news": "",
       "news_added": null,
       "status": "a"
     },
-    "gw": 17,
-    "note": "Carried fresh entry: nailed starter per predicted line-ups; Brentford preview 23 Dec raised no issue for him.",
+    "gw": 19,
+    "note": "Sports Mole predicts Dango to start v Palace but he has been subbed around the hour and had a 17-min cameo last time.",
     "player_id": 95,
-    "quote_date": "2026-12-22",
+    "quote_date": "2027-01-01",
     "return_gw": null,
     "run": "deadline",
-    "source": "predicted line-ups",
+    "source": "Sports Mole preview",
     "tier": 3
   }
 }
